@@ -2,10 +2,9 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <!-- interactive-widget=resizes-content helps mobile browsers shrink layout viewport when virtual keyboard opens -->
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
     <meta name="theme-color" content="#090a0f" />
 
@@ -139,23 +138,10 @@
                 <span class="field-label">Task name</span>
                 <span class="char-count" id="editTitleCount">0 / 120</span>
               </div>
-              <div class="field-box">
-                <input
-                  class="title-input"
-                  id="editTaskTitle"
-                  maxlength="120"
-                  placeholder="Task name"
-                />
-                <button
-                  class="popout-btn"
-                  type="button"
-                  id="editTaskTitlePopoutBtn"
-                  title="Expand task name editor"
-                  aria-label="Expand task name editor"
-                >
-                  ⤢
-                </button>
-              </div>
+              <button class="field-box field-trigger" type="button" id="editTaskTitleBtn">
+                <span class="field-preview title-preview empty-val" id="editTaskTitlePreview">Tap to enter task name…</span>
+                <span class="popout-btn" aria-hidden="true">⤢</span>
+              </button>
             </div>
             <div class="field-row">
               <span class="field-label">Starts</span>
@@ -180,24 +166,10 @@
                 <span class="field-label">Description</span>
                 <span class="char-count" id="editDescCount">0 / 1000</span>
               </div>
-              <div class="field-box align-top">
-                <textarea
-                  class="notes-input"
-                  id="editDesc"
-                  rows="3"
-                  maxlength="1000"
-                  placeholder="Add description…"
-                ></textarea>
-                <button
-                  class="popout-btn"
-                  type="button"
-                  id="editDescPopoutBtn"
-                  title="Expand description editor"
-                  aria-label="Expand description editor"
-                >
-                  ⤢
-                </button>
-              </div>
+              <button class="field-box field-trigger align-top" type="button" id="editDescBtn">
+                <span class="field-preview desc-preview empty-val" id="editDescPreview">Tap to add description…</span>
+                <span class="popout-btn" aria-hidden="true">⤢</span>
+              </button>
             </div>
           </div>
 
@@ -208,23 +180,10 @@
                 <span class="field-label">Subtask name</span>
                 <span class="char-count" id="editSubTitleCount">0 / 120</span>
               </div>
-              <div class="field-box">
-                <input
-                  class="title-input"
-                  id="editSubTitle"
-                  maxlength="120"
-                  placeholder="Subtask name"
-                />
-                <button
-                  class="popout-btn"
-                  type="button"
-                  id="editSubTitlePopoutBtn"
-                  title="Expand subtask name editor"
-                  aria-label="Expand subtask name editor"
-                >
-                  ⤢
-                </button>
-              </div>
+              <button class="field-box field-trigger" type="button" id="editSubTitleBtn">
+                <span class="field-preview title-preview empty-val" id="editSubTitlePreview">Tap to enter subtask name…</span>
+                <span class="popout-btn" aria-hidden="true">⤢</span>
+              </button>
             </div>
             <div class="field-row">
               <span class="field-label">Starts</span>
@@ -245,24 +204,10 @@
                 <span class="field-label">Description</span>
                 <span class="char-count" id="editSubDescCount">0 / 1000</span>
               </div>
-              <div class="field-box align-top">
-                <textarea
-                  class="notes-input"
-                  id="editSubDesc"
-                  rows="3"
-                  maxlength="1000"
-                  placeholder="Add description…"
-                ></textarea>
-                <button
-                  class="popout-btn"
-                  type="button"
-                  id="editSubDescPopoutBtn"
-                  title="Expand description editor"
-                  aria-label="Expand description editor"
-                >
-                  ⤢
-                </button>
-              </div>
+              <button class="field-box field-trigger align-top" type="button" id="editSubDescBtn">
+                <span class="field-preview desc-preview empty-val" id="editSubDescPreview">Tap to add description…</span>
+                <span class="popout-btn" aria-hidden="true">⤢</span>
+              </button>
             </div>
           </div>
         </div>
@@ -289,23 +234,10 @@
                 <span class="field-label">Task name</span>
                 <span class="char-count" id="newTaskTitleCount">0 / 120</span>
               </div>
-              <div class="field-box">
-                <input
-                  class="title-input"
-                  id="newTaskTitle"
-                  maxlength="120"
-                  placeholder="Task name"
-                />
-                <button
-                  class="popout-btn"
-                  type="button"
-                  id="newTaskPopoutBtn"
-                  title="Expand task name editor"
-                  aria-label="Expand task name editor"
-                >
-                  ⤢
-                </button>
-              </div>
+              <button class="field-box field-trigger" type="button" id="newTaskTitleBtn">
+                <span class="field-preview title-preview empty-val" id="newTaskTitlePreview">Tap to enter task name…</span>
+                <span class="popout-btn" aria-hidden="true">⤢</span>
+              </button>
             </div>
             <div class="field-row">
               <span class="field-label">Starts</span>
@@ -330,24 +262,10 @@
                 <span class="field-label">Description</span>
                 <span class="char-count" id="newTaskDescCount">0 / 1000</span>
               </div>
-              <div class="field-box align-top">
-                <textarea
-                  class="notes-input"
-                  id="newTaskDesc"
-                  rows="3"
-                  maxlength="1000"
-                  placeholder="Optional description…"
-                ></textarea>
-                <button
-                  class="popout-btn"
-                  type="button"
-                  id="newTaskDescPopoutBtn"
-                  title="Expand description editor"
-                  aria-label="Expand description editor"
-                >
-                  ⤢
-                </button>
-              </div>
+              <button class="field-box field-trigger align-top" type="button" id="newTaskDescBtn">
+                <span class="field-preview desc-preview empty-val" id="newTaskDescPreview">Tap to add description…</span>
+                <span class="popout-btn" aria-hidden="true">⤢</span>
+              </button>
             </div>
           </div>
         </div>
@@ -379,23 +297,10 @@
                 <span class="field-label">Subtask name</span>
                 <span class="char-count" id="newSubTitleCount">0 / 120</span>
               </div>
-              <div class="field-box">
-                <input
-                  class="title-input"
-                  id="newSubTitle"
-                  maxlength="120"
-                  placeholder="Subtask name"
-                />
-                <button
-                  class="popout-btn"
-                  type="button"
-                  id="newSubPopoutBtn"
-                  title="Expand subtask name editor"
-                  aria-label="Expand subtask name editor"
-                >
-                  ⤢
-                </button>
-              </div>
+              <button class="field-box field-trigger" type="button" id="newSubTitleBtn">
+                <span class="field-preview title-preview empty-val" id="newSubTitlePreview">Tap to enter subtask name…</span>
+                <span class="popout-btn" aria-hidden="true">⤢</span>
+              </button>
             </div>
             <div class="field-row">
               <span class="field-label">Starts</span>
@@ -416,24 +321,10 @@
                 <span class="field-label">Description</span>
                 <span class="char-count" id="newSubDescCount">0 / 1000</span>
               </div>
-              <div class="field-box align-top">
-                <textarea
-                  class="notes-input"
-                  id="newSubDesc"
-                  rows="3"
-                  maxlength="1000"
-                  placeholder="Optional description…"
-                ></textarea>
-                <button
-                  class="popout-btn"
-                  type="button"
-                  id="newSubDescPopoutBtn"
-                  title="Expand description editor"
-                  aria-label="Expand description editor"
-                >
-                  ⤢
-                </button>
-              </div>
+              <button class="field-box field-trigger align-top" type="button" id="newSubDescBtn">
+                <span class="field-preview desc-preview empty-val" id="newSubDescPreview">Tap to add description…</span>
+                <span class="popout-btn" aria-hidden="true">⤢</span>
+              </button>
             </div>
           </div>
         </div>

@@ -1,7 +1,8 @@
 /**
  * Controllers for Add Task, Add Subtask, and Edit Task/Subtask trays.
- * Enforces title/description character limits, expandable popout editing,
- * parent/subtask schedule validation, and double-submit protection.
+ * Clicking any Task/Subtask Name or Description box immediately opens the
+ * expanded popout editor tray with live character counts, parent/subtask
+ * schedule validation, and double-submit protection.
  */
 
 import {
@@ -35,12 +36,28 @@ import { openTextPopoutSheet, toast } from "./modalSheets.js";
 import { openDateTimePicker } from "./pickerSheet.js";
 import { closeTray, isTrayOpen, openTray } from "./trayManager.js";
 
-let taskDraft = { category: UNCATEGORIZED_NAME, startDue: "", endDue: "" };
-let subDraft = { parentId: "", startDue: "", endDue: "" };
+let taskDraft = {
+  title: "",
+  description: "",
+  category: UNCATEGORIZED_NAME,
+  startDue: "",
+  endDue: "",
+};
+
+let subDraft = {
+  parentId: "",
+  title: "",
+  description: "",
+  startDue: "",
+  endDue: "",
+};
+
 let editDraft = {
   kind: "task",
   taskId: "",
   subId: "",
+  title: "",
+  description: "",
   startDue: "",
   endDue: "",
   category: UNCATEGORIZED_NAME,
@@ -60,6 +77,22 @@ function setPickerText(textId, valueStr) {
     textEl.textContent = dateLabel(valueStr);
     btn?.classList.remove("empty-val");
   }
+}
+
+/** Update a clickable name/description preview box and its live character counter. */
+function setFieldPreview(previewId, countId, value, placeholder, max) {
+  const previewEl = $(previewId);
+  const countEl = $(countId);
+  const text = String(value ?? "");
+
+  if (text.trim()) {
+    previewEl.textContent = text;
+    previewEl.classList.remove("empty-val");
+  } else {
+    previewEl.textContent = placeholder;
+    previewEl.classList.add("empty-val");
+  }
+  updateCharCount(countEl, text, max);
 }
 
 /** Sync category chips in whichever Add/Edit task tray is currently open. */
@@ -115,46 +148,38 @@ function syncTaskCategoryChips() {
   }
 }
 
-/** Helper to bind live char counts and popout expansion on a title/desc pair. */
-function bindExpandableField({
-  inputId,
+/**
+ * Bind a trigger box so tapping anywhere on it opens the expanded popout editor
+ * immediately and writes the updated value back to the draft & preview.
+ */
+function bindExpandTrigger({
+  btnId,
+  previewId,
   countId,
-  popoutBtnId,
+  getValue,
+  setValue,
   max,
   multiline,
   title,
   label,
   placeholder,
+  previewPlaceholder,
   required,
   emptyMsg,
 }) {
-  const input = $(inputId);
-  const countEl = $(countId);
-
-  input.addEventListener("input", () => {
-    if (!multiline) {
-      const clean = input.value.replace(/[\r\n]+/g, " ");
-      if (clean !== input.value) input.value = clean;
-    }
-    if (input.value.length > max) {
-      input.value = input.value.slice(0, max);
-    }
-    updateCharCount(countEl, input.value, max);
-  });
-
-  $(popoutBtnId).addEventListener("click", () => {
+  $(btnId).addEventListener("click", () => {
     openTextPopoutSheet({
       title,
       label,
-      value: input.value,
+      value: getValue(),
       placeholder,
       max,
       multiline,
       required,
       emptyMsg,
       onApply: (val) => {
-        input.value = val;
-        updateCharCount(countEl, val, max);
+        setValue(val);
+        setFieldPreview(previewId, countId, val, previewPlaceholder, max);
       },
     });
   });
@@ -165,21 +190,32 @@ export function openAddTaskSheet() {
   const cats = getCategories();
   const preferred = cats.find((c) => c.name !== UNCATEGORIZED_NAME) || cats[0];
   taskDraft = {
+    title: "",
+    description: "",
     category: preferred?.name || UNCATEGORIZED_NAME,
     startDue: "",
     endDue: "",
   };
 
-  $("newTaskTitle").value = "";
-  updateCharCount($("newTaskTitleCount"), "", NAME_MAX);
-  $("newTaskDesc").value = "";
-  updateCharCount($("newTaskDescCount"), "", DESC_MAX);
+  setFieldPreview(
+    "newTaskTitlePreview",
+    "newTaskTitleCount",
+    "",
+    "Tap to enter task name…",
+    NAME_MAX,
+  );
+  setFieldPreview(
+    "newTaskDescPreview",
+    "newTaskDescCount",
+    "",
+    "Tap to add description…",
+    DESC_MAX,
+  );
   setPickerText("newTaskStartText", "");
   setPickerText("newTaskEndText", "");
 
   openTray("taskSheet");
   syncTaskCategoryChips();
-  setTimeout(() => $("newTaskTitle").focus(), 60);
 }
 
 /** Open the Add Subtask tray for a given parent task ID. */
@@ -191,16 +227,32 @@ export function openAddSubtaskSheet(parentId) {
     return;
   }
 
-  subDraft = { parentId, startDue: "", endDue: "" };
-  $("newSubTitle").value = "";
-  updateCharCount($("newSubTitleCount"), "", NAME_MAX);
-  $("newSubDesc").value = "";
-  updateCharCount($("newSubDescCount"), "", DESC_MAX);
+  subDraft = {
+    parentId,
+    title: "",
+    description: "",
+    startDue: "",
+    endDue: "",
+  };
+
+  setFieldPreview(
+    "newSubTitlePreview",
+    "newSubTitleCount",
+    "",
+    "Tap to enter subtask name…",
+    NAME_MAX,
+  );
+  setFieldPreview(
+    "newSubDescPreview",
+    "newSubDescCount",
+    "",
+    "Tap to add description…",
+    DESC_MAX,
+  );
   setPickerText("newSubStartText", "");
   setPickerText("newSubEndText", "");
 
   openTray("subSheet");
-  setTimeout(() => $("newSubTitle").focus(), 60);
 }
 
 /** Open the Edit tray for either a main task or a subtask. */
@@ -219,6 +271,8 @@ export function openEditSheet({ kind, taskId, subId = null }) {
       kind: "sub",
       taskId,
       subId,
+      title: sub.title,
+      description: sub.description || "",
       startDue: sub.startDue || "",
       endDue: sub.endDue || "",
       category: "",
@@ -229,12 +283,22 @@ export function openEditSheet({ kind, taskId, subId = null }) {
     $("editTaskCard").classList.add("hidden");
     $("editSubCard").classList.remove("hidden");
 
-    $("editSubTitle").value = sub.title;
-    updateCharCount($("editSubTitleCount"), sub.title, NAME_MAX);
+    setFieldPreview(
+      "editSubTitlePreview",
+      "editSubTitleCount",
+      editDraft.title,
+      "Tap to enter subtask name…",
+      NAME_MAX,
+    );
     setPickerText("editSubStartText", editDraft.startDue);
     setPickerText("editSubEndText", editDraft.endDue);
-    $("editSubDesc").value = sub.description || "";
-    updateCharCount($("editSubDescCount"), sub.description || "", DESC_MAX);
+    setFieldPreview(
+      "editSubDescPreview",
+      "editSubDescCount",
+      editDraft.description,
+      "Tap to add description…",
+      DESC_MAX,
+    );
 
     openTray("editSheet");
     return true;
@@ -251,6 +315,8 @@ export function openEditSheet({ kind, taskId, subId = null }) {
     kind: "task",
     taskId,
     subId: "",
+    title: task.title,
+    description: task.description || "",
     startDue: task.startDue || "",
     endDue: task.endDue || "",
     category: task.category || UNCATEGORIZED_NAME,
@@ -261,12 +327,22 @@ export function openEditSheet({ kind, taskId, subId = null }) {
   $("editSubCard").classList.add("hidden");
   $("editTaskCard").classList.remove("hidden");
 
-  $("editTaskTitle").value = task.title;
-  updateCharCount($("editTitleCount"), task.title, NAME_MAX);
+  setFieldPreview(
+    "editTaskTitlePreview",
+    "editTitleCount",
+    editDraft.title,
+    "Tap to enter task name…",
+    NAME_MAX,
+  );
   setPickerText("editStartText", editDraft.startDue);
   setPickerText("editEndText", editDraft.endDue);
-  $("editDesc").value = task.description || "";
-  updateCharCount($("editDescCount"), task.description || "", DESC_MAX);
+  setFieldPreview(
+    "editDescPreview",
+    "editDescCount",
+    editDraft.description,
+    "Tap to add description…",
+    DESC_MAX,
+  );
 
   openTray("editSheet");
   syncTaskCategoryChips();
@@ -277,100 +353,140 @@ export function openEditSheet({ kind, taskId, subId = null }) {
 export function initTaskSheets(onDataChanged) {
   onDataChangedCallback = onDataChanged;
 
-  // Bind expandable title and description fields across Add Task, Add Subtask, and Edit trays.
-  bindExpandableField({
-    inputId: "newTaskTitle",
+  // Clicking any name or description box opens expanded mode immediately.
+  bindExpandTrigger({
+    btnId: "newTaskTitleBtn",
+    previewId: "newTaskTitlePreview",
     countId: "newTaskTitleCount",
-    popoutBtnId: "newTaskPopoutBtn",
+    getValue: () => taskDraft.title,
+    setValue: (v) => {
+      taskDraft.title = v;
+    },
     max: NAME_MAX,
     multiline: false,
     title: "Task name",
     label: "Task name",
     placeholder: "Task name",
+    previewPlaceholder: "Tap to enter task name…",
     required: true,
     emptyMsg: "Enter a task name",
   });
-  bindExpandableField({
-    inputId: "newTaskDesc",
+  bindExpandTrigger({
+    btnId: "newTaskDescBtn",
+    previewId: "newTaskDescPreview",
     countId: "newTaskDescCount",
-    popoutBtnId: "newTaskDescPopoutBtn",
+    getValue: () => taskDraft.description,
+    setValue: (v) => {
+      taskDraft.description = v;
+    },
     max: DESC_MAX,
     multiline: true,
     title: "Description",
     label: "Description",
     placeholder: "Optional description…",
+    previewPlaceholder: "Tap to add description…",
     required: false,
   });
 
-  bindExpandableField({
-    inputId: "newSubTitle",
+  bindExpandTrigger({
+    btnId: "newSubTitleBtn",
+    previewId: "newSubTitlePreview",
     countId: "newSubTitleCount",
-    popoutBtnId: "newSubPopoutBtn",
+    getValue: () => subDraft.title,
+    setValue: (v) => {
+      subDraft.title = v;
+    },
     max: NAME_MAX,
     multiline: false,
     title: "Subtask name",
     label: "Subtask name",
     placeholder: "Subtask name",
+    previewPlaceholder: "Tap to enter subtask name…",
     required: true,
     emptyMsg: "Enter a subtask name",
   });
-  bindExpandableField({
-    inputId: "newSubDesc",
+  bindExpandTrigger({
+    btnId: "newSubDescBtn",
+    previewId: "newSubDescPreview",
     countId: "newSubDescCount",
-    popoutBtnId: "newSubDescPopoutBtn",
+    getValue: () => subDraft.description,
+    setValue: (v) => {
+      subDraft.description = v;
+    },
     max: DESC_MAX,
     multiline: true,
     title: "Description",
     label: "Description",
     placeholder: "Optional description…",
+    previewPlaceholder: "Tap to add description…",
     required: false,
   });
 
-  bindExpandableField({
-    inputId: "editTaskTitle",
+  bindExpandTrigger({
+    btnId: "editTaskTitleBtn",
+    previewId: "editTaskTitlePreview",
     countId: "editTitleCount",
-    popoutBtnId: "editTaskTitlePopoutBtn",
+    getValue: () => editDraft.title,
+    setValue: (v) => {
+      editDraft.title = v;
+    },
     max: NAME_MAX,
     multiline: false,
     title: "Task name",
     label: "Task name",
     placeholder: "Task name",
+    previewPlaceholder: "Tap to enter task name…",
     required: true,
     emptyMsg: "Enter a task name",
   });
-  bindExpandableField({
-    inputId: "editDesc",
+  bindExpandTrigger({
+    btnId: "editDescBtn",
+    previewId: "editDescPreview",
     countId: "editDescCount",
-    popoutBtnId: "editDescPopoutBtn",
+    getValue: () => editDraft.description,
+    setValue: (v) => {
+      editDraft.description = v;
+    },
     max: DESC_MAX,
     multiline: true,
     title: "Description",
     label: "Description",
     placeholder: "Add description…",
+    previewPlaceholder: "Tap to add description…",
     required: false,
   });
 
-  bindExpandableField({
-    inputId: "editSubTitle",
+  bindExpandTrigger({
+    btnId: "editSubTitleBtn",
+    previewId: "editSubTitlePreview",
     countId: "editSubTitleCount",
-    popoutBtnId: "editSubTitlePopoutBtn",
+    getValue: () => editDraft.title,
+    setValue: (v) => {
+      editDraft.title = v;
+    },
     max: NAME_MAX,
     multiline: false,
     title: "Subtask name",
     label: "Subtask name",
     placeholder: "Subtask name",
+    previewPlaceholder: "Tap to enter subtask name…",
     required: true,
     emptyMsg: "Enter a subtask name",
   });
-  bindExpandableField({
-    inputId: "editSubDesc",
+  bindExpandTrigger({
+    btnId: "editSubDescBtn",
+    previewId: "editSubDescPreview",
     countId: "editSubDescCount",
-    popoutBtnId: "editSubDescPopoutBtn",
+    getValue: () => editDraft.description,
+    setValue: (v) => {
+      editDraft.description = v;
+    },
     max: DESC_MAX,
     multiline: true,
     title: "Description",
     label: "Description",
     placeholder: "Add description…",
+    previewPlaceholder: "Tap to add description…",
     required: false,
   });
 
@@ -418,10 +534,10 @@ export function initTaskSheets(onDataChanged) {
 
   $("saveTaskSheetBtn").addEventListener("click", () => {
     if (submitLocked) return;
-    const title = normalizeSingleLine($("newTaskTitle").value, NAME_MAX);
+    const title = normalizeSingleLine(taskDraft.title, NAME_MAX);
     if (!title) {
       toast("Enter a task name");
-      $("newTaskTitle").focus();
+      $("newTaskTitleBtn").click();
       return;
     }
 
@@ -437,7 +553,7 @@ export function initTaskSheets(onDataChanged) {
       category: taskDraft.category,
       startDue: taskDraft.startDue,
       endDue: taskDraft.endDue,
-      description: normalizeMultiline($("newTaskDesc").value, DESC_MAX),
+      description: normalizeMultiline(taskDraft.description, DESC_MAX),
     });
     submitLocked = false;
 
@@ -517,10 +633,10 @@ export function initTaskSheets(onDataChanged) {
       return;
     }
 
-    const title = normalizeSingleLine($("newSubTitle").value, NAME_MAX);
+    const title = normalizeSingleLine(subDraft.title, NAME_MAX);
     if (!title) {
       toast("Enter a subtask name");
-      $("newSubTitle").focus();
+      $("newSubTitleBtn").click();
       return;
     }
 
@@ -539,7 +655,7 @@ export function initTaskSheets(onDataChanged) {
       title,
       startDue: subDraft.startDue,
       endDue: subDraft.endDue,
-      description: normalizeMultiline($("newSubDesc").value, DESC_MAX),
+      description: normalizeMultiline(subDraft.description, DESC_MAX),
     });
     submitLocked = false;
 
@@ -667,10 +783,10 @@ export function initTaskSheets(onDataChanged) {
         return;
       }
 
-      const title = normalizeSingleLine($("editSubTitle").value, NAME_MAX);
+      const title = normalizeSingleLine(editDraft.title, NAME_MAX);
       if (!title) {
         toast("Enter a subtask name");
-        $("editSubTitle").focus();
+        $("editSubTitleBtn").click();
         return;
       }
 
@@ -689,7 +805,7 @@ export function initTaskSheets(onDataChanged) {
         title,
         startDue: editDraft.startDue,
         endDue: editDraft.endDue,
-        description: normalizeMultiline($("editSubDesc").value, DESC_MAX),
+        description: normalizeMultiline(editDraft.description, DESC_MAX),
       });
       submitLocked = false;
 
@@ -712,10 +828,10 @@ export function initTaskSheets(onDataChanged) {
       return;
     }
 
-    const title = normalizeSingleLine($("editTaskTitle").value, NAME_MAX);
+    const title = normalizeSingleLine(editDraft.title, NAME_MAX);
     if (!title) {
       toast("Enter a task name");
-      $("editTaskTitle").focus();
+      $("editTaskTitleBtn").click();
       return;
     }
 
@@ -735,7 +851,7 @@ export function initTaskSheets(onDataChanged) {
       category: editDraft.category,
       startDue: editDraft.startDue,
       endDue: editDraft.endDue,
-      description: normalizeMultiline($("editDesc").value, DESC_MAX),
+      description: normalizeMultiline(editDraft.description, DESC_MAX),
     });
     submitLocked = false;
 

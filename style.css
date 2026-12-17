@@ -23,6 +23,7 @@ html,
 body {
   margin: 0;
   padding: 0;
+  min-height: 100%;
   background: var(--bg);
   color: var(--text);
   font:
@@ -573,6 +574,49 @@ textarea {
   border-color: #3d445c;
 }
 
+.field-trigger {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    border-color 0.15s;
+}
+
+.field-trigger:active {
+  background: var(--surface2);
+  border-color: #353b4d;
+}
+
+.field-preview {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.field-preview.title-preview {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.35;
+}
+
+.field-preview.desc-preview {
+  font-size: 15px;
+  font-weight: 450;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.field-preview.empty-val {
+  color: var(--muted);
+  font-weight: 500;
+}
+
 .field-box.align-top {
   align-items: flex-start;
 }
@@ -844,20 +888,18 @@ textarea {
   cursor: pointer;
 }
 
-/* Mobile Top-Down Trays with VisualViewport Keyboard Sizing */
+/* Mobile Top-Down Trays with full-screen dark backdrop (no white keyboard gap) */
 .sheet-backdrop {
   position: fixed;
-  top: var(--vv-offset-top, 0px);
-  left: 0;
-  right: 0;
-  height: var(--vv-height, 100dvh);
-  background: #000a;
+  inset: 0;
+  background: #040508eb;
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   z-index: 60;
   display: flex;
   align-items: flex-start;
   justify-content: center;
+  padding-top: var(--vv-offset-top, 0px);
 }
 
 /* Hide underlying trays completely so backdrops & shadows never bleed through */
