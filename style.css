@@ -134,7 +134,7 @@ textarea {
 
 .app-brand {
   display: inline-block;
-  font-size: 24px;
+  font-size: 26px;
   line-height: 1;
   font-weight: 800;
   letter-spacing: -0.03em;
@@ -144,8 +144,8 @@ textarea {
   background-clip: text;
   color: transparent;
   filter:
-    drop-shadow(0 0 8px #d45cff88)
-    drop-shadow(0 0 18px #558bff66);
+    drop-shadow(0 0 10px #d45cffaa)
+    drop-shadow(0 0 22px #558bff88);
 }
 
 .top.detail-top {
@@ -280,7 +280,7 @@ textarea {
   margin-left: 16px;
 }
 
-/* Subtle neon margin line glow matching the Delta-v accent */
+/* Balanced neon margin line glow matching the Delta-v accent */
 .timeline::before {
   content: "";
   position: absolute;
@@ -291,8 +291,8 @@ textarea {
   border-radius: 99px;
   background: var(--accent);
   box-shadow:
-    0 0 5px color-mix(in srgb, var(--accent) 45%, transparent),
-    0 0 12px color-mix(in srgb, var(--accent) 18%, transparent);
+    0 0 8px color-mix(in srgb, var(--accent) 68%, transparent),
+    0 0 18px 1px color-mix(in srgb, var(--accent) 32%, transparent);
 }
 
 .task {
@@ -300,7 +300,7 @@ textarea {
   padding: 10px 0 12px;
 }
 
-/* Timeline dot with crisp halo + subtle glow */
+/* Timeline dot with crisp halo + balanced neon glow */
 .task::before {
   content: "";
   position: absolute;
@@ -312,8 +312,8 @@ textarea {
   background: var(--accent);
   box-shadow:
     0 0 0 4px var(--bg),
-    0 0 7px color-mix(in srgb, var(--accent) 55%, transparent),
-    0 0 14px 1px color-mix(in srgb, var(--accent) 22%, transparent);
+    0 0 10px 1px color-mix(in srgb, var(--accent) 78%, transparent),
+    0 0 21px 2px color-mix(in srgb, var(--accent) 36%, transparent);
 }
 
 .task-main {
