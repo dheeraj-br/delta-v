@@ -133,10 +133,16 @@ textarea {
 }
 
 .app-brand {
+  display: inline-block;
   font-size: 18px;
   font-weight: 800;
   letter-spacing: -0.03em;
   padding-left: 4px;
+  background: linear-gradient(90deg, #ff5f7e 0%, #d45cff 34%, #558bff 68%, #47e5b8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 10px #7d7bff44);
 }
 
 .top.detail-top {
@@ -271,7 +277,7 @@ textarea {
   margin-left: 16px;
 }
 
-/* Luminous neon margin line with soft symmetric glow */
+/* Luminous neon margin line with pronounced glow (~40% stronger) matching logo */
 .timeline::before {
   content: "";
   position: absolute;
@@ -282,8 +288,8 @@ textarea {
   border-radius: 99px;
   background: var(--accent);
   box-shadow:
-    0 0 8px color-mix(in srgb, var(--accent) 65%, transparent),
-    0 0 18px color-mix(in srgb, var(--accent) 28%, transparent);
+    0 0 11px 1px color-mix(in srgb, var(--accent) 88%, transparent),
+    0 0 26px 2px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
 .task {
@@ -291,7 +297,7 @@ textarea {
   padding: 10px 0 12px;
 }
 
-/* Timeline dot with crisp halo + glow matching the Delta-v logo */
+/* Timeline dot with crisp halo + pronounced glow matching the Delta-v logo */
 .task::before {
   content: "";
   position: absolute;
@@ -303,8 +309,8 @@ textarea {
   background: var(--accent);
   box-shadow:
     0 0 0 4px var(--bg),
-    0 0 10px 1px color-mix(in srgb, var(--accent) 80%, transparent),
-    0 0 20px 2px color-mix(in srgb, var(--accent) 35%, transparent);
+    0 0 14px 2px color-mix(in srgb, var(--accent) 95%, transparent),
+    0 0 28px 4px color-mix(in srgb, var(--accent) 52%, transparent);
 }
 
 .task-main {
@@ -635,30 +641,6 @@ textarea {
   padding: 2px 0;
   font-size: 15px;
   font-weight: 450;
-}
-
-.popout-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  background: var(--surface2);
-  border: 1px solid var(--line);
-  color: var(--muted);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-  flex-shrink: 0;
-  transition:
-    background 0.15s,
-    color 0.15s,
-    transform 0.1s;
-}
-
-.popout-btn:active {
-  background: var(--surface3);
-  color: var(--text);
-  transform: scale(0.95);
 }
 
 .popout-text-input {
