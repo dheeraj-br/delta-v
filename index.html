@@ -11,14 +11,17 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <!-- iOS Home Screen support -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
     <meta name="apple-mobile-web-app-title" content="Delta-v" />
     <link rel="apple-touch-icon" href="./images/icon-192.png" />
     <title>Delta-V</title>
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
-    <main class="app"></main>
+    <main class="app">test</main>
     <script>
       if ("serviceWorker" in navigator) {
         let refreshing = false;
@@ -29,7 +32,9 @@
         });
 
         window.addEventListener("load", () => {
-          navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" });
+          navigator.serviceWorker.register("./sw.js", {
+            updateViaCache: "none",
+          });
         });
       }
     </script>
