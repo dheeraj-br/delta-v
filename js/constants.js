@@ -1,0 +1,29 @@
+/**
+ * Application-wide constants, storage keys, character limits, and palette tokens.
+ */
+
+export const TASKS_STORAGE_KEY = "delta-v-tasks-v1";
+export const CATEGORIES_STORAGE_KEY = "delta-v-categories-v1";
+
+/** Maximum character lengths enforced across inputs and popout editors. */
+export const NAME_MAX = 120;
+export const DESC_MAX = 1000;
+export const CAT_MAX = 40;
+
+/** Reserved fallback category used when custom categories are deleted or missing. */
+export const UNCATEGORIZED_NAME = "Uncategorized";
+export const UNCATEGORIZED_COLOR = "#9b9eaa";
+
+/** Preset neon/dark-theme accent colors matching the Delta-v visual identity. */
+export const COLOR_PALETTE = [
+  "#e7ee4a",
+  "#7765ff",
+  "#58b9dc",
+  "#e6a45b",
+  "#5ed394",
+  "#ff6b78",
+  "#6b8cff",
+  "#f472b6",
+  "#2dd4bf",
+  "#9b9eaa",
+];
