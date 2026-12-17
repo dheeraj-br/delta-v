@@ -2,14 +2,18 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <!-- interactive-widget=resizes-content helps mobile browsers shrink layout viewport when virtual keyboard opens -->
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
     />
     <meta name="theme-color" content="#090a0f" />
+
     <!-- PWA Manifest -->
     <link rel="manifest" href="./manifest.webmanifest" />
-    <!-- iOS Home Screen support -->
+    <link rel="icon" type="image/png" sizes="192x192" href="./images/icon-192.png" />
+
+    <!-- iOS Safari standalone support -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta
       name="apple-mobile-web-app-status-bar-style"
@@ -17,620 +21,582 @@
     />
     <meta name="apple-mobile-web-app-title" content="Delta-v" />
     <link rel="apple-touch-icon" href="./images/icon-192.png" />
-    <title>Delta-V</title>
+
+    <title>Delta-v</title>
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
     <main class="app">
-      Lorem ipsum dolor sit amet, consectetur adipiscing elit. Curabitur aliquet
-      neque sed iaculis vehicula. Phasellus bibendum bibendum fringilla. Nunc
-      hendrerit est vel tortor euismod dignissim. In hac habitasse platea
-      dictumst. Vestibulum justo sem, faucibus id venenatis ac, finibus quis
-      purus. Orci varius natoque penatibus et magnis dis parturient montes,
-      nascetur ridiculus mus. Proin at nisl a augue eleifend viverra at nec
-      lacus. Fusce vel velit condimentum, interdum tortor gravida, accumsan
-      odio. Quisque ut est augue. Suspendisse tempus risus neque, at lacinia
-      diam feugiat sodales. Proin ullamcorper lectus ante, eu finibus nisi
-      eleifend consectetur. Pellentesque lectus neque, posuere a ligula eu,
-      convallis finibus nulla. Phasellus euismod a arcu in condimentum. Donec
-      lectus metus, dictum ut tincidunt quis, varius sit amet urna. Donec
-      facilisis urna in nulla condimentum, id efficitur felis suscipit. Nulla
-      vestibulum tincidunt orci, eget fermentum enim rutrum sit amet. Aenean a
-      dui molestie, dictum mauris mollis, condimentum urna. Mauris eget arcu ut
-      nunc dignissim suscipit eu eu odio. Interdum et malesuada fames ac ante
-      ipsum primis in faucibus. Nam eu mollis risus, quis mattis est. In viverra
-      ante ut lectus semper, nec volutpat ipsum ullamcorper. Maecenas neque
-      massa, lobortis eu felis ut, dictum fermentum urna. Donec consequat ac
-      tellus ut luctus. Praesent at feugiat odio, eget faucibus justo. Donec
-      tincidunt quis odio vitae dapibus. Duis consectetur non arcu eu lacinia.
-      Aliquam est enim, ullamcorper eget commodo sit amet, fermentum vitae
-      purus. Etiam viverra tortor nibh, id sollicitudin lectus placerat id. Sed
-      varius a libero feugiat egestas. Morbi vel congue massa. Etiam dictum dui
-      ac congue elementum. Vivamus rhoncus urna id neque sodales scelerisque ut
-      id tortor. Aliquam ac dapibus augue, sed aliquam lectus. Etiam finibus
-      diam eget ex tincidunt vestibulum quis id sem. Aenean sit amet congue
-      tortor. Class aptent taciti sociosqu ad litora torquent per conubia
-      nostra, per inceptos himenaeos. Donec fringilla dapibus iaculis. Vivamus
-      ut laoreet enim, quis malesuada metus. Quisque eleifend imperdiet lectus
-      eget condimentum. Quisque sed urna at enim vulputate pretium. Donec a
-      velit a lorem vehicula cursus. Ut velit dui, faucibus ac dignissim id,
-      vulputate a neque. Donec cursus facilisis gravida. Sed in orci felis.
-      Donec libero felis, varius id nisl eget, imperdiet gravida ante.
-      Vestibulum vitae nulla nec enim maximus pellentesque. Donec iaculis mattis
-      enim, ac iaculis quam euismod aliquam. Curabitur at lobortis neque. Mauris
-      blandit maximus odio, non blandit orci facilisis accumsan. Sed commodo
-      magna eu justo molestie convallis sed luctus nunc. Nam at mauris eu leo
-      laoreet auctor quis et tellus. Orci varius natoque penatibus et magnis dis
-      parturient montes, nascetur ridiculus mus. In vulputate bibendum risus,
-      vitae sagittis eros.Lorem ipsum dolor sit amet, consectetur adipiscing
-      elit. Curabitur aliquet neque sed iaculis vehicula. Phasellus bibendum
-      bibendum fringilla. Nunc hendrerit est vel tortor euismod dignissim. In
-      hac habitasse platea dictumst. Vestibulum justo sem, faucibus id venenatis
-      ac, finibus quis purus. Orci varius natoque penatibus et magnis dis
-      parturient montes, nascetur ridiculus mus. Proin at nisl a augue eleifend
-      viverra at nec lacus. Fusce vel velit condimentum, interdum tortor
-      gravida, accumsan odio. Quisque ut est augue. Suspendisse tempus risus
-      neque, at lacinia diam feugiat sodales. Proin ullamcorper lectus ante, eu
-      finibus nisi eleifend consectetur. Pellentesque lectus neque, posuere a
-      ligula eu, convallis finibus nulla. Phasellus euismod a arcu in
-      condimentum. Donec lectus metus, dictum ut tincidunt quis, varius sit amet
-      urna. Donec facilisis urna in nulla condimentum, id efficitur felis
-      suscipit. Nulla vestibulum tincidunt orci, eget fermentum enim rutrum sit
-      amet. Aenean a dui molestie, dictum mauris mollis, condimentum urna.
-      Mauris eget arcu ut nunc dignissim suscipit eu eu odio. Interdum et
-      malesuada fames ac ante ipsum primis in faucibus. Nam eu mollis risus,
-      quis mattis est. In viverra ante ut lectus semper, nec volutpat ipsum
-      ullamcorper. Maecenas neque massa, lobortis eu felis ut, dictum fermentum
-      urna. Donec consequat ac tellus ut luctus. Praesent at feugiat odio, eget
-      faucibus justo. Donec tincidunt quis odio vitae dapibus. Duis consectetur
-      non arcu eu lacinia. Aliquam est enim, ullamcorper eget commodo sit amet,
-      fermentum vitae purus. Etiam viverra tortor nibh, id sollicitudin lectus
-      placerat id. Sed varius a libero feugiat egestas. Morbi vel congue massa.
-      Etiam dictum dui ac congue elementum. Vivamus rhoncus urna id neque
-      sodales scelerisque ut id tortor. Aliquam ac dapibus augue, sed aliquam
-      lectus. Etiam finibus diam eget ex tincidunt vestibulum quis id sem.
-      Aenean sit amet congue tortor. Class aptent taciti sociosqu ad litora
-      torquent per conubia nostra, per inceptos himenaeos. Donec fringilla
-      dapibus iaculis. Vivamus ut laoreet enim, quis malesuada metus. Quisque
-      eleifend imperdiet lectus eget condimentum. Quisque sed urna at enim
-      vulputate pretium. Donec a velit a lorem vehicula cursus. Ut velit dui,
-      faucibus ac dignissim id, vulputate a neque. Donec cursus facilisis
-      gravida. Sed in orci felis. Donec libero felis, varius id nisl eget,
-      imperdiet gravida ante. Vestibulum vitae nulla nec enim maximus
-      pellentesque. Donec iaculis mattis enim, ac iaculis quam euismod aliquam.
-      Curabitur at lobortis neque. Mauris blandit maximus odio, non blandit orci
-      facilisis accumsan. Sed commodo magna eu justo molestie convallis sed
-      luctus nunc. Nam at mauris eu leo laoreet auctor quis et tellus. Orci
-      varius natoque penatibus et magnis dis parturient montes, nascetur
-      ridiculus mus. In vulputate bibendum risus, vitae sagittis eros.Lorem
-      ipsum dolor sit amet, consectetur adipiscing elit. Curabitur aliquet neque
-      sed iaculis vehicula. Phasellus bibendum bibendum fringilla. Nunc
-      hendrerit est vel tortor euismod dignissim. In hac habitasse platea
-      dictumst. Vestibulum justo sem, faucibus id venenatis ac, finibus quis
-      purus. Orci varius natoque penatibus et magnis dis parturient montes,
-      nascetur ridiculus mus. Proin at nisl a augue eleifend viverra at nec
-      lacus. Fusce vel velit condimentum, interdum tortor gravida, accumsan
-      odio. Quisque ut est augue. Suspendisse tempus risus neque, at lacinia
-      diam feugiat sodales. Proin ullamcorper lectus ante, eu finibus nisi
-      eleifend consectetur. Pellentesque lectus neque, posuere a ligula eu,
-      convallis finibus nulla. Phasellus euismod a arcu in condimentum. Donec
-      lectus metus, dictum ut tincidunt quis, varius sit amet urna. Donec
-      facilisis urna in nulla condimentum, id efficitur felis suscipit. Nulla
-      vestibulum tincidunt orci, eget fermentum enim rutrum sit amet. Aenean a
-      dui molestie, dictum mauris mollis, condimentum urna. Mauris eget arcu ut
-      nunc dignissim suscipit eu eu odio. Interdum et malesuada fames ac ante
-      ipsum primis in faucibus. Nam eu mollis risus, quis mattis est. In viverra
-      ante ut lectus semper, nec volutpat ipsum ullamcorper. Maecenas neque
-      massa, lobortis eu felis ut, dictum fermentum urna. Donec consequat ac
-      tellus ut luctus. Praesent at feugiat odio, eget faucibus justo. Donec
-      tincidunt quis odio vitae dapibus. Duis consectetur non arcu eu lacinia.
-      Aliquam est enim, ullamcorper eget commodo sit amet, fermentum vitae
-      purus. Etiam viverra tortor nibh, id sollicitudin lectus placerat id. Sed
-      varius a libero feugiat egestas. Morbi vel congue massa. Etiam dictum dui
-      ac congue elementum. Vivamus rhoncus urna id neque sodales scelerisque ut
-      id tortor. Aliquam ac dapibus augue, sed aliquam lectus. Etiam finibus
-      diam eget ex tincidunt vestibulum quis id sem. Aenean sit amet congue
-      tortor. Class aptent taciti sociosqu ad litora torquent per conubia
-      nostra, per inceptos himenaeos. Donec fringilla dapibus iaculis. Vivamus
-      ut laoreet enim, quis malesuada metus. Quisque eleifend imperdiet lectus
-      eget condimentum. Quisque sed urna at enim vulputate pretium. Donec a
-      velit a lorem vehicula cursus. Ut velit dui, faucibus ac dignissim id,
-      vulputate a neque. Donec cursus facilisis gravida. Sed in orci felis.
-      Donec libero felis, varius id nisl eget, imperdiet gravida ante.
-      Vestibulum vitae nulla nec enim maximus pellentesque. Donec iaculis mattis
-      enim, ac iaculis quam euismod aliquam. Curabitur at lobortis neque. Mauris
-      blandit maximus odio, non blandit orci facilisis accumsan. Sed commodo
-      magna eu justo molestie convallis sed luctus nunc. Nam at mauris eu leo
-      laoreet auctor quis et tellus. Orci varius natoque penatibus et magnis dis
-      parturient montes, nascetur ridiculus mus. In vulputate bibendum risus,
-      vitae sagittis eros.Lorem ipsum dolor sit amet, consectetur adipiscing
-      elit. Curabitur aliquet neque sed iaculis vehicula. Phasellus bibendum
-      bibendum fringilla. Nunc hendrerit est vel tortor euismod dignissim. In
-      hac habitasse platea dictumst. Vestibulum justo sem, faucibus id venenatis
-      ac, finibus quis purus. Orci varius natoque penatibus et magnis dis
-      parturient montes, nascetur ridiculus mus. Proin at nisl a augue eleifend
-      viverra at nec lacus. Fusce vel velit condimentum, interdum tortor
-      gravida, accumsan odio. Quisque ut est augue. Suspendisse tempus risus
-      neque, at lacinia diam feugiat sodales. Proin ullamcorper lectus ante, eu
-      finibus nisi eleifend consectetur. Pellentesque lectus neque, posuere a
-      ligula eu, convallis finibus nulla. Phasellus euismod a arcu in
-      condimentum. Donec lectus metus, dictum ut tincidunt quis, varius sit amet
-      urna. Donec facilisis urna in nulla condimentum, id efficitur felis
-      suscipit. Nulla vestibulum tincidunt orci, eget fermentum enim rutrum sit
-      amet. Aenean a dui molestie, dictum mauris mollis, condimentum urna.
-      Mauris eget arcu ut nunc dignissim suscipit eu eu odio. Interdum et
-      malesuada fames ac ante ipsum primis in faucibus. Nam eu mollis risus,
-      quis mattis est. In viverra ante ut lectus semper, nec volutpat ipsum
-      ullamcorper. Maecenas neque massa, lobortis eu felis ut, dictum fermentum
-      urna. Donec consequat ac tellus ut luctus. Praesent at feugiat odio, eget
-      faucibus justo. Donec tincidunt quis odio vitae dapibus. Duis consectetur
-      non arcu eu lacinia. Aliquam est enim, ullamcorper eget commodo sit amet,
-      fermentum vitae purus. Etiam viverra tortor nibh, id sollicitudin lectus
-      placerat id. Sed varius a libero feugiat egestas. Morbi vel congue massa.
-      Etiam dictum dui ac congue elementum. Vivamus rhoncus urna id neque
-      sodales scelerisque ut id tortor. Aliquam ac dapibus augue, sed aliquam
-      lectus. Etiam finibus diam eget ex tincidunt vestibulum quis id sem.
-      Aenean sit amet congue tortor. Class aptent taciti sociosqu ad litora
-      torquent per conubia nostra, per inceptos himenaeos. Donec fringilla
-      dapibus iaculis. Vivamus ut laoreet enim, quis malesuada metus. Quisque
-      eleifend imperdiet lectus eget condimentum. Quisque sed urna at enim
-      vulputate pretium. Donec a velit a lorem vehicula cursus. Ut velit dui,
-      faucibus ac dignissim id, vulputate a neque. Donec cursus facilisis
-      gravida. Sed in orci felis. Donec libero felis, varius id nisl eget,
-      imperdiet gravida ante. Vestibulum vitae nulla nec enim maximus
-      pellentesque. Donec iaculis mattis enim, ac iaculis quam euismod aliquam.
-      Curabitur at lobortis neque. Mauris blandit maximus odio, non blandit orci
-      facilisis accumsan. Sed commodo magna eu justo molestie convallis sed
-      luctus nunc. Nam at mauris eu leo laoreet auctor quis et tellus. Orci
-      varius natoque penatibus et magnis dis parturient montes, nascetur
-      ridiculus mus. In vulputate bibendum risus, vitae sagittis eros.Lorem
-      ipsum dolor sit amet, consectetur adipiscing elit. Curabitur aliquet neque
-      sed iaculis vehicula. Phasellus bibendum bibendum fringilla. Nunc
-      hendrerit est vel tortor euismod dignissim. In hac habitasse platea
-      dictumst. Vestibulum justo sem, faucibus id venenatis ac, finibus quis
-      purus. Orci varius natoque penatibus et magnis dis parturient montes,
-      nascetur ridiculus mus. Proin at nisl a augue eleifend viverra at nec
-      lacus. Fusce vel velit condimentum, interdum tortor gravida, accumsan
-      odio. Quisque ut est augue. Suspendisse tempus risus neque, at lacinia
-      diam feugiat sodales. Proin ullamcorper lectus ante, eu finibus nisi
-      eleifend consectetur. Pellentesque lectus neque, posuere a ligula eu,
-      convallis finibus nulla. Phasellus euismod a arcu in condimentum. Donec
-      lectus metus, dictum ut tincidunt quis, varius sit amet urna. Donec
-      facilisis urna in nulla condimentum, id efficitur felis suscipit. Nulla
-      vestibulum tincidunt orci, eget fermentum enim rutrum sit amet. Aenean a
-      dui molestie, dictum mauris mollis, condimentum urna. Mauris eget arcu ut
-      nunc dignissim suscipit eu eu odio. Interdum et malesuada fames ac ante
-      ipsum primis in faucibus. Nam eu mollis risus, quis mattis est. In viverra
-      ante ut lectus semper, nec volutpat ipsum ullamcorper. Maecenas neque
-      massa, lobortis eu felis ut, dictum fermentum urna. Donec consequat ac
-      tellus ut luctus. Praesent at feugiat odio, eget faucibus justo. Donec
-      tincidunt quis odio vitae dapibus. Duis consectetur non arcu eu lacinia.
-      Aliquam est enim, ullamcorper eget commodo sit amet, fermentum vitae
-      purus. Etiam viverra tortor nibh, id sollicitudin lectus placerat id. Sed
-      varius a libero feugiat egestas. Morbi vel congue massa. Etiam dictum dui
-      ac congue elementum. Vivamus rhoncus urna id neque sodales scelerisque ut
-      id tortor. Aliquam ac dapibus augue, sed aliquam lectus. Etiam finibus
-      diam eget ex tincidunt vestibulum quis id sem. Aenean sit amet congue
-      tortor. Class aptent taciti sociosqu ad litora torquent per conubia
-      nostra, per inceptos himenaeos. Donec fringilla dapibus iaculis. Vivamus
-      ut laoreet enim, quis malesuada metus. Quisque eleifend imperdiet lectus
-      eget condimentum. Quisque sed urna at enim vulputate pretium. Donec a
-      velit a lorem vehicula cursus. Ut velit dui, faucibus ac dignissim id,
-      vulputate a neque. Donec cursus facilisis gravida. Sed in orci felis.
-      Donec libero felis, varius id nisl eget, imperdiet gravida ante.
-      Vestibulum vitae nulla nec enim maximus pellentesque. Donec iaculis mattis
-      enim, ac iaculis quam euismod aliquam. Curabitur at lobortis neque. Mauris
-      blandit maximus odio, non blandit orci facilisis accumsan. Sed commodo
-      magna eu justo molestie convallis sed luctus nunc. Nam at mauris eu leo
-      laoreet auctor quis et tellus. Orci varius natoque penatibus et magnis dis
-      parturient montes, nascetur ridiculus mus. In vulputate bibendum risus,
-      vitae sagittis eros.Lorem ipsum dolor sit amet, consectetur adipiscing
-      elit. Curabitur aliquet neque sed iaculis vehicula. Phasellus bibendum
-      bibendum fringilla. Nunc hendrerit est vel tortor euismod dignissim. In
-      hac habitasse platea dictumst. Vestibulum justo sem, faucibus id venenatis
-      ac, finibus quis purus. Orci varius natoque penatibus et magnis dis
-      parturient montes, nascetur ridiculus mus. Proin at nisl a augue eleifend
-      viverra at nec lacus. Fusce vel velit condimentum, interdum tortor
-      gravida, accumsan odio. Quisque ut est augue. Suspendisse tempus risus
-      neque, at lacinia diam feugiat sodales. Proin ullamcorper lectus ante, eu
-      finibus nisi eleifend consectetur. Pellentesque lectus neque, posuere a
-      ligula eu, convallis finibus nulla. Phasellus euismod a arcu in
-      condimentum. Donec lectus metus, dictum ut tincidunt quis, varius sit amet
-      urna. Donec facilisis urna in nulla condimentum, id efficitur felis
-      suscipit. Nulla vestibulum tincidunt orci, eget fermentum enim rutrum sit
-      amet. Aenean a dui molestie, dictum mauris mollis, condimentum urna.
-      Mauris eget arcu ut nunc dignissim suscipit eu eu odio. Interdum et
-      malesuada fames ac ante ipsum primis in faucibus. Nam eu mollis risus,
-      quis mattis est. In viverra ante ut lectus semper, nec volutpat ipsum
-      ullamcorper. Maecenas neque massa, lobortis eu felis ut, dictum fermentum
-      urna. Donec consequat ac tellus ut luctus. Praesent at feugiat odio, eget
-      faucibus justo. Donec tincidunt quis odio vitae dapibus. Duis consectetur
-      non arcu eu lacinia. Aliquam est enim, ullamcorper eget commodo sit amet,
-      fermentum vitae purus. Etiam viverra tortor nibh, id sollicitudin lectus
-      placerat id. Sed varius a libero feugiat egestas. Morbi vel congue massa.
-      Etiam dictum dui ac congue elementum. Vivamus rhoncus urna id neque
-      sodales scelerisque ut id tortor. Aliquam ac dapibus augue, sed aliquam
-      lectus. Etiam finibus diam eget ex tincidunt vestibulum quis id sem.
-      Aenean sit amet congue tortor. Class aptent taciti sociosqu ad litora
-      torquent per conubia nostra, per inceptos himenaeos. Donec fringilla
-      dapibus iaculis. Vivamus ut laoreet enim, quis malesuada metus. Quisque
-      eleifend imperdiet lectus eget condimentum. Quisque sed urna at enim
-      vulputate pretium. Donec a velit a lorem vehicula cursus. Ut velit dui,
-      faucibus ac dignissim id, vulputate a neque. Donec cursus facilisis
-      gravida. Sed in orci felis. Donec libero felis, varius id nisl eget,
-      imperdiet gravida ante. Vestibulum vitae nulla nec enim maximus
-      pellentesque. Donec iaculis mattis enim, ac iaculis quam euismod aliquam.
-      Curabitur at lobortis neque. Mauris blandit maximus odio, non blandit orci
-      facilisis accumsan. Sed commodo magna eu justo molestie convallis sed
-      luctus nunc. Nam at mauris eu leo laoreet auctor quis et tellus. Orci
-      varius natoque penatibus et magnis dis parturient montes, nascetur
-      ridiculus mus. In vulputate bibendum risus, vitae sagittis eros.Lorem
-      ipsum dolor sit amet, consectetur adipiscing elit. Curabitur aliquet neque
-      sed iaculis vehicula. Phasellus bibendum bibendum fringilla. Nunc
-      hendrerit est vel tortor euismod dignissim. In hac habitasse platea
-      dictumst. Vestibulum justo sem, faucibus id venenatis ac, finibus quis
-      purus. Orci varius natoque penatibus et magnis dis parturient montes,
-      nascetur ridiculus mus. Proin at nisl a augue eleifend viverra at nec
-      lacus. Fusce vel velit condimentum, interdum tortor gravida, accumsan
-      odio. Quisque ut est augue. Suspendisse tempus risus neque, at lacinia
-      diam feugiat sodales. Proin ullamcorper lectus ante, eu finibus nisi
-      eleifend consectetur. Pellentesque lectus neque, posuere a ligula eu,
-      convallis finibus nulla. Phasellus euismod a arcu in condimentum. Donec
-      lectus metus, dictum ut tincidunt quis, varius sit amet urna. Donec
-      facilisis urna in nulla condimentum, id efficitur felis suscipit. Nulla
-      vestibulum tincidunt orci, eget fermentum enim rutrum sit amet. Aenean a
-      dui molestie, dictum mauris mollis, condimentum urna. Mauris eget arcu ut
-      nunc dignissim suscipit eu eu odio. Interdum et malesuada fames ac ante
-      ipsum primis in faucibus. Nam eu mollis risus, quis mattis est. In viverra
-      ante ut lectus semper, nec volutpat ipsum ullamcorper. Maecenas neque
-      massa, lobortis eu felis ut, dictum fermentum urna. Donec consequat ac
-      tellus ut luctus. Praesent at feugiat odio, eget faucibus justo. Donec
-      tincidunt quis odio vitae dapibus. Duis consectetur non arcu eu lacinia.
-      Aliquam est enim, ullamcorper eget commodo sit amet, fermentum vitae
-      purus. Etiam viverra tortor nibh, id sollicitudin lectus placerat id. Sed
-      varius a libero feugiat egestas. Morbi vel congue massa. Etiam dictum dui
-      ac congue elementum. Vivamus rhoncus urna id neque sodales scelerisque ut
-      id tortor. Aliquam ac dapibus augue, sed aliquam lectus. Etiam finibus
-      diam eget ex tincidunt vestibulum quis id sem. Aenean sit amet congue
-      tortor. Class aptent taciti sociosqu ad litora torquent per conubia
-      nostra, per inceptos himenaeos. Donec fringilla dapibus iaculis. Vivamus
-      ut laoreet enim, quis malesuada metus. Quisque eleifend imperdiet lectus
-      eget condimentum. Quisque sed urna at enim vulputate pretium. Donec a
-      velit a lorem vehicula cursus. Ut velit dui, faucibus ac dignissim id,
-      vulputate a neque. Donec cursus facilisis gravida. Sed in orci felis.
-      Donec libero felis, varius id nisl eget, imperdiet gravida ante.
-      Vestibulum vitae nulla nec enim maximus pellentesque. Donec iaculis mattis
-      enim, ac iaculis quam euismod aliquam. Curabitur at lobortis neque. Mauris
-      blandit maximus odio, non blandit orci facilisis accumsan. Sed commodo
-      magna eu justo molestie convallis sed luctus nunc. Nam at mauris eu leo
-      laoreet auctor quis et tellus. Orci varius natoque penatibus et magnis dis
-      parturient montes, nascetur ridiculus mus. In vulputate bibendum risus,
-      vitae sagittis eros.Lorem ipsum dolor sit amet, consectetur adipiscing
-      elit. Curabitur aliquet neque sed iaculis vehicula. Phasellus bibendum
-      bibendum fringilla. Nunc hendrerit est vel tortor euismod dignissim. In
-      hac habitasse platea dictumst. Vestibulum justo sem, faucibus id venenatis
-      ac, finibus quis purus. Orci varius natoque penatibus et magnis dis
-      parturient montes, nascetur ridiculus mus. Proin at nisl a augue eleifend
-      viverra at nec lacus. Fusce vel velit condimentum, interdum tortor
-      gravida, accumsan odio. Quisque ut est augue. Suspendisse tempus risus
-      neque, at lacinia diam feugiat sodales. Proin ullamcorper lectus ante, eu
-      finibus nisi eleifend consectetur. Pellentesque lectus neque, posuere a
-      ligula eu, convallis finibus nulla. Phasellus euismod a arcu in
-      condimentum. Donec lectus metus, dictum ut tincidunt quis, varius sit amet
-      urna. Donec facilisis urna in nulla condimentum, id efficitur felis
-      suscipit. Nulla vestibulum tincidunt orci, eget fermentum enim rutrum sit
-      amet. Aenean a dui molestie, dictum mauris mollis, condimentum urna.
-      Mauris eget arcu ut nunc dignissim suscipit eu eu odio. Interdum et
-      malesuada fames ac ante ipsum primis in faucibus. Nam eu mollis risus,
-      quis mattis est. In viverra ante ut lectus semper, nec volutpat ipsum
-      ullamcorper. Maecenas neque massa, lobortis eu felis ut, dictum fermentum
-      urna. Donec consequat ac tellus ut luctus. Praesent at feugiat odio, eget
-      faucibus justo. Donec tincidunt quis odio vitae dapibus. Duis consectetur
-      non arcu eu lacinia. Aliquam est enim, ullamcorper eget commodo sit amet,
-      fermentum vitae purus. Etiam viverra tortor nibh, id sollicitudin lectus
-      placerat id. Sed varius a libero feugiat egestas. Morbi vel congue massa.
-      Etiam dictum dui ac congue elementum. Vivamus rhoncus urna id neque
-      sodales scelerisque ut id tortor. Aliquam ac dapibus augue, sed aliquam
-      lectus. Etiam finibus diam eget ex tincidunt vestibulum quis id sem.
-      Aenean sit amet congue tortor. Class aptent taciti sociosqu ad litora
-      torquent per conubia nostra, per inceptos himenaeos. Donec fringilla
-      dapibus iaculis. Vivamus ut laoreet enim, quis malesuada metus. Quisque
-      eleifend imperdiet lectus eget condimentum. Quisque sed urna at enim
-      vulputate pretium. Donec a velit a lorem vehicula cursus. Ut velit dui,
-      faucibus ac dignissim id, vulputate a neque. Donec cursus facilisis
-      gravida. Sed in orci felis. Donec libero felis, varius id nisl eget,
-      imperdiet gravida ante. Vestibulum vitae nulla nec enim maximus
-      pellentesque. Donec iaculis mattis enim, ac iaculis quam euismod aliquam.
-      Curabitur at lobortis neque. Mauris blandit maximus odio, non blandit orci
-      facilisis accumsan. Sed commodo magna eu justo molestie convallis sed
-      luctus nunc. Nam at mauris eu leo laoreet auctor quis et tellus. Orci
-      varius natoque penatibus et magnis dis parturient montes, nascetur
-      ridiculus mus. In vulputate bibendum risus, vitae sagittis eros.Lorem
-      ipsum dolor sit amet, consectetur adipiscing elit. Curabitur aliquet neque
-      sed iaculis vehicula. Phasellus bibendum bibendum fringilla. Nunc
-      hendrerit est vel tortor euismod dignissim. In hac habitasse platea
-      dictumst. Vestibulum justo sem, faucibus id venenatis ac, finibus quis
-      purus. Orci varius natoque penatibus et magnis dis parturient montes,
-      nascetur ridiculus mus. Proin at nisl a augue eleifend viverra at nec
-      lacus. Fusce vel velit condimentum, interdum tortor gravida, accumsan
-      odio. Quisque ut est augue. Suspendisse tempus risus neque, at lacinia
-      diam feugiat sodales. Proin ullamcorper lectus ante, eu finibus nisi
-      eleifend consectetur. Pellentesque lectus neque, posuere a ligula eu,
-      convallis finibus nulla. Phasellus euismod a arcu in condimentum. Donec
-      lectus metus, dictum ut tincidunt quis, varius sit amet urna. Donec
-      facilisis urna in nulla condimentum, id efficitur felis suscipit. Nulla
-      vestibulum tincidunt orci, eget fermentum enim rutrum sit amet. Aenean a
-      dui molestie, dictum mauris mollis, condimentum urna. Mauris eget arcu ut
-      nunc dignissim suscipit eu eu odio. Interdum et malesuada fames ac ante
-      ipsum primis in faucibus. Nam eu mollis risus, quis mattis est. In viverra
-      ante ut lectus semper, nec volutpat ipsum ullamcorper. Maecenas neque
-      massa, lobortis eu felis ut, dictum fermentum urna. Donec consequat ac
-      tellus ut luctus. Praesent at feugiat odio, eget faucibus justo. Donec
-      tincidunt quis odio vitae dapibus. Duis consectetur non arcu eu lacinia.
-      Aliquam est enim, ullamcorper eget commodo sit amet, fermentum vitae
-      purus. Etiam viverra tortor nibh, id sollicitudin lectus placerat id. Sed
-      varius a libero feugiat egestas. Morbi vel congue massa. Etiam dictum dui
-      ac congue elementum. Vivamus rhoncus urna id neque sodales scelerisque ut
-      id tortor. Aliquam ac dapibus augue, sed aliquam lectus. Etiam finibus
-      diam eget ex tincidunt vestibulum quis id sem. Aenean sit amet congue
-      tortor. Class aptent taciti sociosqu ad litora torquent per conubia
-      nostra, per inceptos himenaeos. Donec fringilla dapibus iaculis. Vivamus
-      ut laoreet enim, quis malesuada metus. Quisque eleifend imperdiet lectus
-      eget condimentum. Quisque sed urna at enim vulputate pretium. Donec a
-      velit a lorem vehicula cursus. Ut velit dui, faucibus ac dignissim id,
-      vulputate a neque. Donec cursus facilisis gravida. Sed in orci felis.
-      Donec libero felis, varius id nisl eget, imperdiet gravida ante.
-      Vestibulum vitae nulla nec enim maximus pellentesque. Donec iaculis mattis
-      enim, ac iaculis quam euismod aliquam. Curabitur at lobortis neque. Mauris
-      blandit maximus odio, non blandit orci facilisis accumsan. Sed commodo
-      magna eu justo molestie convallis sed luctus nunc. Nam at mauris eu leo
-      laoreet auctor quis et tellus. Orci varius natoque penatibus et magnis dis
-      parturient montes, nascetur ridiculus mus. In vulputate bibendum risus,
-      vitae sagittis eros.Lorem ipsum dolor sit amet, consectetur adipiscing
-      elit. Curabitur aliquet neque sed iaculis vehicula. Phasellus bibendum
-      bibendum fringilla. Nunc hendrerit est vel tortor euismod dignissim. In
-      hac habitasse platea dictumst. Vestibulum justo sem, faucibus id venenatis
-      ac, finibus quis purus. Orci varius natoque penatibus et magnis dis
-      parturient montes, nascetur ridiculus mus. Proin at nisl a augue eleifend
-      viverra at nec lacus. Fusce vel velit condimentum, interdum tortor
-      gravida, accumsan odio. Quisque ut est augue. Suspendisse tempus risus
-      neque, at lacinia diam feugiat sodales. Proin ullamcorper lectus ante, eu
-      finibus nisi eleifend consectetur. Pellentesque lectus neque, posuere a
-      ligula eu, convallis finibus nulla. Phasellus euismod a arcu in
-      condimentum. Donec lectus metus, dictum ut tincidunt quis, varius sit amet
-      urna. Donec facilisis urna in nulla condimentum, id efficitur felis
-      suscipit. Nulla vestibulum tincidunt orci, eget fermentum enim rutrum sit
-      amet. Aenean a dui molestie, dictum mauris mollis, condimentum urna.
-      Mauris eget arcu ut nunc dignissim suscipit eu eu odio. Interdum et
-      malesuada fames ac ante ipsum primis in faucibus. Nam eu mollis risus,
-      quis mattis est. In viverra ante ut lectus semper, nec volutpat ipsum
-      ullamcorper. Maecenas neque massa, lobortis eu felis ut, dictum fermentum
-      urna. Donec consequat ac tellus ut luctus. Praesent at feugiat odio, eget
-      faucibus justo. Donec tincidunt quis odio vitae dapibus. Duis consectetur
-      non arcu eu lacinia. Aliquam est enim, ullamcorper eget commodo sit amet,
-      fermentum vitae purus. Etiam viverra tortor nibh, id sollicitudin lectus
-      placerat id. Sed varius a libero feugiat egestas. Morbi vel congue massa.
-      Etiam dictum dui ac congue elementum. Vivamus rhoncus urna id neque
-      sodales scelerisque ut id tortor. Aliquam ac dapibus augue, sed aliquam
-      lectus. Etiam finibus diam eget ex tincidunt vestibulum quis id sem.
-      Aenean sit amet congue tortor. Class aptent taciti sociosqu ad litora
-      torquent per conubia nostra, per inceptos himenaeos. Donec fringilla
-      dapibus iaculis. Vivamus ut laoreet enim, quis malesuada metus. Quisque
-      eleifend imperdiet lectus eget condimentum. Quisque sed urna at enim
-      vulputate pretium. Donec a velit a lorem vehicula cursus. Ut velit dui,
-      faucibus ac dignissim id, vulputate a neque. Donec cursus facilisis
-      gravida. Sed in orci felis. Donec libero felis, varius id nisl eget,
-      imperdiet gravida ante. Vestibulum vitae nulla nec enim maximus
-      pellentesque. Donec iaculis mattis enim, ac iaculis quam euismod aliquam.
-      Curabitur at lobortis neque. Mauris blandit maximus odio, non blandit orci
-      facilisis accumsan. Sed commodo magna eu justo molestie convallis sed
-      luctus nunc. Nam at mauris eu leo laoreet auctor quis et tellus. Orci
-      varius natoque penatibus et magnis dis parturient montes, nascetur
-      ridiculus mus. In vulputate bibendum risus, vitae sagittis eros.Lorem
-      ipsum dolor sit amet, consectetur adipiscing elit. Curabitur aliquet neque
-      sed iaculis vehicula. Phasellus bibendum bibendum fringilla. Nunc
-      hendrerit est vel tortor euismod dignissim. In hac habitasse platea
-      dictumst. Vestibulum justo sem, faucibus id venenatis ac, finibus quis
-      purus. Orci varius natoque penatibus et magnis dis parturient montes,
-      nascetur ridiculus mus. Proin at nisl a augue eleifend viverra at nec
-      lacus. Fusce vel velit condimentum, interdum tortor gravida, accumsan
-      odio. Quisque ut est augue. Suspendisse tempus risus neque, at lacinia
-      diam feugiat sodales. Proin ullamcorper lectus ante, eu finibus nisi
-      eleifend consectetur. Pellentesque lectus neque, posuere a ligula eu,
-      convallis finibus nulla. Phasellus euismod a arcu in condimentum. Donec
-      lectus metus, dictum ut tincidunt quis, varius sit amet urna. Donec
-      facilisis urna in nulla condimentum, id efficitur felis suscipit. Nulla
-      vestibulum tincidunt orci, eget fermentum enim rutrum sit amet. Aenean a
-      dui molestie, dictum mauris mollis, condimentum urna. Mauris eget arcu ut
-      nunc dignissim suscipit eu eu odio. Interdum et malesuada fames ac ante
-      ipsum primis in faucibus. Nam eu mollis risus, quis mattis est. In viverra
-      ante ut lectus semper, nec volutpat ipsum ullamcorper. Maecenas neque
-      massa, lobortis eu felis ut, dictum fermentum urna. Donec consequat ac
-      tellus ut luctus. Praesent at feugiat odio, eget faucibus justo. Donec
-      tincidunt quis odio vitae dapibus. Duis consectetur non arcu eu lacinia.
-      Aliquam est enim, ullamcorper eget commodo sit amet, fermentum vitae
-      purus. Etiam viverra tortor nibh, id sollicitudin lectus placerat id. Sed
-      varius a libero feugiat egestas. Morbi vel congue massa. Etiam dictum dui
-      ac congue elementum. Vivamus rhoncus urna id neque sodales scelerisque ut
-      id tortor. Aliquam ac dapibus augue, sed aliquam lectus. Etiam finibus
-      diam eget ex tincidunt vestibulum quis id sem. Aenean sit amet congue
-      tortor. Class aptent taciti sociosqu ad litora torquent per conubia
-      nostra, per inceptos himenaeos. Donec fringilla dapibus iaculis. Vivamus
-      ut laoreet enim, quis malesuada metus. Quisque eleifend imperdiet lectus
-      eget condimentum. Quisque sed urna at enim vulputate pretium. Donec a
-      velit a lorem vehicula cursus. Ut velit dui, faucibus ac dignissim id,
-      vulputate a neque. Donec cursus facilisis gravida. Sed in orci felis.
-      Donec libero felis, varius id nisl eget, imperdiet gravida ante.
-      Vestibulum vitae nulla nec enim maximus pellentesque. Donec iaculis mattis
-      enim, ac iaculis quam euismod aliquam. Curabitur at lobortis neque. Mauris
-      blandit maximus odio, non blandit orci facilisis accumsan. Sed commodo
-      magna eu justo molestie convallis sed luctus nunc. Nam at mauris eu leo
-      laoreet auctor quis et tellus. Orci varius natoque penatibus et magnis dis
-      parturient montes, nascetur ridiculus mus. In vulputate bibendum risus,
-      vitae sagittis eros.Lorem ipsum dolor sit amet, consectetur adipiscing
-      elit. Curabitur aliquet neque sed iaculis vehicula. Phasellus bibendum
-      bibendum fringilla. Nunc hendrerit est vel tortor euismod dignissim. In
-      hac habitasse platea dictumst. Vestibulum justo sem, faucibus id venenatis
-      ac, finibus quis purus. Orci varius natoque penatibus et magnis dis
-      parturient montes, nascetur ridiculus mus. Proin at nisl a augue eleifend
-      viverra at nec lacus. Fusce vel velit condimentum, interdum tortor
-      gravida, accumsan odio. Quisque ut est augue. Suspendisse tempus risus
-      neque, at lacinia diam feugiat sodales. Proin ullamcorper lectus ante, eu
-      finibus nisi eleifend consectetur. Pellentesque lectus neque, posuere a
-      ligula eu, convallis finibus nulla. Phasellus euismod a arcu in
-      condimentum. Donec lectus metus, dictum ut tincidunt quis, varius sit amet
-      urna. Donec facilisis urna in nulla condimentum, id efficitur felis
-      suscipit. Nulla vestibulum tincidunt orci, eget fermentum enim rutrum sit
-      amet. Aenean a dui molestie, dictum mauris mollis, condimentum urna.
-      Mauris eget arcu ut nunc dignissim suscipit eu eu odio. Interdum et
-      malesuada fames ac ante ipsum primis in faucibus. Nam eu mollis risus,
-      quis mattis est. In viverra ante ut lectus semper, nec volutpat ipsum
-      ullamcorper. Maecenas neque massa, lobortis eu felis ut, dictum fermentum
-      urna. Donec consequat ac tellus ut luctus. Praesent at feugiat odio, eget
-      faucibus justo. Donec tincidunt quis odio vitae dapibus. Duis consectetur
-      non arcu eu lacinia. Aliquam est enim, ullamcorper eget commodo sit amet,
-      fermentum vitae purus. Etiam viverra tortor nibh, id sollicitudin lectus
-      placerat id. Sed varius a libero feugiat egestas. Morbi vel congue massa.
-      Etiam dictum dui ac congue elementum. Vivamus rhoncus urna id neque
-      sodales scelerisque ut id tortor. Aliquam ac dapibus augue, sed aliquam
-      lectus. Etiam finibus diam eget ex tincidunt vestibulum quis id sem.
-      Aenean sit amet congue tortor. Class aptent taciti sociosqu ad litora
-      torquent per conubia nostra, per inceptos himenaeos. Donec fringilla
-      dapibus iaculis. Vivamus ut laoreet enim, quis malesuada metus. Quisque
-      eleifend imperdiet lectus eget condimentum. Quisque sed urna at enim
-      vulputate pretium. Donec a velit a lorem vehicula cursus. Ut velit dui,
-      faucibus ac dignissim id, vulputate a neque. Donec cursus facilisis
-      gravida. Sed in orci felis. Donec libero felis, varius id nisl eget,
-      imperdiet gravida ante. Vestibulum vitae nulla nec enim maximus
-      pellentesque. Donec iaculis mattis enim, ac iaculis quam euismod aliquam.
-      Curabitur at lobortis neque. Mauris blandit maximus odio, non blandit orci
-      facilisis accumsan. Sed commodo magna eu justo molestie convallis sed
-      luctus nunc. Nam at mauris eu leo laoreet auctor quis et tellus. Orci
-      varius natoque penatibus et magnis dis parturient montes, nascetur
-      ridiculus mus. In vulputate bibendum risus, vitae sagittis eros.Lorem
-      ipsum dolor sit amet, consectetur adipiscing elit. Curabitur aliquet neque
-      sed iaculis vehicula. Phasellus bibendum bibendum fringilla. Nunc
-      hendrerit est vel tortor euismod dignissim. In hac habitasse platea
-      dictumst. Vestibulum justo sem, faucibus id venenatis ac, finibus quis
-      purus. Orci varius natoque penatibus et magnis dis parturient montes,
-      nascetur ridiculus mus. Proin at nisl a augue eleifend viverra at nec
-      lacus. Fusce vel velit condimentum, interdum tortor gravida, accumsan
-      odio. Quisque ut est augue. Suspendisse tempus risus neque, at lacinia
-      diam feugiat sodales. Proin ullamcorper lectus ante, eu finibus nisi
-      eleifend consectetur. Pellentesque lectus neque, posuere a ligula eu,
-      convallis finibus nulla. Phasellus euismod a arcu in condimentum. Donec
-      lectus metus, dictum ut tincidunt quis, varius sit amet urna. Donec
-      facilisis urna in nulla condimentum, id efficitur felis suscipit. Nulla
-      vestibulum tincidunt orci, eget fermentum enim rutrum sit amet. Aenean a
-      dui molestie, dictum mauris mollis, condimentum urna. Mauris eget arcu ut
-      nunc dignissim suscipit eu eu odio. Interdum et malesuada fames ac ante
-      ipsum primis in faucibus. Nam eu mollis risus, quis mattis est. In viverra
-      ante ut lectus semper, nec volutpat ipsum ullamcorper. Maecenas neque
-      massa, lobortis eu felis ut, dictum fermentum urna. Donec consequat ac
-      tellus ut luctus. Praesent at feugiat odio, eget faucibus justo. Donec
-      tincidunt quis odio vitae dapibus. Duis consectetur non arcu eu lacinia.
-      Aliquam est enim, ullamcorper eget commodo sit amet, fermentum vitae
-      purus. Etiam viverra tortor nibh, id sollicitudin lectus placerat id. Sed
-      varius a libero feugiat egestas. Morbi vel congue massa. Etiam dictum dui
-      ac congue elementum. Vivamus rhoncus urna id neque sodales scelerisque ut
-      id tortor. Aliquam ac dapibus augue, sed aliquam lectus. Etiam finibus
-      diam eget ex tincidunt vestibulum quis id sem. Aenean sit amet congue
-      tortor. Class aptent taciti sociosqu ad litora torquent per conubia
-      nostra, per inceptos himenaeos. Donec fringilla dapibus iaculis. Vivamus
-      ut laoreet enim, quis malesuada metus. Quisque eleifend imperdiet lectus
-      eget condimentum. Quisque sed urna at enim vulputate pretium. Donec a
-      velit a lorem vehicula cursus. Ut velit dui, faucibus ac dignissim id,
-      vulputate a neque. Donec cursus facilisis gravida. Sed in orci felis.
-      Donec libero felis, varius id nisl eget, imperdiet gravida ante.
-      Vestibulum vitae nulla nec enim maximus pellentesque. Donec iaculis mattis
-      enim, ac iaculis quam euismod aliquam. Curabitur at lobortis neque. Mauris
-      blandit maximus odio, non blandit orci facilisis accumsan. Sed commodo
-      magna eu justo molestie convallis sed luctus nunc. Nam at mauris eu leo
-      laoreet auctor quis et tellus. Orci varius natoque penatibus et magnis dis
-      parturient montes, nascetur ridiculus mus. In vulputate bibendum risus,
-      vitae sagittis eros.Lorem ipsum dolor sit amet, consectetur adipiscing
-      elit. Curabitur aliquet neque sed iaculis vehicula. Phasellus bibendum
-      bibendum fringilla. Nunc hendrerit est vel tortor euismod dignissim. In
-      hac habitasse platea dictumst. Vestibulum justo sem, faucibus id venenatis
-      ac, finibus quis purus. Orci varius natoque penatibus et magnis dis
-      parturient montes, nascetur ridiculus mus. Proin at nisl a augue eleifend
-      viverra at nec lacus. Fusce vel velit condimentum, interdum tortor
-      gravida, accumsan odio. Quisque ut est augue. Suspendisse tempus risus
-      neque, at lacinia diam feugiat sodales. Proin ullamcorper lectus ante, eu
-      finibus nisi eleifend consectetur. Pellentesque lectus neque, posuere a
-      ligula eu, convallis finibus nulla. Phasellus euismod a arcu in
-      condimentum. Donec lectus metus, dictum ut tincidunt quis, varius sit amet
-      urna. Donec facilisis urna in nulla condimentum, id efficitur felis
-      suscipit. Nulla vestibulum tincidunt orci, eget fermentum enim rutrum sit
-      amet. Aenean a dui molestie, dictum mauris mollis, condimentum urna.
-      Mauris eget arcu ut nunc dignissim suscipit eu eu odio. Interdum et
-      malesuada fames ac ante ipsum primis in faucibus. Nam eu mollis risus,
-      quis mattis est. In viverra ante ut lectus semper, nec volutpat ipsum
-      ullamcorper. Maecenas neque massa, lobortis eu felis ut, dictum fermentum
-      urna. Donec consequat ac tellus ut luctus. Praesent at feugiat odio, eget
-      faucibus justo. Donec tincidunt quis odio vitae dapibus. Duis consectetur
-      non arcu eu lacinia. Aliquam est enim, ullamcorper eget commodo sit amet,
-      fermentum vitae purus. Etiam viverra tortor nibh, id sollicitudin lectus
-      placerat id. Sed varius a libero feugiat egestas. Morbi vel congue massa.
-      Etiam dictum dui ac congue elementum. Vivamus rhoncus urna id neque
-      sodales scelerisque ut id tortor. Aliquam ac dapibus augue, sed aliquam
-      lectus. Etiam finibus diam eget ex tincidunt vestibulum quis id sem.
-      Aenean sit amet congue tortor. Class aptent taciti sociosqu ad litora
-      torquent per conubia nostra, per inceptos himenaeos. Donec fringilla
-      dapibus iaculis. Vivamus ut laoreet enim, quis malesuada metus. Quisque
-      eleifend imperdiet lectus eget condimentum. Quisque sed urna at enim
-      vulputate pretium. Donec a velit a lorem vehicula cursus. Ut velit dui,
-      faucibus ac dignissim id, vulputate a neque. Donec cursus facilisis
-      gravida. Sed in orci felis. Donec libero felis, varius id nisl eget,
-      imperdiet gravida ante. Vestibulum vitae nulla nec enim maximus
-      pellentesque. Donec iaculis mattis enim, ac iaculis quam euismod aliquam.
-      Curabitur at lobortis neque. Mauris blandit maximus odio, non blandit orci
-      facilisis accumsan. Sed commodo magna eu justo molestie convallis sed
-      luctus nunc. Nam at mauris eu leo laoreet auctor quis et tellus. Orci
-      varius natoque penatibus et magnis dis parturient montes, nascetur
-      ridiculus mus. In vulputate bibendum risus, vitae sagittis eros.Lorem
-      ipsum dolor sit amet, consectetur adipiscing elit. Curabitur aliquet neque
-      sed iaculis vehicula. Phasellus bibendum bibendum fringilla. Nunc
-      hendrerit est vel tortor euismod dignissim. In hac habitasse platea
-      dictumst. Vestibulum justo sem, faucibus id venenatis ac, finibus quis
-      purus. Orci varius natoque penatibus et magnis dis parturient montes,
-      nascetur ridiculus mus. Proin at nisl a augue eleifend viverra at nec
-      lacus. Fusce vel velit condimentum, interdum tortor gravida, accumsan
-      odio. Quisque ut est augue. Suspendisse tempus risus neque, at lacinia
-      diam feugiat sodales. Proin ullamcorper lectus ante, eu finibus nisi
-      eleifend consectetur. Pellentesque lectus neque, posuere a ligula eu,
-      convallis finibus nulla. Phasellus euismod a arcu in condimentum. Donec
-      lectus metus, dictum ut tincidunt quis, varius sit amet urna. Donec
-      facilisis urna in nulla condimentum, id efficitur felis suscipit. Nulla
-      vestibulum tincidunt orci, eget fermentum enim rutrum sit amet. Aenean a
-      dui molestie, dictum mauris mollis, condimentum urna. Mauris eget arcu ut
-      nunc dignissim suscipit eu eu odio. Interdum et malesuada fames ac ante
-      ipsum primis in faucibus. Nam eu mollis risus, quis mattis est. In viverra
-      ante ut lectus semper, nec volutpat ipsum ullamcorper. Maecenas neque
-      massa, lobortis eu felis ut, dictum fermentum urna. Donec consequat ac
-      tellus ut luctus. Praesent at feugiat odio, eget faucibus justo. Donec
-      tincidunt quis odio vitae dapibus. Duis consectetur non arcu eu lacinia.
-      Aliquam est enim, ullamcorper eget commodo sit amet, fermentum vitae
-      purus. Etiam viverra tortor nibh, id sollicitudin lectus placerat id. Sed
-      varius a libero feugiat egestas. Morbi vel congue massa. Etiam dictum dui
-      ac congue elementum. Vivamus rhoncus urna id neque sodales scelerisque ut
-      id tortor. Aliquam ac dapibus augue, sed aliquam lectus. Etiam finibus
-      diam eget ex tincidunt vestibulum quis id sem. Aenean sit amet congue
-      tortor. Class aptent taciti sociosqu ad litora torquent per conubia
-      nostra, per inceptos himenaeos. Donec fringilla dapibus iaculis. Vivamus
-      ut laoreet enim, quis malesuada metus. Quisque eleifend imperdiet lectus
-      eget condimentum. Quisque sed urna at enim vulputate pretium. Donec a
-      velit a lorem vehicula cursus. Ut velit dui, faucibus ac dignissim id,
-      vulputate a neque. Donec cursus facilisis gravida. Sed in orci felis.
-      Donec libero felis, varius id nisl eget, imperdiet gravida ante.
-      Vestibulum vitae nulla nec enim maximus pellentesque. Donec iaculis mattis
-      enim, ac iaculis quam euismod aliquam. Curabitur at lobortis neque. Mauris
-      blandit maximus odio, non blandit orci facilisis accumsan. Sed commodo
-      magna eu justo molestie convallis sed luctus nunc. Nam at mauris eu leo
-      laoreet auctor quis et tellus. Orci varius natoque penatibus et magnis dis
-      parturient montes, nascetur ridiculus mus. In vulputate bibendum risus,
-      vitae sagittis eros.
+      <!-- Primary Task List View -->
+      <section id="listView">
+        <div class="top list-top">
+          <span class="app-brand">Delta-v</span>
+          <button
+            class="icon-btn"
+            id="menuBtn"
+            type="button"
+            aria-label="Menu"
+            aria-haspopup="dialog"
+            aria-expanded="false"
+          >
+            ⋮
+          </button>
+        </div>
+        <div class="list-wrap" id="list"></div>
+      </section>
+
+      <!-- Dedicated Inner Detail View (Header only, blank body for now) -->
+      <section id="detailView" class="hidden" aria-live="polite">
+        <div class="top detail-top">
+          <div class="detail-top-left">
+            <button class="btn" type="button" id="backBtn">← Back</button>
+          </div>
+          <div class="detail-top-actions">
+            <button
+              class="icon-btn"
+              id="detailMenuBtn"
+              type="button"
+              aria-label="More options"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+            >
+              ⋮
+            </button>
+          </div>
+        </div>
+      </section>
     </main>
+
+    <!-- Main List Elliptical Top-Down Menu Tray (Add task only) -->
+    <div class="sheet-backdrop hidden" id="appMenuSheet">
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="Menu">
+        <div class="sheet-head">
+          <span class="sheet-title">Menu</span>
+          <button class="btn sm ghost" type="button" id="closeAppMenuSheet">
+            Close
+          </button>
+        </div>
+        <div class="sheet-body">
+          <div class="sheet-menu-group">
+            <button class="sheet-menu-item" type="button" id="menuAddBtn">
+              <span>＋ Add task</span>
+            </button>
+          </div>
+        </div>
+        <div class="sheet-handle"></div>
+      </div>
+    </div>
+
+    <!-- Inner Detail Elliptical Top-Down Menu Tray (Plain text Edit & Delete only) -->
+    <div class="sheet-backdrop hidden" id="detailMenuSheet">
+      <div
+        class="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Task actions"
+      >
+        <div class="sheet-head">
+          <span class="sheet-title">Actions</span>
+          <button class="btn sm ghost" type="button" id="closeDetailMenuSheet">
+            Close
+          </button>
+        </div>
+        <div class="sheet-body">
+          <div class="sheet-menu-group">
+            <button class="sheet-menu-item" type="button" id="detailEditBtn">
+              Edit task
+            </button>
+            <button
+              class="sheet-menu-item danger"
+              type="button"
+              id="detailDeleteBtn"
+            >
+              Delete task
+            </button>
+          </div>
+        </div>
+        <div class="sheet-handle"></div>
+      </div>
+    </div>
+
+    <!-- Edit Task / Subtask Top-Down Tray -->
+    <div class="sheet-backdrop hidden" id="editSheet">
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="Edit task">
+        <div class="sheet-head">
+          <button class="btn sm ghost" type="button" id="closeEditSheet">
+            Cancel
+          </button>
+          <span class="sheet-title" id="editSheetTitle">Edit task</span>
+          <button class="btn sm primary" type="button" id="saveEditSheetBtn">
+            Save
+          </button>
+        </div>
+        <div class="sheet-body">
+          <!-- Edit Main Task Card -->
+          <div class="card-group" id="editTaskCard">
+            <div class="field-row col">
+              <div class="field-head-row">
+                <span class="field-label">Task name</span>
+                <span class="char-count" id="editTitleCount">0 / 120</span>
+              </div>
+              <div class="field-box">
+                <input
+                  class="title-input"
+                  id="editTaskTitle"
+                  maxlength="120"
+                  placeholder="Task name"
+                />
+                <button
+                  class="popout-btn"
+                  type="button"
+                  id="editTaskTitlePopoutBtn"
+                  title="Expand task name editor"
+                  aria-label="Expand task name editor"
+                >
+                  ⤢
+                </button>
+              </div>
+            </div>
+            <div class="field-row">
+              <span class="field-label">Starts</span>
+              <button class="picker-trigger" type="button" id="editStartBtn">
+                <span id="editStartText">Not set</span>
+                <span class="chev">›</span>
+              </button>
+            </div>
+            <div class="field-row">
+              <span class="field-label">Ends</span>
+              <button class="picker-trigger" type="button" id="editEndBtn">
+                <span id="editEndText">Not set</span>
+                <span class="chev">›</span>
+              </button>
+            </div>
+            <div class="field-row col">
+              <span class="field-label">Category</span>
+              <div class="chip-row" id="editCategoryChips"></div>
+            </div>
+            <div class="field-row col">
+              <div class="field-head-row">
+                <span class="field-label">Description</span>
+                <span class="char-count" id="editDescCount">0 / 1000</span>
+              </div>
+              <div class="field-box align-top">
+                <textarea
+                  class="notes-input"
+                  id="editDesc"
+                  rows="3"
+                  maxlength="1000"
+                  placeholder="Add description…"
+                ></textarea>
+                <button
+                  class="popout-btn"
+                  type="button"
+                  id="editDescPopoutBtn"
+                  title="Expand description editor"
+                  aria-label="Expand description editor"
+                >
+                  ⤢
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Edit Subtask Card -->
+          <div class="card-group hidden" id="editSubCard">
+            <div class="field-row col">
+              <div class="field-head-row">
+                <span class="field-label">Subtask name</span>
+                <span class="char-count" id="editSubTitleCount">0 / 120</span>
+              </div>
+              <div class="field-box">
+                <input
+                  class="title-input"
+                  id="editSubTitle"
+                  maxlength="120"
+                  placeholder="Subtask name"
+                />
+                <button
+                  class="popout-btn"
+                  type="button"
+                  id="editSubTitlePopoutBtn"
+                  title="Expand subtask name editor"
+                  aria-label="Expand subtask name editor"
+                >
+                  ⤢
+                </button>
+              </div>
+            </div>
+            <div class="field-row">
+              <span class="field-label">Starts</span>
+              <button class="picker-trigger" type="button" id="editSubStartBtn">
+                <span id="editSubStartText">Not set</span>
+                <span class="chev">›</span>
+              </button>
+            </div>
+            <div class="field-row">
+              <span class="field-label">Ends</span>
+              <button class="picker-trigger" type="button" id="editSubEndBtn">
+                <span id="editSubEndText">Not set</span>
+                <span class="chev">›</span>
+              </button>
+            </div>
+            <div class="field-row col">
+              <div class="field-head-row">
+                <span class="field-label">Description</span>
+                <span class="char-count" id="editSubDescCount">0 / 1000</span>
+              </div>
+              <div class="field-box align-top">
+                <textarea
+                  class="notes-input"
+                  id="editSubDesc"
+                  rows="3"
+                  maxlength="1000"
+                  placeholder="Add description…"
+                ></textarea>
+                <button
+                  class="popout-btn"
+                  type="button"
+                  id="editSubDescPopoutBtn"
+                  title="Expand description editor"
+                  aria-label="Expand description editor"
+                >
+                  ⤢
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sheet-handle"></div>
+      </div>
+    </div>
+
+    <!-- Add Task Top-Down Tray -->
+    <div class="sheet-backdrop hidden" id="taskSheet">
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="New task">
+        <div class="sheet-head">
+          <button class="btn sm ghost" type="button" id="closeTaskSheet">
+            Cancel
+          </button>
+          <span class="sheet-title">New task</span>
+          <button class="btn sm primary" type="button" id="saveTaskSheetBtn">
+            Add
+          </button>
+        </div>
+        <div class="sheet-body">
+          <div class="card-group">
+            <div class="field-row col">
+              <div class="field-head-row">
+                <span class="field-label">Task name</span>
+                <span class="char-count" id="newTaskTitleCount">0 / 120</span>
+              </div>
+              <div class="field-box">
+                <input
+                  class="title-input"
+                  id="newTaskTitle"
+                  maxlength="120"
+                  placeholder="Task name"
+                />
+                <button
+                  class="popout-btn"
+                  type="button"
+                  id="newTaskPopoutBtn"
+                  title="Expand task name editor"
+                  aria-label="Expand task name editor"
+                >
+                  ⤢
+                </button>
+              </div>
+            </div>
+            <div class="field-row">
+              <span class="field-label">Starts</span>
+              <button class="picker-trigger" type="button" id="newTaskStartBtn">
+                <span id="newTaskStartText">Not set</span>
+                <span class="chev">›</span>
+              </button>
+            </div>
+            <div class="field-row">
+              <span class="field-label">Ends</span>
+              <button class="picker-trigger" type="button" id="newTaskEndBtn">
+                <span id="newTaskEndText">Not set</span>
+                <span class="chev">›</span>
+              </button>
+            </div>
+            <div class="field-row col">
+              <span class="field-label">Category</span>
+              <div class="chip-row" id="newTaskCategoryChips"></div>
+            </div>
+            <div class="field-row col">
+              <div class="field-head-row">
+                <span class="field-label">Description</span>
+                <span class="char-count" id="newTaskDescCount">0 / 1000</span>
+              </div>
+              <div class="field-box align-top">
+                <textarea
+                  class="notes-input"
+                  id="newTaskDesc"
+                  rows="3"
+                  maxlength="1000"
+                  placeholder="Optional description…"
+                ></textarea>
+                <button
+                  class="popout-btn"
+                  type="button"
+                  id="newTaskDescPopoutBtn"
+                  title="Expand description editor"
+                  aria-label="Expand description editor"
+                >
+                  ⤢
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sheet-handle"></div>
+      </div>
+    </div>
+
+    <!-- Add Subtask Top-Down Tray -->
+    <div class="sheet-backdrop hidden" id="subSheet">
+      <div
+        class="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="New subtask"
+      >
+        <div class="sheet-head">
+          <button class="btn sm ghost" type="button" id="closeSubSheet">
+            Cancel
+          </button>
+          <span class="sheet-title">New subtask</span>
+          <button class="btn sm primary" type="button" id="saveSubSheetBtn">
+            Add
+          </button>
+        </div>
+        <div class="sheet-body">
+          <div class="card-group">
+            <div class="field-row col">
+              <div class="field-head-row">
+                <span class="field-label">Subtask name</span>
+                <span class="char-count" id="newSubTitleCount">0 / 120</span>
+              </div>
+              <div class="field-box">
+                <input
+                  class="title-input"
+                  id="newSubTitle"
+                  maxlength="120"
+                  placeholder="Subtask name"
+                />
+                <button
+                  class="popout-btn"
+                  type="button"
+                  id="newSubPopoutBtn"
+                  title="Expand subtask name editor"
+                  aria-label="Expand subtask name editor"
+                >
+                  ⤢
+                </button>
+              </div>
+            </div>
+            <div class="field-row">
+              <span class="field-label">Starts</span>
+              <button class="picker-trigger" type="button" id="newSubStartBtn">
+                <span id="newSubStartText">Not set</span>
+                <span class="chev">›</span>
+              </button>
+            </div>
+            <div class="field-row">
+              <span class="field-label">Ends</span>
+              <button class="picker-trigger" type="button" id="newSubEndBtn">
+                <span id="newSubEndText">Not set</span>
+                <span class="chev">›</span>
+              </button>
+            </div>
+            <div class="field-row col">
+              <div class="field-head-row">
+                <span class="field-label">Description</span>
+                <span class="char-count" id="newSubDescCount">0 / 1000</span>
+              </div>
+              <div class="field-box align-top">
+                <textarea
+                  class="notes-input"
+                  id="newSubDesc"
+                  rows="3"
+                  maxlength="1000"
+                  placeholder="Optional description…"
+                ></textarea>
+                <button
+                  class="popout-btn"
+                  type="button"
+                  id="newSubDescPopoutBtn"
+                  title="Expand description editor"
+                  aria-label="Expand description editor"
+                >
+                  ⤢
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sheet-handle"></div>
+      </div>
+    </div>
+
+    <!-- Expandable Popout Editor Tray (shared by Title & Description fields) -->
+    <div class="sheet-backdrop hidden" id="textPopoutSheet">
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="Edit text">
+        <div class="sheet-head">
+          <button class="btn sm ghost" type="button" id="textPopoutCancelBtn">
+            Cancel
+          </button>
+          <span class="sheet-title" id="textPopoutTitle">Edit text</span>
+          <button class="btn sm primary" type="button" id="textPopoutDoneBtn">
+            Done
+          </button>
+        </div>
+        <div class="sheet-body">
+          <div class="card-group">
+            <div class="field-row col">
+              <div class="field-head-row">
+                <span class="field-label" id="textPopoutLabel">Text</span>
+                <span class="char-count" id="textPopoutCount">0 / 120</span>
+              </div>
+              <textarea
+                class="popout-text-input"
+                id="textPopoutInput"
+                rows="6"
+                maxlength="1000"
+                placeholder="Enter text…"
+              ></textarea>
+            </div>
+          </div>
+        </div>
+        <div class="sheet-handle"></div>
+      </div>
+    </div>
+
+    <!-- Description Popout View Tray (Read-only viewer from list card) -->
+    <div class="sheet-backdrop hidden" id="descSheet">
+      <div
+        class="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Description"
+      >
+        <div class="sheet-head">
+          <span class="sheet-title">Description</span>
+          <button class="btn sm ghost" type="button" id="descCloseBtn">
+            Close
+          </button>
+        </div>
+        <div class="sheet-body">
+          <div class="card-group">
+            <div class="field-row col">
+              <span class="field-label" id="descTargetTitle"></span>
+              <div class="desc-popout-text" id="descPopoutText"></div>
+            </div>
+          </div>
+        </div>
+        <div class="sheet-handle"></div>
+      </div>
+    </div>
+
+    <!-- Mobile Scroll-Wheel Date & Time Picker Top-Down Tray -->
+    <div class="sheet-backdrop hidden" id="dtSheet">
+      <div
+        class="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Pick date and time"
+      >
+        <div class="sheet-head">
+          <button class="btn sm ghost" type="button" id="dtCancelBtn">
+            Cancel
+          </button>
+          <span class="sheet-title" id="dtSheetTitle">Select time</span>
+          <button class="btn sm primary" type="button" id="dtSetBtn">
+            Done
+          </button>
+        </div>
+        <div class="sheet-body">
+          <div class="wheel-quick" id="dtQuickPills"></div>
+          <div class="wheels" id="dtWheels"></div>
+        </div>
+        <div class="sheet-handle"></div>
+      </div>
+    </div>
+
+    <!-- Mobile Confirm Action Top-Down Tray -->
+    <div class="sheet-backdrop hidden" id="confirmSheet">
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="Confirm">
+        <div class="sheet-body confirm-body">
+          <div class="confirm-msg" id="confirmMsg"></div>
+          <button
+            class="btn danger sheet-danger-btn"
+            type="button"
+            id="confirmOkBtn"
+          >
+            Delete
+          </button>
+          <button
+            class="btn sheet-danger-btn"
+            type="button"
+            id="confirmCancelBtn"
+          >
+            Cancel
+          </button>
+        </div>
+        <div class="sheet-handle"></div>
+      </div>
+    </div>
+
+    <!-- Mobile Category Manager Top-Down Tray -->
+    <div class="sheet-backdrop hidden" id="catSheet">
+      <div
+        class="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Categories"
+      >
+        <div class="sheet-head">
+          <span class="sheet-title">Categories</span>
+          <button class="btn sm ghost" type="button" id="catCloseBtn">
+            Done
+          </button>
+        </div>
+        <div class="sheet-body">
+          <div class="card-group">
+            <div class="field-row">
+              <button
+                class="cat-color-btn"
+                type="button"
+                id="newCatColorBtn"
+                aria-label="Select margin color for new category"
+              ></button>
+              <input
+                class="title-input"
+                id="catNameInput"
+                maxlength="40"
+                placeholder="New category name"
+              />
+              <button class="btn sm primary" type="button" id="catAddBtn">
+                Add
+              </button>
+            </div>
+            <div class="cat-palette hidden" id="newCatPalette"></div>
+          </div>
+          <div class="card-group" id="catList"></div>
+        </div>
+        <div class="sheet-handle"></div>
+      </div>
+    </div>
+
+    <!-- Global Toast Feedback -->
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <!-- Main App Script (ES Module) -->
+    <script type="module" src="./script.js"></script>
+
+    <!-- Service Worker Auto-Reload Registration -->
     <script>
       if ("serviceWorker" in navigator) {
         let refreshing = false;
@@ -641,9 +607,7 @@
         });
 
         window.addEventListener("load", () => {
-          navigator.serviceWorker.register("./sw.js", {
-            updateViaCache: "none",
-          });
+          navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" });
         });
       }
     </script>
