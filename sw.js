@@ -1,5 +1,5 @@
 const CACHE_NAME = "delta-v";
-const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
+const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./images/icon-192.png", "./images/icon-512.png"];
 
 // Cache core files on install
 self.addEventListener("install", (event) => {
