@@ -57,8 +57,7 @@ export function askConfirm(message, okLabel = "Delete") {
 }
 
 /** Open the read-only description viewer tray from a task or subtask row. */
-export function openDescSheet(title, descriptionText) {
-  $("descTargetTitle").textContent = title || "Description";
+export function openDescSheet(descriptionText) {
   $("descPopoutText").textContent = descriptionText;
   openTray("descSheet");
 }

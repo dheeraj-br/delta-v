@@ -524,9 +524,9 @@ function bindTaskListEvents() {
     if (descBtn) {
       if (descBtn.dataset.descSub) {
         const { sub } = getSubtaskById(task.id, descBtn.dataset.descSub);
-        if (sub) openDescSheet(sub.title, sub.description);
+        if (sub) openDescSheet(sub.description);
       } else {
-        openDescSheet(task.title, task.description);
+        openDescSheet(task.description);
       }
       return;
     }

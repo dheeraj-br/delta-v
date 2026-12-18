@@ -337,8 +337,8 @@ textarea {
   border-radius: 99px;
   background: var(--accent);
   box-shadow:
-    0 0 8px color-mix(in srgb, var(--accent) 68%, transparent),
-    0 0 18px 1px color-mix(in srgb, var(--accent) 32%, transparent);
+    0 0 9px color-mix(in srgb, var(--accent) 75%, transparent),
+    0 0 20px 1.2px color-mix(in srgb, var(--accent) 36%, transparent);
 }
 
 .task {
@@ -358,8 +358,8 @@ textarea {
   background: var(--accent);
   box-shadow:
     0 0 0 4px var(--bg),
-    0 0 10px 1px color-mix(in srgb, var(--accent) 78%, transparent),
-    0 0 21px 2px color-mix(in srgb, var(--accent) 36%, transparent);
+    0 0 11px 1.2px color-mix(in srgb, var(--accent) 85%, transparent),
+    0 0 23px 2.2px color-mix(in srgb, var(--accent) 40%, transparent);
 }
 
 .task-main {
@@ -380,16 +380,21 @@ textarea {
   margin: 2px 0 0;
   cursor: pointer;
   position: relative;
+  box-shadow:
+    0 0 8px color-mix(in srgb, var(--accent) 38%, transparent);
   transition:
     background 0.15s,
     border-color 0.15s,
+    box-shadow 0.15s,
     opacity 0.15s;
 }
 
 .check:checked {
   background: var(--accent);
   border-color: var(--accent);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow:
+    0 0 11px color-mix(in srgb, var(--accent) 55%, transparent),
+    0 0 18px color-mix(in srgb, var(--accent) 26%, transparent);
 }
 
 .check:checked::after {
@@ -405,6 +410,7 @@ textarea {
 .check:disabled {
   opacity: 0.32;
   cursor: not-allowed;
+  box-shadow: none;
 }
 
 .check:disabled:checked {
@@ -419,17 +425,21 @@ textarea {
   margin: 2px 0 0;
   border-radius: 7px;
   background: var(--surface2);
-  border: 1px solid var(--line);
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line));
   color: var(--muted);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: grab;
   touch-action: none;
+  box-shadow:
+    0 0 8px color-mix(in srgb, var(--accent) 42%, transparent),
+    0 0 15px color-mix(in srgb, var(--accent) 20%, transparent);
   transition:
     background 0.12s,
     color 0.12s,
-    border-color 0.12s;
+    border-color 0.12s,
+    box-shadow 0.12s;
 }
 
 .drag-handle::after {
@@ -442,7 +452,10 @@ textarea {
 .drag-handle:active {
   color: var(--text);
   background: var(--surface3);
-  border-color: #3d445c;
+  border-color: color-mix(in srgb, var(--accent) 65%, var(--line));
+  box-shadow:
+    0 0 11px color-mix(in srgb, var(--accent) 60%, transparent),
+    0 0 20px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 .drag-handle:active {
@@ -504,7 +517,7 @@ body.is-dragging {
   flex-wrap: nowrap;
   margin-top: 3px;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 10px;
   line-height: 1.35;
 }
 
@@ -603,7 +616,7 @@ body.is-dragging {
   gap: 8px;
   flex-wrap: nowrap;
   margin-top: 2px;
-  font-size: 14px;
+  font-size: 10px;
   line-height: 1.35;
   color: var(--muted);
 }
