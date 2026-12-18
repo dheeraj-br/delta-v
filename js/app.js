@@ -51,14 +51,76 @@ function syncLockMenuUI() {
   if (btn) btn.setAttribute("aria-checked", String(isLayoutLocked()));
 }
 
+/** Sync the collapsible description preview toggle based on whether text exceeds 4 lines. */
+function syncDetailDescToggle() {
+  const wrapEl = $("detailDesc");
+  const textEl = $("detailDescText");
+  const toggleBtn = $("detailDescToggle");
+  if (
+    !wrapEl ||
+    !textEl ||
+    !toggleBtn ||
+    $("detailView").classList.contains("hidden")
+  ) {
+    return;
+  }
+
+  if (!textEl.textContent) {
+    wrapEl.dataset.collapsible = "false";
+    wrapEl.classList.add("is-collapsed");
+    toggleBtn.classList.add("hidden");
+    toggleBtn.setAttribute("aria-expanded", "false");
+    return;
+  }
+
+  const wasCollapsed = wrapEl.classList.contains("is-collapsed");
+  wrapEl.classList.add("is-collapsed");
+  const overflows = textEl.scrollHeight > textEl.clientHeight + 1;
+
+  wrapEl.dataset.collapsible = overflows ? "true" : "false";
+  if (!overflows) {
+    toggleBtn.classList.add("hidden");
+    toggleBtn.setAttribute("aria-expanded", "false");
+    return;
+  }
+
+  const expanded = !wasCollapsed;
+  wrapEl.classList.toggle("is-collapsed", !expanded);
+  toggleBtn.classList.remove("hidden");
+  toggleBtn.setAttribute("aria-expanded", String(expanded));
+  toggleBtn.textContent = expanded ? "Show less" : "Show more";
+}
+
+/** Toggle the inner detail description between 4-line collapsed preview and full text. */
+function toggleDetailDescription() {
+  const wrapEl = $("detailDesc");
+  const toggleBtn = $("detailDescToggle");
+  if (!wrapEl || !toggleBtn || wrapEl.dataset.collapsible !== "true") return;
+
+  const nextCollapsed = !wrapEl.classList.contains("is-collapsed");
+  wrapEl.classList.toggle("is-collapsed", nextCollapsed);
+  toggleBtn.setAttribute("aria-expanded", String(!nextCollapsed));
+  toggleBtn.textContent = nextCollapsed ? "Show more" : "Show less";
+}
+
 /** Render the description block at the top of the inner detail view. */
-function renderDetailContent(item) {
+function renderDetailContent(item, { resetCollapse = false } = {}) {
   const desc = item?.description || "";
   const bodyEl = $("detailBody");
+  const wrapEl = $("detailDesc");
   const textEl = $("detailDescText");
 
   textEl.textContent = desc;
   bodyEl.classList.toggle("hidden", !desc);
+
+  if (resetCollapse || !desc) {
+    wrapEl.classList.add("is-collapsed");
+  }
+
+  syncDetailDescToggle();
+  if (desc) {
+    requestAnimationFrame(() => syncDetailDescToggle());
+  }
 }
 
 /** Render the main list view and validate/refresh the active detail route if open. */
@@ -109,7 +171,7 @@ function syncRoute() {
         $("detailView").classList.remove("hidden");
         $("detailEditBtn").textContent = "Edit subtask";
         $("detailDeleteBtn").textContent = "Delete subtask";
-        renderDetailContent(sub);
+        renderDetailContent(sub, { resetCollapse: true });
         window.scrollTo(0, 0);
         return;
       }
@@ -123,7 +185,7 @@ function syncRoute() {
       $("detailView").classList.remove("hidden");
       $("detailEditBtn").textContent = "Edit task";
       $("detailDeleteBtn").textContent = "Delete task";
-      renderDetailContent(task);
+      renderDetailContent(task, { resetCollapse: true });
       window.scrollTo(0, 0);
       return;
     }
@@ -134,7 +196,7 @@ function syncRoute() {
     history.replaceState(null, "", "#");
   }
   activeRoute = { type: "list", taskId: null, subId: null };
-  renderDetailContent(null);
+  renderDetailContent(null, { resetCollapse: true });
   $("detailView").classList.add("hidden");
   $("listView").classList.remove("hidden");
   syncLockMenuUI();
@@ -619,6 +681,16 @@ export function startApp() {
   initTaskSheets(renderApp);
   bindMenus();
   bindTaskListEvents();
+
+  // Inner detail page collapsible description toggle & viewport resize sync.
+  $("detailDescToggle").addEventListener("click", toggleDetailDescription);
+  $("detailDescText").addEventListener("click", () => {
+    if (window.getSelection?.().toString()) return;
+    toggleDetailDescription();
+  });
+  window.addEventListener("resize", () => {
+    if (activeRoute.type !== "list") syncDetailDescToggle();
+  });
 
   // Escape key cancels active drag or closes only the topmost active tray.
   document.addEventListener("keydown", (e) => {

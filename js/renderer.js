@@ -42,12 +42,12 @@ function leadingControlHTML({ kind, item, locked, movable }) {
   return `<input class="check ${checkClass}" type="checkbox" ${item.done ? "checked" : ""} disabled aria-label="${esc(item.title)} locked by timestamp" />`;
 }
 
-/** Build the footer row showing the timestamp and an optional right-aligned blue dot if described. */
+/** Build the footer row showing an optional blue indicator dot before the timestamp. */
 function timeFooterHTML(item) {
   const dotHTML = item.description
     ? '<span class="desc-dot" title="Has description" aria-label="Has description"></span>'
     : "";
-  return `<span class="due">${esc(rangeLabel(item))}</span>${dotHTML}`;
+  return `${dotHTML}<span class="due">${esc(rangeLabel(item))}</span>`;
 }
 
 /** Build the HTML markup for a single task and its subtasks. */

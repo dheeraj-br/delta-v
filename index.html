@@ -69,7 +69,21 @@
           </div>
         </div>
         <div class="detail-body hidden" id="detailBody">
-          <div class="detail-desc-text" id="detailDescText"></div>
+          <div
+            class="detail-desc is-collapsed"
+            id="detailDesc"
+            data-collapsible="false"
+          >
+            <div class="detail-desc-text" id="detailDescText"></div>
+            <button
+              class="detail-desc-toggle hidden"
+              type="button"
+              id="detailDescToggle"
+              aria-expanded="false"
+            >
+              Show more
+            </button>
+          </div>
         </div>
       </section>
     </main>
