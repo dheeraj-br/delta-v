@@ -50,6 +50,12 @@ function leadingControlHTML({ kind, item, locked, movable }) {
   return `<input class="check ${checkClass}" type="checkbox" ${item.done ? "checked" : ""} disabled aria-label="${esc(item.title)} locked by timestamp" />`;
 }
 
+/** Build the reserved bottom slot for status badges and action buttons. */
+function metaSlotHTML(actionHTML = "") {
+  return `<div class="meta-badges" aria-label="Status badges"></div>
+    <div class="meta-actions">${actionHTML}</div>`;
+}
+
 /** Build the HTML markup for a single task and its subtasks. */
 function taskHTML(task, locked) {
   const subs = normalizeInterleavedOrder(task.subs, dueTime);
@@ -62,14 +68,19 @@ function taskHTML(task, locked) {
         .map((sub) => {
           const subHasDesc = Boolean(sub.description);
           const subMovable = !isSubtaskTimestampLocked(sub);
+          const subActionHTML = subHasDesc
+            ? descTipBtnHTML(`data-desc-sub="${esc(sub.id)}"`, sub.title)
+            : "";
           return `<div class="subtask ${sub.done ? "done" : ""}" data-sub="${esc(sub.id)}" data-movable="${subMovable ? "true" : "false"}">
             <div class="sub-top">
-              ${leadingControlHTML({ kind: "sub", item: sub, locked, movable: subMovable })}
-              <div class="sub-content" role="button" tabindex="0" aria-label="Open ${esc(sub.title)}">
-                <div class="sub-title">${esc(sub.title)}</div>
-                <div class="sub-meta">
-                  <span class="due">${esc(rangeLabel(sub))}</span>
-                  ${subHasDesc ? descTipBtnHTML(`data-desc-sub="${esc(sub.id)}"`, sub.title) : ""}
+              <div class="sub-time">
+                <span class="due">${esc(rangeLabel(sub))}</span>
+              </div>
+              <div class="sub-row">
+                ${leadingControlHTML({ kind: "sub", item: sub, locked, movable: subMovable })}
+                <div class="sub-content" role="button" tabindex="0" aria-label="Open ${esc(sub.title)}">
+                  <div class="sub-title">${esc(sub.title)}</div>
+                  <div class="sub-meta">${metaSlotHTML(subActionHTML)}</div>
                 </div>
               </div>
             </div>
@@ -81,15 +92,20 @@ function taskHTML(task, locked) {
   const addSubBtnHTML = locked
     ? ""
     : '<button class="add-sub" type="button">＋ Add subtask</button>';
+  const taskActionHTML = hasDesc
+    ? descTipBtnHTML(`data-desc-task="${esc(task.id)}"`, task.title)
+    : "";
 
   return `<article class="task ${task.done ? "done" : ""}" style="--accent:${esc(accent)}" data-id="${esc(task.id)}" data-movable="${taskMovable ? "true" : "false"}">
     <div class="task-main">
-      ${leadingControlHTML({ kind: "task", item: task, locked, movable: taskMovable })}
-      <div class="task-content" role="button" tabindex="0" aria-label="Open ${esc(task.title)}">
-        <div class="task-title">${esc(task.title)}</div>
-        <div class="meta">
-          <span class="due">${esc(rangeLabel(task))}</span>
-          ${hasDesc ? descTipBtnHTML(`data-desc-task="${esc(task.id)}"`, task.title) : ""}
+      <div class="task-time">
+        <span class="due">${esc(rangeLabel(task))}</span>
+      </div>
+      <div class="task-row">
+        ${leadingControlHTML({ kind: "task", item: task, locked, movable: taskMovable })}
+        <div class="task-content" role="button" tabindex="0" aria-label="Open ${esc(task.title)}">
+          <div class="task-title">${esc(task.title)}</div>
+          <div class="meta">${metaSlotHTML(taskActionHTML)}</div>
         </div>
       </div>
     </div>
