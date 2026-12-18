@@ -75,9 +75,9 @@ function taskHTML(task, locked) {
             <div class="sub-top">
               ${leadingControlHTML({ kind: "sub", item: sub, locked, movable: subMovable })}
               <div class="sub-content" role="button" tabindex="0" aria-label="Open ${esc(sub.title)}">
-                <div class="sub-time"><span class="due">${esc(rangeLabel(sub))}</span></div>
-                <div class="sub-title">${esc(sub.title)}</div>
                 <div class="sub-meta">${metaSlotHTML(subActionHTML)}</div>
+                <div class="sub-title">${esc(sub.title)}</div>
+                <div class="sub-time"><span class="due">${esc(rangeLabel(sub))}</span></div>
               </div>
             </div>
           </div>`;
@@ -96,9 +96,9 @@ function taskHTML(task, locked) {
     <div class="task-main">
       ${leadingControlHTML({ kind: "task", item: task, locked, movable: taskMovable })}
       <div class="task-content" role="button" tabindex="0" aria-label="Open ${esc(task.title)}">
-        <div class="task-time"><span class="due">${esc(rangeLabel(task))}</span></div>
-        <div class="task-title">${esc(task.title)}</div>
         <div class="meta">${metaSlotHTML(taskActionHTML)}</div>
+        <div class="task-title">${esc(task.title)}</div>
+        <div class="task-time"><span class="due">${esc(rangeLabel(task))}</span></div>
       </div>
     </div>
     ${subtasksHTML}
