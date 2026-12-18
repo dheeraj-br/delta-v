@@ -7,14 +7,21 @@
 import {
   CAT_MAX,
   CATEGORIES_STORAGE_KEY,
+  COLLAPSED_CATS_STORAGE_KEY,
   DESC_MAX,
+  LAYOUT_LOCKED_STORAGE_KEY,
   NAME_MAX,
   TASKS_STORAGE_KEY,
   UNCATEGORIZED_COLOR,
   UNCATEGORIZED_NAME,
 } from "./constants.js";
 import {
+  dueTime,
+  effectiveTaskDueTime,
   generateId,
+  isSubtaskTimestampLocked,
+  isTaskTimestampLocked,
+  normalizeInterleavedOrder,
   normalizeMultiline,
   normalizeSingleLine,
   parseLocalInput,
@@ -23,6 +30,8 @@ import {
 /** In-memory application state synchronized with localStorage. */
 let tasks = [];
 let categories = [];
+let layoutLocked = true;
+let collapsedCategories = new Set();
 
 /** Check whether a category name matches the reserved fallback category. */
 export function isReservedCategory(name) {
@@ -133,8 +142,165 @@ function persistCategories() {
   }
 }
 
+/** Persist layout lock state to localStorage. */
+function persistLayoutLocked() {
+  try {
+    localStorage.setItem(LAYOUT_LOCKED_STORAGE_KEY, String(layoutLocked));
+    return { ok: true };
+  } catch (err) {
+    console.error("Failed to save layout lock setting:", err);
+    return { ok: false, error: "Could not save layout lock setting" };
+  }
+}
+
+/** Persist collapsed category names to localStorage. */
+function persistCollapsedCategories() {
+  try {
+    localStorage.setItem(
+      COLLAPSED_CATS_STORAGE_KEY,
+      JSON.stringify([...collapsedCategories]),
+    );
+    return { ok: true };
+  } catch (err) {
+    console.error("Failed to save collapsed categories:", err);
+    return { ok: false, error: "Could not save category view state" };
+  }
+}
+
+/** Return the indices and task references in `tasks` belonging to `category`. */
+function getCategoryTaskSlots(category) {
+  const indices = [];
+  const items = [];
+  for (let i = 0; i < tasks.length; i++) {
+    if (tasks[i].category === category) {
+      indices.push(i);
+      items.push(tasks[i]);
+    }
+  }
+  return { indices, items };
+}
+
+/** Normalize chronological order for timestamped tasks in `category` while keeping unscheduled slots. */
+function normalizeCategoryTasks(category) {
+  const { indices, items } = getCategoryTaskSlots(category);
+  const normalized = normalizeInterleavedOrder(items, effectiveTaskDueTime);
+  let changed = false;
+  for (let i = 0; i < indices.length; i++) {
+    if (tasks[indices[i]] !== normalized[i]) {
+      tasks[indices[i]] = normalized[i];
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 /**
- * Load tasks and categories from localStorage on startup.
+ * Insert `item` into `list`:
+ * - Unscheduled items append at the end.
+ * - Timestamped items insert chronologically among existing timestamped items
+ *   (or at the top if no timestamped items exist yet).
+ */
+function insertIntoOrderedList(list, item, getTime) {
+  const next = [...list];
+  const t = getTime(item);
+  if (t === Infinity) {
+    next.push(item);
+    return next;
+  }
+
+  let firstLaterIdx = -1;
+  let lastLockedIdx = -1;
+  for (let i = 0; i < next.length; i++) {
+    const curTime = getTime(next[i]);
+    if (curTime < Infinity) {
+      lastLockedIdx = i;
+      if (firstLaterIdx === -1 && curTime > t) {
+        firstLaterIdx = i;
+      }
+    }
+  }
+
+  if (lastLockedIdx === -1) {
+    next.unshift(item);
+  } else if (firstLaterIdx !== -1) {
+    next.splice(firstLaterIdx, 0, item);
+  } else {
+    next.splice(lastLockedIdx + 1, 0, item);
+  }
+  return next;
+}
+
+/** Insert a main task into `tasks` respecting its category's interleaved order. */
+function insertTaskIntoCategory(task) {
+  const { items } = getCategoryTaskSlots(task.category);
+  const t = effectiveTaskDueTime(task);
+  if (t === Infinity || items.length === 0) {
+    tasks.push(task);
+    return;
+  }
+
+  const nextItems = insertIntoOrderedList(items, task, effectiveTaskDueTime);
+  const pos = nextItems.indexOf(task);
+  if (pos >= items.length) {
+    tasks.push(task);
+    return;
+  }
+  const anchorIdx = tasks.indexOf(items[pos]);
+  if (anchorIdx === -1) {
+    tasks.push(task);
+  } else {
+    tasks.splice(anchorIdx, 0, task);
+  }
+}
+
+/** Reposition or re-normalize a task within its category when its timestamp lock state changes. */
+function syncTaskOrderAfterTimestampChange(task, prevLocked) {
+  const nextLocked = isTaskTimestampLocked(task);
+  if (!prevLocked && nextLocked) {
+    tasks = tasks.filter((t) => t.id !== task.id);
+    insertTaskIntoCategory(task);
+  } else if (nextLocked) {
+    normalizeCategoryTasks(task.category);
+  }
+}
+
+/** Verify timestamped items keep their exact relative chronological sequence. */
+function hasSameLockedSequence(beforeList, afterList, getTime) {
+  const lockedBefore = beforeList.filter((item) => getTime(item) < Infinity);
+  const lockedAfter = afterList.filter((item) => getTime(item) < Infinity);
+  if (lockedBefore.length !== lockedAfter.length) return false;
+  return lockedBefore.every((item, idx) => item.id === lockedAfter[idx].id);
+}
+
+/**
+ * Validate a proposed ID ordering against `items` and rewrite via `onApply(reordered)`.
+ * Ensures a 1-to-1 match and that timestamped items stay in chronological order.
+ */
+function reorderWithLockCheck(items, orderedIds, getTime) {
+  if (!Array.isArray(orderedIds) || orderedIds.length !== items.length) {
+    return { ok: false, error: "Invalid item order" };
+  }
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const seen = new Set();
+  const reordered = [];
+
+  for (const id of orderedIds) {
+    if (seen.has(id) || !byId.has(id)) {
+      return { ok: false, error: "Invalid item order" };
+    }
+    seen.add(id);
+    reordered.push(byId.get(id));
+  }
+
+  if (!hasSameLockedSequence(items, reordered, getTime)) {
+    return { ok: false, error: "Timestamped items must keep chronological order" };
+  }
+
+  return { ok: true, reordered };
+}
+
+/**
+ * Load tasks, categories, lock state, and collapsed sections from localStorage.
  * Recovers gracefully from malformed JSON and never injects sample tasks.
  */
 export function loadState() {
@@ -156,14 +322,77 @@ export function loadState() {
 
   // Ensure any task referencing a removed category still maps cleanly.
   const catNames = new Set(categories.map((c) => c.name));
-  let reassigned = false;
+  let tasksChanged = false;
   for (const t of tasks) {
     if (!catNames.has(t.category)) {
       t.category = UNCATEGORIZED_NAME;
-      reassigned = true;
+      tasksChanged = true;
+    }
+    const normalizedSubs = normalizeInterleavedOrder(t.subs, dueTime);
+    if (normalizedSubs.some((sub, i) => sub !== t.subs[i])) {
+      t.subs = normalizedSubs;
+      tasksChanged = true;
     }
   }
-  if (reassigned) persistTasks();
+
+  const seenCats = new Set();
+  for (const t of tasks) {
+    if (!seenCats.has(t.category)) {
+      seenCats.add(t.category);
+      if (normalizeCategoryTasks(t.category)) {
+        tasksChanged = true;
+      }
+    }
+  }
+  if (tasksChanged) persistTasks();
+
+  // Default Lock layout to ON on a fresh browser session.
+  try {
+    layoutLocked = localStorage.getItem(LAYOUT_LOCKED_STORAGE_KEY) !== "false";
+  } catch {
+    layoutLocked = true;
+  }
+
+  try {
+    const rawCollapsed = JSON.parse(
+      localStorage.getItem(COLLAPSED_CATS_STORAGE_KEY),
+    );
+    collapsedCategories = new Set(
+      Array.isArray(rawCollapsed)
+        ? rawCollapsed.filter((name) => typeof name === "string" && catNames.has(name))
+        : [],
+    );
+  } catch {
+    collapsedCategories = new Set();
+  }
+}
+
+export function isLayoutLocked() {
+  return layoutLocked;
+}
+
+export function setLayoutLocked(locked) {
+  layoutLocked = Boolean(locked);
+  return persistLayoutLocked();
+}
+
+export function isCategoryCollapsed(categoryName) {
+  return collapsedCategories.has(categoryName);
+}
+
+export function toggleCategoryCollapsed(categoryName) {
+  if (collapsedCategories.has(categoryName)) {
+    collapsedCategories.delete(categoryName);
+  } else {
+    collapsedCategories.add(categoryName);
+  }
+  return persistCollapsedCategories();
+}
+
+export function expandCategory(categoryName) {
+  if (!collapsedCategories.has(categoryName)) return { ok: true };
+  collapsedCategories.delete(categoryName);
+  return persistCollapsedCategories();
 }
 
 export function getTasks() {
@@ -206,7 +435,8 @@ export function createTask({ title, category, startDue, endDue, description }) {
     done: false,
     subs: [],
   };
-  tasks.push(task);
+  insertTaskIntoCategory(task);
+  expandCategory(safeCat);
   const res = persistTasks();
   return { ...res, task };
 }
@@ -215,6 +445,9 @@ export function createTask({ title, category, startDue, endDue, description }) {
 export function updateTask(taskId, updates) {
   const task = getTaskById(taskId);
   if (!task) return { ok: false, error: "Task no longer exists" };
+
+  const prevCat = task.category;
+  const prevLocked = isTaskTimestampLocked(task);
 
   if (updates.title !== undefined) {
     task.title = normalizeSingleLine(updates.title, NAME_MAX);
@@ -228,6 +461,14 @@ export function updateTask(taskId, updates) {
   if (updates.endDue !== undefined) task.endDue = updates.endDue || "";
   if (updates.description !== undefined) {
     task.description = normalizeMultiline(updates.description, DESC_MAX);
+  }
+
+  if (task.category !== prevCat) {
+    tasks = tasks.filter((t) => t.id !== task.id);
+    insertTaskIntoCategory(task);
+    expandCategory(task.category);
+  } else {
+    syncTaskOrderAfterTimestampChange(task, prevLocked);
   }
 
   return persistTasks();
@@ -251,11 +492,33 @@ export function toggleTaskDone(taskId, done) {
   return persistTasks();
 }
 
-/** Create and persist a subtask under a parent task. */
+/** Reorder tasks within a category (only permitted when layout is unlocked). */
+export function reorderTasksInCategory(category, orderedTaskIds) {
+  if (layoutLocked) return { ok: false, error: "Unlock layout to rearrange tasks" };
+  const { indices, items } = getCategoryTaskSlots(category);
+  const normalizedItems = normalizeInterleavedOrder(items, effectiveTaskDueTime);
+  const check = reorderWithLockCheck(
+    normalizedItems,
+    orderedTaskIds,
+    effectiveTaskDueTime,
+  );
+  if (!check.ok) return check;
+
+  for (let i = 0; i < indices.length; i++) {
+    tasks[indices[i]] = check.reordered[i];
+  }
+  return persistTasks();
+}
+
+/** Create and persist a subtask under a parent task (only when layout is unlocked). */
 export function createSubtask(parentId, { title, startDue, endDue, description }) {
+  if (layoutLocked) {
+    return { ok: false, error: "Unlock layout to add subtasks" };
+  }
   const parent = getTaskById(parentId);
   if (!parent) return { ok: false, error: "Parent task no longer exists" };
 
+  const parentWasLocked = isTaskTimestampLocked(parent);
   const sub = {
     id: generateId(),
     title: normalizeSingleLine(title, NAME_MAX),
@@ -264,15 +527,20 @@ export function createSubtask(parentId, { title, startDue, endDue, description }
     description: normalizeMultiline(description, DESC_MAX),
     done: false,
   };
-  parent.subs.push(sub);
+  parent.subs = insertIntoOrderedList(parent.subs, sub, dueTime);
+  syncTaskOrderAfterTimestampChange(parent, parentWasLocked);
+
   const res = persistTasks();
   return { ...res, sub };
 }
 
 /** Update and persist an existing subtask. */
 export function updateSubtask(taskId, subId, updates) {
-  const { sub } = getSubtaskById(taskId, subId);
-  if (!sub) return { ok: false, error: "Subtask no longer exists" };
+  const { task, sub } = getSubtaskById(taskId, subId);
+  if (!task || !sub) return { ok: false, error: "Subtask no longer exists" };
+
+  const prevSubLocked = isSubtaskTimestampLocked(sub);
+  const prevTaskLocked = isTaskTimestampLocked(task);
 
   if (updates.title !== undefined) {
     sub.title = normalizeSingleLine(updates.title, NAME_MAX);
@@ -282,6 +550,16 @@ export function updateSubtask(taskId, subId, updates) {
   if (updates.description !== undefined) {
     sub.description = normalizeMultiline(updates.description, DESC_MAX);
   }
+
+  const nextSubLocked = isSubtaskTimestampLocked(sub);
+  if (!prevSubLocked && nextSubLocked) {
+    task.subs = task.subs.filter((s) => s.id !== sub.id);
+    task.subs = insertIntoOrderedList(task.subs, sub, dueTime);
+  } else if (nextSubLocked) {
+    task.subs = normalizeInterleavedOrder(task.subs, dueTime);
+  }
+
+  syncTaskOrderAfterTimestampChange(task, prevTaskLocked);
 
   return persistTasks();
 }
@@ -295,6 +573,9 @@ export function deleteSubtask(taskId, subId) {
   if (parent.subs.length === prevLen) {
     return { ok: false, error: "Subtask was already deleted" };
   }
+  if (isTaskTimestampLocked(parent)) {
+    normalizeCategoryTasks(parent.category);
+  }
   return persistTasks();
 }
 
@@ -303,6 +584,20 @@ export function toggleSubtaskDone(taskId, subId, done) {
   const { sub } = getSubtaskById(taskId, subId);
   if (!sub) return { ok: false, error: "Subtask not found" };
   sub.done = Boolean(done);
+  return persistTasks();
+}
+
+/** Reorder subtasks under a parent task (only permitted when layout is unlocked). */
+export function reorderSubtasks(taskId, orderedSubIds) {
+  if (layoutLocked) return { ok: false, error: "Unlock layout to rearrange subtasks" };
+  const parent = getTaskById(taskId);
+  if (!parent) return { ok: false, error: "Parent task no longer exists" };
+
+  const normalizedSubs = normalizeInterleavedOrder(parent.subs, dueTime);
+  const check = reorderWithLockCheck(normalizedSubs, orderedSubIds, dueTime);
+  if (!check.ok) return check;
+
+  parent.subs = check.reordered;
   return persistTasks();
 }
 
@@ -350,9 +645,14 @@ export function deleteCategory(name) {
     }
   }
 
+  if (collapsedCategories.delete(name)) {
+    persistCollapsedCategories();
+  }
+
   const catRes = persistCategories();
   if (!catRes.ok) return catRes;
   if (movedCount > 0) {
+    normalizeCategoryTasks(UNCATEGORIZED_NAME);
     const taskRes = persistTasks();
     if (!taskRes.ok) return taskRes;
   }

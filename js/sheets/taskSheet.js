@@ -16,6 +16,7 @@ import {
   getCategories,
   getSubtaskById,
   getTaskById,
+  isLayoutLocked,
   updateSubtask,
   updateTask,
 } from "../store.js";
@@ -220,6 +221,10 @@ export function openAddTaskSheet() {
 
 /** Open the Add Subtask tray for a given parent task ID. */
 export function openAddSubtaskSheet(parentId) {
+  if (isLayoutLocked()) {
+    toast("Unlock layout to add subtasks");
+    return;
+  }
   const parent = getTaskById(parentId);
   if (!parent) {
     toast("Parent task no longer exists");
@@ -625,6 +630,11 @@ export function initTaskSheets(onDataChanged) {
 
   $("saveSubSheetBtn").addEventListener("click", () => {
     if (submitLocked) return;
+    if (isLayoutLocked()) {
+      closeTray("subSheet");
+      toast("Unlock layout to add subtasks");
+      return;
+    }
     const parent = getTaskById(subDraft.parentId);
     if (!parent) {
       closeTray("subSheet");

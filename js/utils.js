@@ -93,6 +93,61 @@ export function dueTime(item) {
   return ms == null ? Infinity : ms;
 }
 
+/**
+ * Return the effective sortable timestamp for a main task.
+ * Considers both the task's own schedule and all of its subtasks' schedules.
+ */
+export function effectiveTaskDueTime(task) {
+  let min = dueTime(task);
+  if (Array.isArray(task?.subs)) {
+    for (const sub of task.subs) {
+      const subTime = dueTime(sub);
+      if (subTime < min) min = subTime;
+    }
+  }
+  return min;
+}
+
+/** Return true if a task has a timestamp itself or via any subtask. */
+export function isTaskTimestampLocked(task) {
+  return effectiveTaskDueTime(task) < Infinity;
+}
+
+/** Return true if a subtask has its own timestamp. */
+export function isSubtaskTimestampLocked(sub) {
+  return dueTime(sub) < Infinity;
+}
+
+/**
+ * Preserve unscheduled items at their current slot indices while ensuring all
+ * timestamped items appear in chronological order across the timestamped slots.
+ */
+export function normalizeInterleavedOrder(items, getTime) {
+  const list = Array.isArray(items) ? [...items] : [];
+  const lockedIndices = [];
+  const lockedItems = [];
+
+  for (let i = 0; i < list.length; i++) {
+    if (getTime(list[i]) < Infinity) {
+      lockedIndices.push(i);
+      lockedItems.push(list[i]);
+    }
+  }
+
+  lockedItems.sort((a, b) => {
+    const ta = getTime(a);
+    const tb = getTime(b);
+    if (ta === tb) return 0;
+    return ta < tb ? -1 : 1;
+  });
+
+  for (let i = 0; i < lockedIndices.length; i++) {
+    list[lockedIndices[i]] = lockedItems[i];
+  }
+
+  return list;
+}
+
 /** Comparator sorting scheduled items chronologically with unscheduled items last. */
 export function compareDue(a, b) {
   const ta = dueTime(a);

@@ -71,7 +71,7 @@
       </section>
     </main>
 
-    <!-- Main List Elliptical Top-Down Menu Tray (Add task only) -->
+    <!-- Main List Elliptical Top-Down Menu Tray (Add task & Lock layout) -->
     <div class="sheet-backdrop hidden" id="appMenuSheet">
       <div class="sheet" role="dialog" aria-modal="true" aria-label="Menu">
         <div class="sheet-head">
@@ -84,6 +84,18 @@
           <div class="sheet-menu-group">
             <button class="sheet-menu-item" type="button" id="menuAddBtn">
               <span>＋ Add task</span>
+            </button>
+            <button
+              class="sheet-menu-item"
+              type="button"
+              id="menuLockBtn"
+              role="switch"
+              aria-checked="true"
+            >
+              <span>Lock layout</span>
+              <span class="menu-switch" aria-hidden="true">
+                <span class="menu-switch-thumb"></span>
+              </span>
             </button>
           </div>
         </div>

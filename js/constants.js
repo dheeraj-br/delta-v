@@ -4,6 +4,8 @@
 
 export const TASKS_STORAGE_KEY = "delta-v-tasks-v1";
 export const CATEGORIES_STORAGE_KEY = "delta-v-categories-v1";
+export const LAYOUT_LOCKED_STORAGE_KEY = "delta-v-layout-locked-v1";
+export const COLLAPSED_CATS_STORAGE_KEY = "delta-v-collapsed-cats-v1";
 
 /** Maximum character lengths enforced across inputs and popout editors. */
 export const NAME_MAX = 120;

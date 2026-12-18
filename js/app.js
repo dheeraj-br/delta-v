@@ -30,7 +30,12 @@ import {
   deleteTask,
   getSubtaskById,
   getTaskById,
+  isLayoutLocked,
   loadState,
+  reorderSubtasks,
+  reorderTasksInCategory,
+  setLayoutLocked,
+  toggleCategoryCollapsed,
   toggleSubtaskDone,
   toggleTaskDone,
 } from "./store.js";
@@ -39,9 +44,17 @@ import { $ } from "./utils.js";
 /** Current active route descriptor (`list` | `task` | `sub`). */
 let activeRoute = { type: "list", taskId: null, subId: null };
 let deletingItem = false;
+let cancelActiveDrag = () => {};
+
+/** Sync the home menu's "Lock layout" switch state with the store. */
+function syncLockMenuUI() {
+  const btn = $("menuLockBtn");
+  if (btn) btn.setAttribute("aria-checked", String(isLayoutLocked()));
+}
 
 /** Render the main list view and validate the active detail route if open. */
 function renderApp() {
+  syncLockMenuUI();
   renderTaskList($("list"));
 
   // If the currently viewed task/subtask was deleted, return cleanly to list.
@@ -64,6 +77,7 @@ function navigate(hash) {
 
 /** Synchronize DOM views (`#listView` vs `#detailView`) with `location.hash`. */
 function syncRoute() {
+  cancelActiveDrag();
   closeAllTrays();
   $("menuBtn").setAttribute("aria-expanded", "false");
   $("detailMenuBtn").setAttribute("aria-expanded", "false");
@@ -107,13 +121,15 @@ function syncRoute() {
   activeRoute = { type: "list", taskId: null, subId: null };
   $("detailView").classList.add("hidden");
   $("listView").classList.remove("hidden");
+  syncLockMenuUI();
   renderTaskList($("list"));
 }
 
 /** Bind main-list ellipsis menu and inner-page header menu handlers. */
 function bindMenus() {
-  // Main list ellipsis menu (Add task only).
+  // Main list ellipsis menu (Add task & Lock layout toggle).
   $("menuBtn").addEventListener("click", () => {
+    syncLockMenuUI();
     $("menuBtn").setAttribute("aria-expanded", "true");
     openTray("appMenuSheet", {
       onClose: () => $("menuBtn").setAttribute("aria-expanded", "false"),
@@ -130,6 +146,21 @@ function bindMenus() {
   $("menuAddBtn").addEventListener("click", () => {
     closeTray("appMenuSheet");
     openAddTaskSheet();
+  });
+
+  $("menuLockBtn").addEventListener("click", () => {
+    const nextLocked = !isLayoutLocked();
+    const res = setLayoutLocked(nextLocked);
+    if (!res.ok) {
+      toast(res.error);
+      return;
+    }
+    if (nextLocked) {
+      cancelActiveDrag();
+      closeTray("subSheet");
+    }
+    syncLockMenuUI();
+    renderTaskList($("list"));
   });
 
   // Inner detail page Back button and ellipsis menu.
@@ -229,18 +260,264 @@ function bindMenus() {
   });
 }
 
-/** Bind delegated click, keyboard, and checkbox events on the task list. */
+/** Bind pointer-based drag-and-drop reordering for unscheduled tasks and subtasks. */
+function bindDragReorder(listEl) {
+  let activeDrag = null;
+
+  function stopAutoScroll() {
+    if (activeDrag?.rafId) {
+      cancelAnimationFrame(activeDrag.rafId);
+      activeDrag.rafId = null;
+    }
+  }
+
+  function updateDragPosition(clientY) {
+    if (!activeDrag) return;
+    const { itemEl, container, itemSelector } = activeDrag;
+
+    const others = [...container.querySelectorAll(itemSelector)].filter(
+      (el) => el !== itemEl,
+    );
+
+    let targetBefore = null;
+    for (const sib of others) {
+      const rect = sib.getBoundingClientRect();
+      if (clientY < rect.top + rect.height / 2) {
+        targetBefore = sib;
+        break;
+      }
+    }
+
+    const currentNext = itemEl.nextElementSibling;
+    const needsMove = targetBefore
+      ? currentNext !== targetBefore
+      : currentNext !== null;
+
+    if (needsMove) {
+      itemEl.style.transform = "";
+      const baseBefore = itemEl.getBoundingClientRect().top;
+      container.insertBefore(itemEl, targetBefore);
+      const baseAfter = itemEl.getBoundingClientRect().top;
+      activeDrag.anchorY += baseAfter - baseBefore;
+    }
+
+    itemEl.style.transform = `translateY(${clientY - activeDrag.anchorY}px)`;
+  }
+
+  function stepAutoScroll() {
+    if (!activeDrag) return;
+    const margin = 64;
+    const y = activeDrag.lastClientY;
+    let delta = 0;
+
+    if (y < margin) {
+      delta = -Math.ceil(((margin - y) / margin) * 10);
+    } else if (y > window.innerHeight - margin) {
+      delta = Math.ceil(((y - (window.innerHeight - margin)) / margin) * 10);
+    }
+
+    if (delta !== 0) {
+      const prevScrollY = window.scrollY;
+      window.scrollBy(0, delta);
+      const scrolled = window.scrollY - prevScrollY;
+      if (scrolled !== 0) {
+        activeDrag.anchorY -= scrolled;
+        updateDragPosition(activeDrag.lastClientY);
+      }
+    }
+
+    activeDrag.rafId = requestAnimationFrame(stepAutoScroll);
+  }
+
+  function onPointerMove(e) {
+    if (!activeDrag || e.pointerId !== activeDrag.pointerId) return;
+    e.preventDefault();
+    activeDrag.lastClientY = e.clientY;
+    updateDragPosition(e.clientY);
+  }
+
+  function finishDrag(commit) {
+    if (!activeDrag) return;
+    const drag = activeDrag;
+    stopAutoScroll();
+    activeDrag = null;
+
+    window.removeEventListener("pointermove", onPointerMove);
+    window.removeEventListener("pointerup", onPointerUp);
+    window.removeEventListener("pointercancel", onPointerCancel);
+    window.removeEventListener("blur", onWindowBlur);
+
+    drag.itemEl.classList.remove("dragging");
+    drag.itemEl.style.transform = "";
+    document.body.classList.remove("is-dragging");
+
+    if (!commit || isLayoutLocked()) {
+      renderTaskList(listEl);
+      return;
+    }
+
+    const orderedIds = [
+      ...drag.container.querySelectorAll(drag.itemSelector),
+    ].map((el) => el.dataset[drag.idAttr]);
+
+    const changed = orderedIds.some((id, idx) => id !== drag.initialOrder[idx]);
+    if (!changed) return;
+
+    const res = drag.isSub
+      ? reorderSubtasks(drag.taskId, orderedIds)
+      : reorderTasksInCategory(drag.category, orderedIds);
+
+    if (!res.ok) toast(res.error);
+    renderTaskList(listEl);
+  }
+
+  function onPointerUp(e) {
+    if (!activeDrag || e.pointerId !== activeDrag.pointerId) return;
+    finishDrag(true);
+  }
+
+  function onPointerCancel(e) {
+    if (!activeDrag || e.pointerId !== activeDrag.pointerId) return;
+    finishDrag(false);
+  }
+
+  function onWindowBlur() {
+    finishDrag(false);
+  }
+
+  cancelActiveDrag = () => finishDrag(false);
+
+  listEl.addEventListener("pointerdown", (e) => {
+    if (isLayoutLocked()) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+
+    const handle = e.target.closest(".drag-handle");
+    if (!handle) return;
+
+    const isSub = handle.classList.contains("sub-drag-handle");
+    const itemEl = handle.closest(isSub ? ".subtask" : ".task");
+    if (!itemEl || itemEl.dataset.movable !== "true") return;
+
+    const container = itemEl.closest(isSub ? ".subtasks" : ".timeline");
+    if (!container) return;
+
+    const itemSelector = isSub ? ":scope > .subtask" : ":scope > .task";
+    const siblings = [...container.querySelectorAll(itemSelector)];
+    if (siblings.length < 2) return;
+
+    e.preventDefault();
+    e.stopPropagation();
+
+    const idAttr = isSub ? "sub" : "id";
+    const initialOrder = siblings.map((el) => el.dataset[idAttr]);
+    const taskId = isSub ? itemEl.closest(".task")?.dataset.id : null;
+    const category = !isSub
+      ? itemEl.closest(".section")?.dataset.category
+      : null;
+
+    if (isSub && !taskId) return;
+    if (!isSub && !category) return;
+
+    try {
+      handle.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Ignore synthetic events that lack active pointer capture.
+    }
+
+    itemEl.classList.add("dragging");
+    document.body.classList.add("is-dragging");
+
+    activeDrag = {
+      pointerId: e.pointerId,
+      isSub,
+      itemEl,
+      container,
+      itemSelector,
+      idAttr,
+      taskId,
+      category,
+      initialOrder,
+      anchorY: e.clientY,
+      lastClientY: e.clientY,
+      rafId: null,
+    };
+
+    window.addEventListener("pointermove", onPointerMove, { passive: false });
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerCancel);
+    window.addEventListener("blur", onWindowBlur);
+    activeDrag.rafId = requestAnimationFrame(stepAutoScroll);
+  });
+}
+
+/** Move a movable task or subtask up/down by one slot via keyboard arrow keys. */
+function handleKeyboardReorder(listEl, handle, dir) {
+  if (isLayoutLocked()) return;
+  const isSub = handle.classList.contains("sub-drag-handle");
+  const itemEl = handle.closest(isSub ? ".subtask" : ".task");
+  if (!itemEl || itemEl.dataset.movable !== "true") return;
+
+  const container = itemEl.closest(isSub ? ".subtasks" : ".timeline");
+  if (!container) return;
+
+  const itemSelector = isSub ? ":scope > .subtask" : ":scope > .task";
+  const idAttr = isSub ? "sub" : "id";
+  const siblings = [...container.querySelectorAll(itemSelector)];
+  const ids = siblings.map((el) => el.dataset[idAttr]);
+  const itemId = itemEl.dataset[idAttr];
+  const idx = ids.indexOf(itemId);
+  const nextIdx = idx + dir;
+  if (idx === -1 || nextIdx < 0 || nextIdx >= ids.length) return;
+
+  [ids[idx], ids[nextIdx]] = [ids[nextIdx], ids[idx]];
+
+  const taskId = isSub ? itemEl.closest(".task")?.dataset.id : null;
+  const category = !isSub
+    ? itemEl.closest(".section")?.dataset.category
+    : null;
+
+  const res = isSub
+    ? reorderSubtasks(taskId, ids)
+    : reorderTasksInCategory(category, ids);
+
+  if (!res.ok) {
+    toast(res.error);
+    return;
+  }
+
+  renderTaskList(listEl);
+  const selector = isSub
+    ? `.task[data-id="${CSS.escape(taskId)}"] .subtask[data-sub="${CSS.escape(itemId)}"] .sub-drag-handle`
+    : `.task[data-id="${CSS.escape(itemId)}"] .task-drag-handle`;
+  listEl.querySelector(selector)?.focus();
+}
+
+/** Bind delegated click, keyboard, collapse, and checkbox events on the task list. */
 function bindTaskListEvents() {
   const listEl = $("list");
+  bindDragReorder(listEl);
 
   listEl.addEventListener("click", (e) => {
+    // Category collapse/expand toggle.
+    const sectionToggle = e.target.closest(".section-toggle");
+    if (sectionToggle) {
+      const section = sectionToggle.closest(".section");
+      const categoryName = section?.dataset.category;
+      if (categoryName) {
+        const res = toggleCategoryCollapsed(categoryName);
+        if (!res.ok) toast(res.error);
+        renderTaskList(listEl);
+      }
+      return;
+    }
+
     const article = e.target.closest(".task");
     if (!article) return;
     const task = getTaskById(article.dataset.id);
     if (!task) return;
 
-    // Ignore clicks on checkboxes (handled by change listener).
-    if (e.target.closest(".check")) return;
+    // Ignore clicks on checkboxes and drag handles.
+    if (e.target.closest(".check, .drag-handle")) return;
 
     // Description icon opens read-only description viewer tray.
     const descBtn = e.target.closest(".desc-tip-btn");
@@ -254,8 +531,12 @@ function bindTaskListEvents() {
       return;
     }
 
-    // "+ Add subtask" button opens the Add Subtask tray.
+    // "+ Add subtask" button opens the Add Subtask tray (only when unlocked).
     if (e.target.closest(".add-sub")) {
+      if (isLayoutLocked()) {
+        toast("Unlock layout to add subtasks");
+        return;
+      }
       openAddSubtaskSheet(task.id);
       return;
     }
@@ -278,18 +559,26 @@ function bindTaskListEvents() {
     }
   });
 
-  // Keyboard activation (Enter / Space) for task and subtask rows.
+  // Keyboard activation for task/subtask rows & arrow-key reordering on handles.
   listEl.addEventListener("keydown", (e) => {
+    const dragHandle = e.target.closest(".drag-handle");
+    if (dragHandle && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      e.preventDefault();
+      handleKeyboardReorder(listEl, dragHandle, e.key === "ArrowUp" ? -1 : 1);
+      return;
+    }
+
     if (e.key !== "Enter" && e.key !== " ") return;
-    if (e.target.closest(".desc-tip-btn")) return;
+    if (e.target.closest(".desc-tip-btn, .drag-handle, .section-toggle")) return;
     const target = e.target.closest(".task-content, .sub-content");
     if (!target) return;
     e.preventDefault();
     target.click();
   });
 
-  // Checkbox toggle strikes through tasks & subtasks in place.
+  // Checkbox toggle strikes through tasks & subtasks in place (locked mode only).
   listEl.addEventListener("change", (e) => {
+    if (!isLayoutLocked()) return;
     const article = e.target.closest(".task");
     if (!article) return;
     const taskId = article.dataset.id;
@@ -318,6 +607,7 @@ function bindTaskListEvents() {
 /** Bootstrap the application once the DOM is ready. */
 export function startApp() {
   loadState();
+  syncLockMenuUI();
   initViewportKeyboardHandler();
   initModalSheets();
   initDateTimePicker();
@@ -326,9 +616,12 @@ export function startApp() {
   bindMenus();
   bindTaskListEvents();
 
-  // Escape key closes only the topmost active tray.
+  // Escape key cancels active drag or closes only the topmost active tray.
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closeTopTray();
+    if (e.key === "Escape") {
+      cancelActiveDrag();
+      closeTopTray();
+    }
   });
 
   window.addEventListener("hashchange", syncRoute);
