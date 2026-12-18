@@ -346,32 +346,12 @@ textarea {
   padding: 10px 0 12px;
 }
 
-.task-main {
-  display: flex;
-  flex-direction: column;
-}
-
-.task-time {
-  padding-left: 32px;
-  margin-bottom: 2px;
-  font-size: 13px;
-  line-height: 1.35;
-  cursor: pointer;
-}
-
-.task-row {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-}
-
-/* Timeline dot aligned with the task checkbox & title row */
-.task-row::before {
+/* Timeline dot with crisp halo + balanced neon glow */
+.task::before {
   content: "";
   position: absolute;
   left: -21.5px;
-  top: 8px;
+  top: 18px;
   width: 9px;
   height: 9px;
   border-radius: 50%;
@@ -380,6 +360,19 @@ textarea {
     0 0 0 4px var(--bg),
     0 0 11px 1.2px color-mix(in srgb, var(--accent) 85%, transparent),
     0 0 23px 2.2px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+.task-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.task-time,
+.sub-time {
+  margin-bottom: 2px;
+  font-size: 13px;
+  line-height: 1.35;
 }
 
 .check {
@@ -601,19 +594,6 @@ body.is-dragging {
 }
 
 .sub-top {
-  display: flex;
-  flex-direction: column;
-}
-
-.sub-time {
-  padding-left: 28px;
-  margin-bottom: 2px;
-  font-size: 13px;
-  line-height: 1.35;
-  cursor: pointer;
-}
-
-.sub-row {
   display: flex;
   align-items: flex-start;
   gap: 9px;

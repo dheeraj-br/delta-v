@@ -73,15 +73,11 @@ function taskHTML(task, locked) {
             : "";
           return `<div class="subtask ${sub.done ? "done" : ""}" data-sub="${esc(sub.id)}" data-movable="${subMovable ? "true" : "false"}">
             <div class="sub-top">
-              <div class="sub-time">
-                <span class="due">${esc(rangeLabel(sub))}</span>
-              </div>
-              <div class="sub-row">
-                ${leadingControlHTML({ kind: "sub", item: sub, locked, movable: subMovable })}
-                <div class="sub-content" role="button" tabindex="0" aria-label="Open ${esc(sub.title)}">
-                  <div class="sub-title">${esc(sub.title)}</div>
-                  <div class="sub-meta">${metaSlotHTML(subActionHTML)}</div>
-                </div>
+              ${leadingControlHTML({ kind: "sub", item: sub, locked, movable: subMovable })}
+              <div class="sub-content" role="button" tabindex="0" aria-label="Open ${esc(sub.title)}">
+                <div class="sub-time"><span class="due">${esc(rangeLabel(sub))}</span></div>
+                <div class="sub-title">${esc(sub.title)}</div>
+                <div class="sub-meta">${metaSlotHTML(subActionHTML)}</div>
               </div>
             </div>
           </div>`;
@@ -98,15 +94,11 @@ function taskHTML(task, locked) {
 
   return `<article class="task ${task.done ? "done" : ""}" style="--accent:${esc(accent)}" data-id="${esc(task.id)}" data-movable="${taskMovable ? "true" : "false"}">
     <div class="task-main">
-      <div class="task-time">
-        <span class="due">${esc(rangeLabel(task))}</span>
-      </div>
-      <div class="task-row">
-        ${leadingControlHTML({ kind: "task", item: task, locked, movable: taskMovable })}
-        <div class="task-content" role="button" tabindex="0" aria-label="Open ${esc(task.title)}">
-          <div class="task-title">${esc(task.title)}</div>
-          <div class="meta">${metaSlotHTML(taskActionHTML)}</div>
-        </div>
+      ${leadingControlHTML({ kind: "task", item: task, locked, movable: taskMovable })}
+      <div class="task-content" role="button" tabindex="0" aria-label="Open ${esc(task.title)}">
+        <div class="task-time"><span class="due">${esc(rangeLabel(task))}</span></div>
+        <div class="task-title">${esc(task.title)}</div>
+        <div class="meta">${metaSlotHTML(taskActionHTML)}</div>
       </div>
     </div>
     ${subtasksHTML}

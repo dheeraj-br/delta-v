@@ -541,8 +541,8 @@ function bindTaskListEvents() {
       return;
     }
 
-    // Tapping a subtask row or its timestamp navigates to its dedicated inner page.
-    const subContent = e.target.closest(".sub-content, .sub-time");
+    // Tapping a subtask row navigates to its dedicated inner page.
+    const subContent = e.target.closest(".sub-content");
     if (subContent) {
       const subRow = subContent.closest(".subtask");
       if (subRow) {
@@ -553,8 +553,8 @@ function bindTaskListEvents() {
       return;
     }
 
-    // Tapping a task row or its timestamp navigates to its dedicated inner page.
-    if (e.target.closest(".task-content, .task-time")) {
+    // Tapping a task row navigates to its dedicated inner page.
+    if (e.target.closest(".task-content")) {
       navigate(`#task=${encodeURIComponent(task.id)}`);
     }
   });
