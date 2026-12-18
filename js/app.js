@@ -8,7 +8,6 @@ import { initCategoryManager } from "./sheets/categorySheet.js";
 import {
   askConfirm,
   initModalSheets,
-  openDescSheet,
   toast,
 } from "./sheets/modalSheets.js";
 import { initDateTimePicker } from "./sheets/pickerSheet.js";
@@ -52,17 +51,34 @@ function syncLockMenuUI() {
   if (btn) btn.setAttribute("aria-checked", String(isLayoutLocked()));
 }
 
-/** Render the main list view and validate the active detail route if open. */
+/** Render the description block at the top of the inner detail view. */
+function renderDetailContent(item) {
+  const desc = item?.description || "";
+  const bodyEl = $("detailBody");
+  const cardEl = $("detailDescCard");
+  const textEl = $("detailDescText");
+
+  textEl.textContent = desc;
+  const hasDesc = Boolean(desc);
+  cardEl.classList.toggle("hidden", !hasDesc);
+  bodyEl.classList.toggle("hidden", !hasDesc);
+}
+
+/** Render the main list view and validate/refresh the active detail route if open. */
 function renderApp() {
   syncLockMenuUI();
   renderTaskList($("list"));
 
-  // If the currently viewed task/subtask was deleted, return cleanly to list.
-  if (activeRoute.type === "task" && !getTaskById(activeRoute.taskId)) {
-    navigate("");
+  // If the currently viewed task/subtask was deleted, return cleanly to list;
+  // otherwise refresh its detail view in place (e.g. after editing).
+  if (activeRoute.type === "task") {
+    const task = getTaskById(activeRoute.taskId);
+    if (!task) navigate("");
+    else renderDetailContent(task);
   } else if (activeRoute.type === "sub") {
     const { task, sub } = getSubtaskById(activeRoute.taskId, activeRoute.subId);
     if (!task || !sub) navigate("");
+    else renderDetailContent(sub);
   }
 }
 
@@ -96,6 +112,7 @@ function syncRoute() {
         $("detailView").classList.remove("hidden");
         $("detailEditBtn").textContent = "Edit subtask";
         $("detailDeleteBtn").textContent = "Delete subtask";
+        renderDetailContent(sub);
         window.scrollTo(0, 0);
         return;
       }
@@ -109,6 +126,7 @@ function syncRoute() {
       $("detailView").classList.remove("hidden");
       $("detailEditBtn").textContent = "Edit task";
       $("detailDeleteBtn").textContent = "Delete task";
+      renderDetailContent(task);
       window.scrollTo(0, 0);
       return;
     }
@@ -119,6 +137,7 @@ function syncRoute() {
     history.replaceState(null, "", "#");
   }
   activeRoute = { type: "list", taskId: null, subId: null };
+  renderDetailContent(null);
   $("detailView").classList.add("hidden");
   $("listView").classList.remove("hidden");
   syncLockMenuUI();
@@ -519,18 +538,6 @@ function bindTaskListEvents() {
     // Ignore clicks on checkboxes and drag handles.
     if (e.target.closest(".check, .drag-handle")) return;
 
-    // Description icon opens read-only description viewer tray.
-    const descBtn = e.target.closest(".desc-tip-btn");
-    if (descBtn) {
-      if (descBtn.dataset.descSub) {
-        const { sub } = getSubtaskById(task.id, descBtn.dataset.descSub);
-        if (sub) openDescSheet(sub.description);
-      } else {
-        openDescSheet(task.description);
-      }
-      return;
-    }
-
     // "+ Add subtask" button opens the Add Subtask tray (only when unlocked).
     if (e.target.closest(".add-sub")) {
       if (isLayoutLocked()) {
@@ -569,7 +576,7 @@ function bindTaskListEvents() {
     }
 
     if (e.key !== "Enter" && e.key !== " ") return;
-    if (e.target.closest(".desc-tip-btn, .drag-handle, .section-toggle")) return;
+    if (e.target.closest(".drag-handle, .section-toggle")) return;
     const target = e.target.closest(".task-content, .sub-content");
     if (!target) return;
     e.preventDefault();

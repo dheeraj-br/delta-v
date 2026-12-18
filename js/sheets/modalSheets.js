@@ -1,5 +1,5 @@
 /**
- * Shared modal trays: toast feedback, confirm dialog, read-only description viewer,
+ * Shared modal trays: toast feedback, confirm dialog,
  * and expandable popout text editor (shared by Title and Description inputs).
  */
 
@@ -56,12 +56,6 @@ export function askConfirm(message, okLabel = "Delete") {
   });
 }
 
-/** Open the read-only description viewer tray from a task or subtask row. */
-export function openDescSheet(descriptionText) {
-  $("descPopoutText").textContent = descriptionText;
-  openTray("descSheet");
-}
-
 /**
  * Open the expandable popout text editor tray for either single-line titles
  * or multiline descriptions (up to 1000 characters).
@@ -103,7 +97,7 @@ export function openTextPopoutSheet({
   }, 50);
 }
 
-/** Wire event listeners for confirm, description viewer, and popout text editor trays. */
+/** Wire event listeners for confirm and popout text editor trays. */
 export function initModalSheets() {
   // Confirm tray handlers (locked against double-tap).
   $("confirmOkBtn").addEventListener("click", () => {
@@ -121,12 +115,6 @@ export function initModalSheets() {
 
   $("confirmSheet").addEventListener("click", (e) => {
     if (e.target === $("confirmSheet")) closeTray("confirmSheet");
-  });
-
-  // Description read-only viewer handlers.
-  $("descCloseBtn").addEventListener("click", () => closeTray("descSheet"));
-  $("descSheet").addEventListener("click", (e) => {
-    if (e.target === $("descSheet")) closeTray("descSheet");
   });
 
   // Expandable text editor handlers.

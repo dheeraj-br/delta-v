@@ -18,19 +18,11 @@ import {
   rangeLabel,
 } from "./utils.js";
 
-const DESC_TIP_ICON =
-  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8"/><path d="M8 13h5"/></svg>';
-
 const DRAG_HANDLE_ICON =
   '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="3" r="1.35"/><circle cx="10.5" cy="3" r="1.35"/><circle cx="5.5" cy="8" r="1.35"/><circle cx="10.5" cy="8" r="1.35"/><circle cx="5.5" cy="13" r="1.35"/><circle cx="10.5" cy="13" r="1.35"/></svg>';
 
 const CHEVRON_ICON =
   '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
-
-/** Build the description popout trigger button for a task or subtask row. */
-function descTipBtnHTML(attr, label) {
-  return `<button class="desc-tip-btn" type="button" ${attr} title="View description" aria-label="View description for ${esc(label)}">${DESC_TIP_ICON}</button>`;
-}
 
 /**
  * Build the leading control for a task or subtask row:
@@ -50,32 +42,27 @@ function leadingControlHTML({ kind, item, locked, movable }) {
   return `<input class="check ${checkClass}" type="checkbox" ${item.done ? "checked" : ""} disabled aria-label="${esc(item.title)} locked by timestamp" />`;
 }
 
-/** Build the reserved bottom slot for status badges and action buttons. */
-function metaSlotHTML(actionHTML = "") {
+/** Build the reserved header slot for future status badges and action buttons. */
+function metaSlotHTML() {
   return `<div class="meta-badges" aria-label="Status badges"></div>
-    <div class="meta-actions">${actionHTML}</div>`;
+    <div class="meta-actions"></div>`;
 }
 
 /** Build the HTML markup for a single task and its subtasks. */
 function taskHTML(task, locked) {
   const subs = normalizeInterleavedOrder(task.subs, dueTime);
   const accent = getCategoryColor(task.category);
-  const hasDesc = Boolean(task.description);
   const taskMovable = !isTaskTimestampLocked(task);
 
   const subtasksHTML = subs.length
     ? `<div class="subtasks">${subs
         .map((sub) => {
-          const subHasDesc = Boolean(sub.description);
           const subMovable = !isSubtaskTimestampLocked(sub);
-          const subActionHTML = subHasDesc
-            ? descTipBtnHTML(`data-desc-sub="${esc(sub.id)}"`, sub.title)
-            : "";
           return `<div class="subtask ${sub.done ? "done" : ""}" data-sub="${esc(sub.id)}" data-movable="${subMovable ? "true" : "false"}">
             <div class="sub-top">
               ${leadingControlHTML({ kind: "sub", item: sub, locked, movable: subMovable })}
               <div class="sub-content" role="button" tabindex="0" aria-label="Open ${esc(sub.title)}">
-                <div class="sub-meta">${metaSlotHTML(subActionHTML)}</div>
+                <div class="sub-meta">${metaSlotHTML()}</div>
                 <div class="sub-title">${esc(sub.title)}</div>
                 <div class="sub-time"><span class="due">${esc(rangeLabel(sub))}</span></div>
               </div>
@@ -88,15 +75,12 @@ function taskHTML(task, locked) {
   const addSubBtnHTML = locked
     ? ""
     : '<button class="add-sub" type="button">＋ Add subtask</button>';
-  const taskActionHTML = hasDesc
-    ? descTipBtnHTML(`data-desc-task="${esc(task.id)}"`, task.title)
-    : "";
 
   return `<article class="task ${task.done ? "done" : ""}" style="--accent:${esc(accent)}" data-id="${esc(task.id)}" data-movable="${taskMovable ? "true" : "false"}">
     <div class="task-main">
       ${leadingControlHTML({ kind: "task", item: task, locked, movable: taskMovable })}
       <div class="task-content" role="button" tabindex="0" aria-label="Open ${esc(task.title)}">
-        <div class="meta">${metaSlotHTML(taskActionHTML)}</div>
+        <div class="meta">${metaSlotHTML()}</div>
         <div class="task-title">${esc(task.title)}</div>
         <div class="task-time"><span class="due">${esc(rangeLabel(task))}</span></div>
       </div>
