@@ -55,13 +55,10 @@ function syncLockMenuUI() {
 function renderDetailContent(item) {
   const desc = item?.description || "";
   const bodyEl = $("detailBody");
-  const cardEl = $("detailDescCard");
   const textEl = $("detailDescText");
 
   textEl.textContent = desc;
-  const hasDesc = Boolean(desc);
-  cardEl.classList.toggle("hidden", !hasDesc);
-  bodyEl.classList.toggle("hidden", !hasDesc);
+  bodyEl.classList.toggle("hidden", !desc);
 }
 
 /** Render the main list view and validate/refresh the active detail route if open. */

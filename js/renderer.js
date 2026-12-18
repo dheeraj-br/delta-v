@@ -19,7 +19,7 @@ import {
 } from "./utils.js";
 
 const DRAG_HANDLE_ICON =
-  '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="3" r="1.35"/><circle cx="10.5" cy="3" r="1.35"/><circle cx="5.5" cy="8" r="1.35"/><circle cx="10.5" cy="8" r="1.35"/><circle cx="5.5" cy="13" r="1.35"/><circle cx="10.5" cy="13" r="1.35"/></svg>';
+  '<svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="3" r="1.45"/><circle cx="10.5" cy="3" r="1.45"/><circle cx="5.5" cy="8" r="1.45"/><circle cx="10.5" cy="8" r="1.45"/><circle cx="5.5" cy="13" r="1.45"/><circle cx="10.5" cy="13" r="1.45"/></svg>';
 
 const CHEVRON_ICON =
   '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
@@ -42,10 +42,12 @@ function leadingControlHTML({ kind, item, locked, movable }) {
   return `<input class="check ${checkClass}" type="checkbox" ${item.done ? "checked" : ""} disabled aria-label="${esc(item.title)} locked by timestamp" />`;
 }
 
-/** Build the reserved header slot for future status badges and action buttons. */
-function metaSlotHTML() {
-  return `<div class="meta-badges" aria-label="Status badges"></div>
-    <div class="meta-actions"></div>`;
+/** Build the footer row showing the timestamp and an optional right-aligned blue dot if described. */
+function timeFooterHTML(item) {
+  const dotHTML = item.description
+    ? '<span class="desc-dot" title="Has description" aria-label="Has description"></span>'
+    : "";
+  return `<span class="due">${esc(rangeLabel(item))}</span>${dotHTML}`;
 }
 
 /** Build the HTML markup for a single task and its subtasks. */
@@ -62,9 +64,8 @@ function taskHTML(task, locked) {
             <div class="sub-top">
               ${leadingControlHTML({ kind: "sub", item: sub, locked, movable: subMovable })}
               <div class="sub-content" role="button" tabindex="0" aria-label="Open ${esc(sub.title)}">
-                <div class="sub-meta">${metaSlotHTML()}</div>
                 <div class="sub-title">${esc(sub.title)}</div>
-                <div class="sub-time"><span class="due">${esc(rangeLabel(sub))}</span></div>
+                <div class="sub-time">${timeFooterHTML(sub)}</div>
               </div>
             </div>
           </div>`;
@@ -80,9 +81,8 @@ function taskHTML(task, locked) {
     <div class="task-main">
       ${leadingControlHTML({ kind: "task", item: task, locked, movable: taskMovable })}
       <div class="task-content" role="button" tabindex="0" aria-label="Open ${esc(task.title)}">
-        <div class="meta">${metaSlotHTML()}</div>
         <div class="task-title">${esc(task.title)}</div>
-        <div class="task-time"><span class="due">${esc(rangeLabel(task))}</span></div>
+        <div class="task-time">${timeFooterHTML(task)}</div>
       </div>
     </div>
     ${subtasksHTML}

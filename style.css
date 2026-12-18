@@ -166,13 +166,9 @@ textarea {
 }
 
 .detail-body {
-  padding: 14px 14px 20px;
+  padding: 14px 16px 20px;
   display: grid;
   gap: 12px;
-}
-
-.detail-desc-card {
-  padding: 14px;
 }
 
 .detail-desc-text {
@@ -383,11 +379,15 @@ textarea {
 .task-main {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 8px;
 }
 
 .task-time,
 .sub-time {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   margin-top: 3px;
   font-size: 13px;
   line-height: 1.35;
@@ -396,13 +396,13 @@ textarea {
 .check {
   appearance: none;
   -webkit-appearance: none;
-  flex: 0 0 22px;
-  width: 22px;
-  height: 22px;
-  border: 2px solid #596074;
-  border-radius: 7px;
+  flex: 0 0 17px;
+  width: 17px;
+  height: 17px;
+  border: 1.75px solid #596074;
+  border-radius: 5.5px;
   background: transparent;
-  margin: 2px 0 0;
+  margin: 4px 0 0;
   cursor: pointer;
   position: relative;
   box-shadow:
@@ -425,11 +425,14 @@ textarea {
 .check:checked::after {
   content: "✓";
   position: absolute;
-  inset: -1px 0 0;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   color: #10110b;
-  text-align: center;
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 900;
+  line-height: 1;
 }
 
 .check:disabled {
@@ -444,11 +447,11 @@ textarea {
 
 .drag-handle {
   position: relative;
-  flex: 0 0 22px;
-  width: 22px;
-  height: 22px;
-  margin: 2px 0 0;
-  border-radius: 7px;
+  flex: 0 0 17px;
+  width: 17px;
+  height: 17px;
+  margin: 4px 0 0;
+  border-radius: 5.5px;
   background: var(--surface2);
   border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line));
   color: var(--muted);
@@ -470,7 +473,7 @@ textarea {
 .drag-handle::after {
   content: "";
   position: absolute;
-  inset: -7px;
+  inset: -8px;
 }
 
 .drag-handle:hover,
@@ -496,9 +499,24 @@ body.is-dragging {
 .subtask.dragging {
   position: relative;
   z-index: 15;
-  background: color-mix(in srgb, var(--surface2) 92%, transparent);
+  background: color-mix(in srgb, var(--surface2) 94%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--line));
   border-radius: 12px;
   box-shadow: 0 10px 28px #000b;
+}
+
+.task.dragging {
+  padding: 10px 9px 12px;
+  margin: 0 -10px;
+}
+
+.task.dragging::before {
+  opacity: 0;
+}
+
+.subtask.dragging {
+  padding: 7px 9px;
+  margin: -8px -10px;
 }
 
 .task-content {
@@ -530,51 +548,30 @@ body.is-dragging {
 }
 
 .task.done .task-time,
-.subtask.done .sub-time,
-.task.done .meta,
-.subtask.done .sub-meta {
+.subtask.done .sub-time {
   opacity: 0.65;
-}
-
-.meta,
-.sub-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: nowrap;
-  min-height: 22px;
-  margin-bottom: 3px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.35;
-}
-
-.meta-badges {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  flex: 1;
-  min-width: 0;
-}
-
-.meta-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-  margin-left: auto;
 }
 
 .due {
   color: var(--blue);
   font-weight: 650;
+  flex: 1;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 
+.desc-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--blue);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--blue) 75%, transparent);
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
 .subtasks {
-  margin: 10px 0 0 24px;
+  margin: 10px 0 0 20px;
   display: grid;
   gap: 8px;
 }
@@ -582,23 +579,27 @@ body.is-dragging {
 .sub-top {
   display: flex;
   align-items: flex-start;
-  gap: 9px;
+  gap: 7px;
 }
 
 .subtask .check {
-  width: 19px;
-  height: 19px;
-  flex-basis: 19px;
-  border-radius: 6px;
-  margin-top: 2px;
+  width: 15px;
+  height: 15px;
+  flex-basis: 15px;
+  border-radius: 4.5px;
+  margin-top: 4px;
+}
+
+.subtask .check:checked::after {
+  font-size: 10px;
 }
 
 .subtask .drag-handle {
-  flex-basis: 19px;
-  width: 19px;
-  height: 19px;
-  border-radius: 6px;
-  margin-top: 2px;
+  flex-basis: 15px;
+  width: 15px;
+  height: 15px;
+  border-radius: 4.5px;
+  margin-top: 4px;
 }
 
 .sub-content {
@@ -623,7 +624,7 @@ body.is-dragging {
 }
 
 .add-sub {
-  margin: 8px 0 0 24px;
+  margin: 8px 0 0 20px;
   color: var(--muted);
   font-size: 13px;
   font-weight: 600;
