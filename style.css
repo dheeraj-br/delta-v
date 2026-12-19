@@ -230,7 +230,7 @@ textarea {
 
 /* Editorial Divider & Comment Section (matching sample reference) */
 .detail-divider {
-  margin: 32px 0;
+  margin: 32px 0 16px;
   height: 1px;
   width: 100%;
   background: rgba(255, 255, 255, 0.08);
@@ -240,6 +240,7 @@ textarea {
   margin-bottom: 12px;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 12px;
 }
 
@@ -251,13 +252,7 @@ textarea {
   letter-spacing: 0.12em;
   color: #6e7385;
   white-space: nowrap;
-}
-
-.comment-empty {
-  padding: 32px 0;
-  font-size: 14.5px;
-  color: #6e7385;
-  font-style: italic;
+  text-align: right;
 }
 
 .comment-item {
@@ -364,6 +359,10 @@ textarea {
 .comment-composer {
   margin-top: 40px;
   padding-top: 8px;
+}
+
+.detail-comments-list:empty + .comment-composer {
+  margin-top: 12px;
 }
 
 .reply-context {
@@ -641,7 +640,7 @@ textarea {
 
 .task {
   position: relative;
-  padding: 10px 0 12px;
+  padding: 14px 0 16px;
 }
 
 /* Timeline dot with crisp halo + balanced neon glow */
@@ -649,7 +648,7 @@ textarea {
   content: "";
   position: absolute;
   left: -21.5px;
-  top: 18px;
+  top: 22px;
   width: 9px;
   height: 9px;
   border-radius: 50%;
@@ -789,7 +788,7 @@ body.is-dragging {
 }
 
 .task.dragging {
-  padding: 10px 9px 12px;
+  padding: 14px 9px 16px;
   margin: 0 -10px;
 }
 
@@ -854,9 +853,9 @@ body.is-dragging {
 }
 
 .subtasks {
-  margin: 10px 0 0 20px;
+  margin: 14px 0 0 20px;
   display: grid;
-  gap: 8px;
+  gap: 14px;
 }
 
 .sub-top {
@@ -907,7 +906,7 @@ body.is-dragging {
 }
 
 .add-sub {
-  margin: 8px 0 0 20px;
+  margin: 10px 0 0 20px;
   color: var(--muted);
   font-size: 13px;
   font-weight: 600;

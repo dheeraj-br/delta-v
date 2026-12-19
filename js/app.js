@@ -170,8 +170,7 @@ function renderDetailComments(item) {
   header.textContent = `COMMENTS · ${total}`;
 
   if (comments.length === 0) {
-    list.innerHTML =
-      '<div class="comment-empty">No comments yet. Add a comment below.</div>';
+    list.innerHTML = "";
     animateCommentId = null;
     animateLikeId = null;
     return;

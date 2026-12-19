@@ -44,9 +44,18 @@ function leadingControlHTML({ kind, item, locked, movable }) {
 
 /** Build the footer row showing an optional blue indicator dot before the timestamp. */
 function timeFooterHTML(item) {
-  const dotHTML = item.description
-    ? '<span class="desc-dot" title="Has description" aria-label="Has description"></span>'
-    : "";
+  const hasDesc = Boolean(item?.description);
+  const hasComments = Array.isArray(item?.comments) && item.comments.length > 0;
+  const indicatorLabel =
+    hasDesc && hasComments
+      ? "Has description and comments"
+      : hasDesc
+        ? "Has description"
+        : "Has comments";
+  const dotHTML =
+    hasDesc || hasComments
+      ? `<span class="desc-dot" title="${indicatorLabel}" aria-label="${indicatorLabel}"></span>`
+      : "";
   return `${dotHTML}<span class="due">${esc(rangeLabel(item))}</span>`;
 }
 
