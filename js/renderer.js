@@ -27,9 +27,16 @@ const CHEVRON_ICON =
 /**
  * Build the leading control for a task or subtask row:
  * - Locked mode: interactive completion checkbox.
- * - Unlocked (rearrange) mode: grip handle on movable items, disabled checkbox on timestamped items.
+ * - Unlocked (rearrange) mode: grip handle on movable items with siblings,
+ *   disabled checkbox on timestamped or solo items.
  */
-function leadingControlHTML({ kind, item, locked, movable }) {
+function leadingControlHTML({
+  kind,
+  item,
+  locked,
+  movable,
+  timestampLocked = false,
+}) {
   const checkClass = kind === "task" ? "task-check" : "sub-check";
   if (locked) {
     return `<input class="check ${checkClass}" type="checkbox" ${item.done ? "checked" : ""} aria-label="Mark ${esc(item.title)} complete" />`;
@@ -39,7 +46,10 @@ function leadingControlHTML({ kind, item, locked, movable }) {
       kind === "task" ? "task-drag-handle" : "sub-drag-handle";
     return `<button class="drag-handle ${handleClass}" type="button" aria-label="Reorder ${esc(item.title)}">${DRAG_HANDLE_ICON}</button>`;
   }
-  return `<input class="check ${checkClass}" type="checkbox" ${item.done ? "checked" : ""} disabled aria-label="${esc(item.title)} locked by timestamp" />`;
+  const disabledReason = timestampLocked
+    ? "locked by timestamp"
+    : "cannot reorder single item";
+  return `<input class="check ${checkClass}" type="checkbox" ${item.done ? "checked" : ""} disabled aria-label="${esc(item.title)} ${disabledReason}" />`;
 }
 
 /** Build the footer row showing an optional blue indicator dot before the timestamp. */
@@ -60,18 +70,20 @@ function timeFooterHTML(item) {
 }
 
 /** Build the HTML markup for a single task and its subtasks. */
-function taskHTML(task, locked) {
+function taskHTML(task, locked, categoryTaskCount) {
   const subs = normalizeInterleavedOrder(task.subs, dueTime);
   const accent = getCategoryColor(task.category);
-  const taskMovable = !isTaskTimestampLocked(task);
+  const taskTimestampLocked = isTaskTimestampLocked(task);
+  const taskMovable = !taskTimestampLocked && categoryTaskCount > 1;
 
   const subtasksHTML = subs.length
     ? `<div class="subtasks">${subs
         .map((sub) => {
-          const subMovable = !isSubtaskTimestampLocked(sub);
+          const subTimestampLocked = isSubtaskTimestampLocked(sub);
+          const subMovable = !subTimestampLocked && subs.length > 1;
           return `<div class="subtask ${sub.done ? "done" : ""}" data-sub="${esc(sub.id)}" data-movable="${subMovable ? "true" : "false"}">
             <div class="sub-top">
-              ${leadingControlHTML({ kind: "sub", item: sub, locked, movable: subMovable })}
+              ${leadingControlHTML({ kind: "sub", item: sub, locked, movable: subMovable, timestampLocked: subTimestampLocked })}
               <div class="sub-content" role="button" tabindex="0" aria-label="Open ${esc(sub.title)}">
                 <div class="sub-title">${esc(sub.title)}</div>
                 <div class="sub-time">${timeFooterHTML(sub)}</div>
@@ -88,7 +100,7 @@ function taskHTML(task, locked) {
 
   return `<article class="task ${task.done ? "done" : ""}" style="--accent:${esc(accent)}" data-id="${esc(task.id)}" data-movable="${taskMovable ? "true" : "false"}">
     <div class="task-main">
-      ${leadingControlHTML({ kind: "task", item: task, locked, movable: taskMovable })}
+      ${leadingControlHTML({ kind: "task", item: task, locked, movable: taskMovable, timestampLocked: taskTimestampLocked })}
       <div class="task-content" role="button" tabindex="0" aria-label="Open ${esc(task.title)}">
         <div class="task-title">${esc(task.title)}</div>
         <div class="task-time">${timeFooterHTML(task)}</div>
@@ -157,7 +169,7 @@ export function renderTaskList(container) {
             <span class="section-count">${group.items.length}</span>
           </button>
         </h2>
-        <div class="timeline ${collapsed ? "hidden" : ""}">${group.items.map((t) => taskHTML(t, locked)).join("")}</div>
+        <div class="timeline ${collapsed ? "hidden" : ""}">${group.items.map((t) => taskHTML(t, locked, group.items.length)).join("")}</div>
       </section>`;
     })
     .join("");

@@ -117,22 +117,35 @@
                 </div>
 
                 <form class="composer-form" id="commentForm">
-                  <input
-                    class="composer-input"
-                    id="composerInput"
-                    type="text"
-                    autocomplete="off"
-                    maxlength="1000"
-                    placeholder="Add a comment..."
-                    aria-label="Add a comment"
-                  />
-                  <button
-                    class="composer-submit-btn"
-                    type="submit"
-                    aria-label="Post comment"
-                  >
-                    Post →
-                  </button>
+                  <div class="field-head-row composer-head-row">
+                    <span class="field-label" id="composerFieldLabel"
+                      >Comment</span
+                    >
+                    <span class="char-count" id="composerCharCount"
+                      >0 / 1000</span
+                    >
+                  </div>
+                  <div class="composer-row">
+                    <button
+                      class="field-box field-trigger align-top composer-trigger"
+                      type="button"
+                      id="composerTriggerBtn"
+                      aria-label="Add a comment"
+                    >
+                      <span
+                        class="field-preview comment-preview empty-val"
+                        id="composerPreview"
+                        >Tap to add a comment…</span
+                      >
+                    </button>
+                    <button
+                      class="btn composer-submit-btn"
+                      type="submit"
+                      aria-label="Post comment"
+                    >
+                      Post →
+                    </button>
+                  </div>
                 </form>
               </div>
             </section>
@@ -223,7 +236,7 @@
             <div class="field-row col">
               <div class="field-head-row">
                 <span class="field-label">Task name</span>
-                <span class="char-count" id="editTitleCount">0 / 120</span>
+                <span class="char-count" id="editTitleCount">0 / 150</span>
               </div>
               <button
                 class="field-box field-trigger"
@@ -279,7 +292,7 @@
             <div class="field-row col">
               <div class="field-head-row">
                 <span class="field-label">Subtask name</span>
-                <span class="char-count" id="editSubTitleCount">0 / 120</span>
+                <span class="char-count" id="editSubTitleCount">0 / 150</span>
               </div>
               <button
                 class="field-box field-trigger"
@@ -347,7 +360,7 @@
             <div class="field-row col">
               <div class="field-head-row">
                 <span class="field-label">Task name</span>
-                <span class="char-count" id="newTaskTitleCount">0 / 120</span>
+                <span class="char-count" id="newTaskTitleCount">0 / 150</span>
               </div>
               <button
                 class="field-box field-trigger"
@@ -424,7 +437,7 @@
             <div class="field-row col">
               <div class="field-head-row">
                 <span class="field-label">Subtask name</span>
-                <span class="char-count" id="newSubTitleCount">0 / 120</span>
+                <span class="char-count" id="newSubTitleCount">0 / 150</span>
               </div>
               <button
                 class="field-box field-trigger"
@@ -475,7 +488,7 @@
       </div>
     </div>
 
-    <!-- Expandable Popout Editor Tray (shared by Title & Description fields) -->
+    <!-- Expandable Popout Editor Tray (shared by Title, Description & Comment fields) -->
     <div class="sheet-backdrop hidden" id="textPopoutSheet">
       <div class="sheet" role="dialog" aria-modal="true" aria-label="Edit text">
         <div class="sheet-head">
@@ -492,7 +505,7 @@
             <div class="field-row col">
               <div class="field-head-row">
                 <span class="field-label" id="textPopoutLabel">Text</span>
-                <span class="char-count" id="textPopoutCount">0 / 120</span>
+                <span class="char-count" id="textPopoutCount">0 / 150</span>
               </div>
               <textarea
                 class="popout-text-input"

@@ -179,10 +179,10 @@ textarea {
 
 .detail-title {
   margin: 0;
-  font-size: 28px;
+  font-size: 31px;
   font-weight: 700;
   letter-spacing: -0.025em;
-  line-height: 1.18;
+  line-height: 1.2;
   color: #ffffff;
   overflow-wrap: anywhere;
 }
@@ -196,8 +196,8 @@ textarea {
 
 .detail-desc-text {
   width: 100%;
-  font-size: 17px;
-  line-height: 1.7;
+  font-size: 19px;
+  line-height: 1.65;
   font-weight: 400;
   color: #b8bbc7;
   white-space: pre-wrap;
@@ -246,7 +246,7 @@ textarea {
 
 .detail-comments-title {
   margin: 0;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.12em;
@@ -264,15 +264,15 @@ textarea {
 }
 
 .comment-author {
-  font-size: 13.5px;
+  font-size: 15px;
   font-weight: 600;
   color: #ffffff;
 }
 
 .comment-body {
   margin: 6px 0 0;
-  font-size: 15px;
-  line-height: 1.65;
+  font-size: 17px;
+  line-height: 1.6;
   color: #b8bbc7;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -290,7 +290,7 @@ textarea {
   align-items: center;
   justify-content: center;
   padding: 2px 0;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   line-height: 1.2;
   color: #6e7385;
@@ -335,15 +335,15 @@ textarea {
 }
 
 .comment-reply-author {
-  font-size: 13px;
+  font-size: 14.5px;
   font-weight: 600;
   color: rgba(255, 255, 255, 0.95);
 }
 
 .comment-reply-body {
   margin: 4px 0 0;
-  font-size: 14.5px;
-  line-height: 1.6;
+  font-size: 16.5px;
+  line-height: 1.58;
   color: #b8bbc7;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -396,43 +396,34 @@ textarea {
 
 .composer-form {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-  transition: border-color 0.15s ease;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.composer-form:focus-within {
-  border-bottom-color: rgba(255, 255, 255, 0.4);
+.composer-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
 }
 
-.composer-input {
+.composer-trigger {
   flex: 1;
-  background: transparent;
-  padding: 6px 0;
-  font-size: 15px;
-  line-height: 1.45;
-  color: #ffffff;
+  min-width: 0;
+  min-height: 38px;
 }
 
-.composer-input::placeholder {
-  color: #6e7385;
-  opacity: 1;
+.composer-trigger:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
 }
 
 .composer-submit-btn {
-  font-size: 13px;
-  font-weight: 600;
-  color: #ffffff;
-  padding: 4px;
-  white-space: nowrap;
-  transition: color 0.15s ease;
+  flex-shrink: 0;
 }
 
-.composer-submit-btn:hover,
-.composer-submit-btn:active {
-  color: #f0e84b;
+.composer-submit-btn:hover:not(:disabled) {
+  border-color: #353b4d;
+  background: var(--surface3);
 }
 
 @keyframes commentFadeSlideUp {
@@ -648,7 +639,7 @@ textarea {
   content: "";
   position: absolute;
   left: -21.5px;
-  top: 22px;
+  top: 23px;
   width: 9px;
   height: 9px;
   border-radius: 50%;
@@ -684,7 +675,7 @@ textarea {
   border: 1.75px solid #596074;
   border-radius: 5.5px;
   background: transparent;
-  margin: 4px 0 0;
+  margin: 5px 0 0;
   cursor: pointer;
   position: relative;
   box-shadow:
@@ -732,7 +723,7 @@ textarea {
   flex: 0 0 17px;
   width: 17px;
   height: 17px;
-  margin: 4px 0 0;
+  margin: 5px 0 0;
   border-radius: 5.5px;
   background: var(--surface2);
   border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line));
@@ -816,7 +807,7 @@ body.is-dragging {
 }
 
 .task-title {
-  font-size: 19px;
+  font-size: 21px;
   line-height: 1.35;
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -853,7 +844,7 @@ body.is-dragging {
 }
 
 .subtasks {
-  margin: 14px 0 0 20px;
+  margin: 14px 0 0 12px;
   display: grid;
   gap: 14px;
 }
@@ -861,26 +852,11 @@ body.is-dragging {
 .sub-top {
   display: flex;
   align-items: flex-start;
-  gap: 7px;
+  gap: 8px;
 }
 
-.subtask .check {
-  width: 15px;
-  height: 15px;
-  flex-basis: 15px;
-  border-radius: 4.5px;
-  margin-top: 4px;
-}
-
-.subtask .check:checked::after {
-  font-size: 10px;
-}
-
+.subtask .check,
 .subtask .drag-handle {
-  flex-basis: 15px;
-  width: 15px;
-  height: 15px;
-  border-radius: 4.5px;
   margin-top: 4px;
 }
 
@@ -899,14 +875,14 @@ body.is-dragging {
 }
 
 .sub-title {
-  font-size: 17px;
+  font-size: 19px;
   line-height: 1.35;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 .add-sub {
-  margin: 10px 0 0 20px;
+  margin: 10px 0 0 12px;
   color: var(--muted);
   font-size: 13px;
   font-weight: 600;
@@ -1042,6 +1018,17 @@ body.is-dragging {
   overflow: hidden;
 }
 
+.field-preview.comment-preview {
+  font-size: 16.5px;
+  font-weight: 450;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 .field-preview.empty-val {
   color: var(--muted);
   font-weight: 500;
@@ -1068,7 +1055,7 @@ body.is-dragging {
 }
 
 .popout-text-input {
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 500;
   line-height: 1.5;
   resize: none;
@@ -1077,7 +1064,7 @@ body.is-dragging {
 }
 
 .popout-text-input.is-title {
-  font-size: 18px;
+  font-size: 19px;
   font-weight: 700;
   letter-spacing: -0.02em;
   min-height: 110px;

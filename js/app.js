@@ -3,11 +3,13 @@
  * dedicated detail-page header menu actions, and keyboard shortcuts.
  */
 
+import { COMMENT_MAX } from "./constants.js";
 import { renderTaskList } from "./renderer.js";
 import { initCategoryManager } from "./sheets/categorySheet.js";
 import {
   askConfirm,
   initModalSheets,
+  openTextPopoutSheet,
   toast,
 } from "./sheets/modalSheets.js";
 import { initDateTimePicker } from "./sheets/pickerSheet.js";
@@ -41,13 +43,14 @@ import {
   toggleSubtaskDone,
   toggleTaskDone,
 } from "./store.js";
-import { $, esc } from "./utils.js";
+import { $, esc, updateCharCount } from "./utils.js";
 
 /** Current active route descriptor (`list` | `task` | `sub`). */
 let activeRoute = { type: "list", taskId: null, subId: null };
 let deletingItem = false;
 let cancelActiveDrag = () => {};
 let replyToCommentId = null;
+let commentDraft = "";
 let animateCommentId = null;
 let animateLikeId = null;
 
@@ -224,6 +227,34 @@ function renderDetailComments(item) {
   animateLikeId = null;
 }
 
+/** Sync the comment composer preview box, placeholder, label, and live char counter. */
+function syncComposerUI() {
+  const previewEl = $("composerPreview");
+  const countEl = $("composerCharCount");
+  const labelEl = $("composerFieldLabel");
+  const triggerBtn = $("composerTriggerBtn");
+  if (!previewEl || !countEl || !labelEl || !triggerBtn) return;
+
+  const isReply = Boolean(replyToCommentId);
+  const placeholder = isReply
+    ? "Tap to write a reply…"
+    : "Tap to add a comment…";
+  labelEl.textContent = isReply ? "Reply" : "Comment";
+  triggerBtn.setAttribute(
+    "aria-label",
+    isReply ? "Write a reply" : "Add a comment",
+  );
+
+  if (commentDraft.trim()) {
+    previewEl.textContent = commentDraft;
+    previewEl.classList.remove("empty-val");
+  } else {
+    previewEl.textContent = placeholder;
+    previewEl.classList.add("empty-val");
+  }
+  updateCharCount(countEl, commentDraft, COMMENT_MAX);
+}
+
 /** Enter inline reply mode targeting a specific top-level comment. */
 function startReply(commentId) {
   const item = getActiveDetailItem();
@@ -233,26 +264,24 @@ function startReply(commentId) {
   replyToCommentId = commentId;
   $("replyContextName").textContent = target.author || "You";
   $("replyContext").classList.remove("hidden");
+  syncComposerUI();
 
-  const input = $("composerInput");
-  input.placeholder = "Write a reply...";
-  input.focus();
-  input.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  const trigger = $("composerTriggerBtn");
+  trigger?.focus();
+  trigger?.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 
 /** Exit inline reply mode back to top-level comment composer. */
 function cancelReply() {
   replyToCommentId = null;
   $("replyContext")?.classList.add("hidden");
-  const input = $("composerInput");
-  if (input) input.placeholder = "Add a comment...";
+  syncComposerUI();
 }
 
 /** Clear reply mode and draft text when switching detail items or exiting to list. */
 function resetDetailComposer() {
+  commentDraft = "";
   cancelReply();
-  const input = $("composerInput");
-  if (input) input.value = "";
 }
 
 /** Render the title, description, and comments on the inner detail view. */
@@ -844,15 +873,36 @@ function bindTaskListEvents() {
   });
 }
 
-/** Bind comment submission, reply targeting, heart likes, and deletion on the detail view. */
+/** Bind comment submission, popout drafting, reply targeting, heart likes, and deletion on the detail view. */
 function bindDetailComments() {
   $("cancelReplyBtn").addEventListener("click", cancelReply);
 
+  $("composerTriggerBtn").addEventListener("click", () => {
+    const isReply = Boolean(replyToCommentId);
+    const replyTargetName = $("replyContextName")?.textContent || "You";
+    openTextPopoutSheet({
+      title: isReply ? "Reply" : "Comment",
+      label: isReply ? `Reply to ${replyTargetName}` : "Comment",
+      value: commentDraft,
+      placeholder: isReply ? "Write a reply…" : "Add a comment…",
+      max: COMMENT_MAX,
+      multiline: true,
+      required: false,
+      onApply: (val) => {
+        commentDraft = val;
+        syncComposerUI();
+      },
+    });
+  });
+
   $("commentForm").addEventListener("submit", (e) => {
     e.preventDefault();
-    const input = $("composerInput");
-    const text = input.value.trim();
-    if (!text) return;
+    const text = commentDraft.trim();
+    if (!text) {
+      toast(replyToCommentId ? "Write a reply" : "Enter a comment");
+      $("composerTriggerBtn").click();
+      return;
+    }
 
     const target = getActiveDetailTarget();
     if (!target) return;
@@ -868,13 +918,13 @@ function bindDetailComments() {
     }
 
     animateCommentId = res.comment.id;
-    input.value = "";
+    commentDraft = "";
     cancelReply();
     renderDetailComments(getActiveDetailItem());
     toast("Comment posted");
   });
 
-  $("detailCommentsList").addEventListener("click", (e) => {
+  $("detailCommentsList").addEventListener("click", async (e) => {
     const btn = e.target.closest("[data-action]");
     if (!btn) return;
 
@@ -903,6 +953,40 @@ function bindDetailComments() {
     }
 
     if (action === "delete") {
+      if (deletingItem) return;
+      const item = getActiveDetailItem();
+      if (!item) return;
+
+      let confirmMessage = "Delete this comment?";
+      let okLabel = "Delete comment";
+      if (parentId) {
+        const parent = item.comments?.find((c) => c.id === parentId);
+        const reply = parent?.replies?.find((r) => r.id === commentId);
+        if (!reply) return;
+        confirmMessage = "Delete this reply?";
+        okLabel = "Delete reply";
+      } else {
+        const comment = item.comments?.find((c) => c.id === commentId);
+        if (!comment) return;
+        if (comment.replies?.length > 0) {
+          confirmMessage = "Delete this comment and its replies?";
+        }
+      }
+
+      deletingItem = true;
+      const confirmed = await askConfirm(confirmMessage, okLabel);
+      deletingItem = false;
+      if (!confirmed) return;
+
+      const currentTarget = getActiveDetailTarget();
+      if (
+        !currentTarget ||
+        currentTarget.taskId !== target.taskId ||
+        currentTarget.subId !== target.subId
+      ) {
+        return;
+      }
+
       const res = deleteItemComment({
         ...target,
         commentId,
@@ -916,7 +1000,7 @@ function bindDetailComments() {
         cancelReply();
       }
       renderDetailComments(getActiveDetailItem());
-      toast("Comment deleted");
+      toast(parentId ? "Reply deleted" : "Comment deleted");
     }
   });
 }
