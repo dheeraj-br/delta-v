@@ -10,6 +10,7 @@ export const COLLAPSED_CATS_STORAGE_KEY = "delta-v-collapsed-cats-v1";
 /** Maximum character lengths enforced across inputs and popout editors. */
 export const NAME_MAX = 120;
 export const DESC_MAX = 1000;
+export const COMMENT_MAX = 1000;
 export const CAT_MAX = 40;
 
 /** Reserved fallback category used when custom categories are deleted or missing. */

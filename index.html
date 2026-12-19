@@ -69,21 +69,74 @@
           </div>
         </div>
         <div class="detail-body hidden" id="detailBody">
-          <div
-            class="detail-desc is-collapsed"
-            id="detailDesc"
-            data-collapsible="false"
-          >
-            <div class="detail-desc-text" id="detailDescText"></div>
-            <button
-              class="detail-desc-toggle hidden"
-              type="button"
-              id="detailDescToggle"
-              aria-expanded="false"
+          <article class="detail-article">
+            <h2 class="detail-title" id="detailTitle"></h2>
+
+            <div
+              class="detail-desc is-collapsed hidden"
+              id="detailDesc"
+              data-collapsible="false"
             >
-              Show more
-            </button>
-          </div>
+              <div class="detail-desc-text" id="detailDescText"></div>
+              <button
+                class="detail-desc-toggle hidden"
+                type="button"
+                id="detailDescToggle"
+                aria-expanded="false"
+              >
+                Show more
+              </button>
+            </div>
+
+            <div class="detail-divider" aria-hidden="true"></div>
+
+            <section class="detail-comments" aria-label="Comments">
+              <div class="detail-comments-head">
+                <h3 class="detail-comments-title" id="detailCommentsHeader">
+                  COMMENTS · 0
+                </h3>
+              </div>
+
+              <div class="detail-comments-list" id="detailCommentsList"></div>
+
+              <div class="comment-composer">
+                <div class="reply-context hidden" id="replyContext">
+                  <span>
+                    Replying to
+                    <strong class="reply-context-name" id="replyContextName"
+                      >You</strong
+                    >
+                  </span>
+                  <button
+                    class="reply-cancel-btn"
+                    type="button"
+                    id="cancelReplyBtn"
+                  >
+                    Cancel
+                  </button>
+                </div>
+
+                <form class="composer-form" id="commentForm">
+                  <input
+                    class="composer-input"
+                    id="composerInput"
+                    type="text"
+                    autocomplete="off"
+                    maxlength="1000"
+                    placeholder="Add a comment..."
+                    aria-label="Add a comment"
+                  />
+                  <button
+                    class="composer-submit-btn"
+                    type="submit"
+                    aria-label="Post comment"
+                  >
+                    Post →
+                  </button>
+                </form>
+              </div>
+            </section>
+          </article>
         </div>
       </section>
     </main>

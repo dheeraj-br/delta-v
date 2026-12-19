@@ -25,6 +25,8 @@ import {
   openTray,
 } from "./sheets/trayManager.js";
 import {
+  addComment,
+  deleteItemComment,
   deleteSubtask,
   deleteTask,
   getSubtaskById,
@@ -35,15 +37,19 @@ import {
   reorderTasksInCategory,
   setLayoutLocked,
   toggleCategoryCollapsed,
+  toggleCommentLike,
   toggleSubtaskDone,
   toggleTaskDone,
 } from "./store.js";
-import { $ } from "./utils.js";
+import { $, esc } from "./utils.js";
 
 /** Current active route descriptor (`list` | `task` | `sub`). */
 let activeRoute = { type: "list", taskId: null, subId: null };
 let deletingItem = false;
 let cancelActiveDrag = () => {};
+let replyToCommentId = null;
+let animateCommentId = null;
+let animateLikeId = null;
 
 /** Sync the home menu's "Lock layout" switch state with the store. */
 function syncLockMenuUI() {
@@ -103,15 +109,182 @@ function toggleDetailDescription() {
   toggleBtn.textContent = nextCollapsed ? "Show more" : "Show less";
 }
 
-/** Render the description block at the top of the inner detail view. */
-function renderDetailContent(item, { resetCollapse = false } = {}) {
-  const desc = item?.description || "";
+/** Resolve active task/subtask coordinates for detail-page mutations. */
+function getActiveDetailTarget() {
+  if (activeRoute.type === "task" && activeRoute.taskId) {
+    return { taskId: activeRoute.taskId, subId: null };
+  }
+  if (activeRoute.type === "sub" && activeRoute.taskId && activeRoute.subId) {
+    return { taskId: activeRoute.taskId, subId: activeRoute.subId };
+  }
+  return null;
+}
+
+/** Resolve the currently viewed task or subtask object from the store. */
+function getActiveDetailItem() {
+  if (activeRoute.type === "task") {
+    return getTaskById(activeRoute.taskId);
+  }
+  if (activeRoute.type === "sub") {
+    return getSubtaskById(activeRoute.taskId, activeRoute.subId).sub;
+  }
+  return null;
+}
+
+/** Count top-level comments plus nested replies for an item. */
+function getCommentCount(item) {
+  return (item?.comments || []).reduce(
+    (sum, c) => sum + 1 + (c.replies ? c.replies.length : 0),
+    0,
+  );
+}
+
+/** Build the heart SVG icon for comment/reply like buttons. */
+function heartIconSVG(liked) {
+  return `<svg class="heart-icon" width="15" height="15" viewBox="0 0 24 24" fill="${liked ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`;
+}
+
+/** Build the heart-shaped like toggle button for a comment or reply. */
+function likeButtonHTML({ id, parentId = null, liked, labelKind }) {
+  const parentAttr = parentId ? `data-parent-id="${esc(parentId)}"` : "";
+  const popClass = id === animateLikeId ? "just-liked" : "";
+  return `<button
+    type="button"
+    class="comment-action-btn comment-like-btn ${liked ? "is-liked" : ""} ${popClass}"
+    data-action="like"
+    data-comment-id="${esc(id)}"
+    ${parentAttr}
+    aria-pressed="${liked ? "true" : "false"}"
+    aria-label="${liked ? `Unlike ${labelKind}` : `Like ${labelKind}`}"
+  >${heartIconSVG(liked)}</button>`;
+}
+
+/** Render the hairline comment stream and reply threads on the inner detail view. */
+function renderDetailComments(item) {
+  const header = $("detailCommentsHeader");
+  const list = $("detailCommentsList");
+  if (!header || !list) return;
+
+  const comments = item?.comments || [];
+  const total = getCommentCount(item);
+  header.textContent = `COMMENTS · ${total}`;
+
+  if (comments.length === 0) {
+    list.innerHTML =
+      '<div class="comment-empty">No comments yet. Add a comment below.</div>';
+    animateCommentId = null;
+    animateLikeId = null;
+    return;
+  }
+
+  list.innerHTML = comments
+    .map((c) => {
+      const repliesHtml = (c.replies || [])
+        .map(
+          (r) => `<div class="comment-reply ${r.id === animateCommentId ? "comment-animate-in" : ""}" data-reply-id="${esc(r.id)}">
+            <div class="comment-reply-author">${esc(r.author || "You")}</div>
+            <p class="comment-reply-body">${esc(r.body)}</p>
+            <div class="comment-reply-actions">
+              ${likeButtonHTML({ id: r.id, parentId: c.id, liked: Boolean(r.liked), labelKind: "reply" })}
+              <button
+                type="button"
+                class="comment-action-btn comment-delete-btn"
+                data-action="delete"
+                data-comment-id="${esc(r.id)}"
+                data-parent-id="${esc(c.id)}"
+              >Delete</button>
+            </div>
+          </div>`,
+        )
+        .join("");
+
+      return `<article class="comment-item ${c.id === animateCommentId ? "comment-animate-in" : ""}" data-comment-id="${esc(c.id)}">
+        <div class="comment-author">${esc(c.author || "You")}</div>
+        <p class="comment-body">${esc(c.body)}</p>
+        <div class="comment-actions">
+          ${likeButtonHTML({ id: c.id, liked: Boolean(c.liked), labelKind: "comment" })}
+          <button
+            type="button"
+            class="comment-action-btn"
+            data-action="reply"
+            data-comment-id="${esc(c.id)}"
+          >Reply</button>
+          <button
+            type="button"
+            class="comment-action-btn comment-delete-btn"
+            data-action="delete"
+            data-comment-id="${esc(c.id)}"
+          >Delete</button>
+        </div>
+        ${repliesHtml}
+      </article>`;
+    })
+    .join("");
+
+  animateCommentId = null;
+  animateLikeId = null;
+}
+
+/** Enter inline reply mode targeting a specific top-level comment. */
+function startReply(commentId) {
+  const item = getActiveDetailItem();
+  const target = item?.comments?.find((c) => c.id === commentId);
+  if (!target) return;
+
+  replyToCommentId = commentId;
+  $("replyContextName").textContent = target.author || "You";
+  $("replyContext").classList.remove("hidden");
+
+  const input = $("composerInput");
+  input.placeholder = "Write a reply...";
+  input.focus();
+  input.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+/** Exit inline reply mode back to top-level comment composer. */
+function cancelReply() {
+  replyToCommentId = null;
+  $("replyContext")?.classList.add("hidden");
+  const input = $("composerInput");
+  if (input) input.placeholder = "Add a comment...";
+}
+
+/** Clear reply mode and draft text when switching detail items or exiting to list. */
+function resetDetailComposer() {
+  cancelReply();
+  const input = $("composerInput");
+  if (input) input.value = "";
+}
+
+/** Render the title, description, and comments on the inner detail view. */
+function renderDetailContent(
+  item,
+  { resetCollapse = false, resetComposer = false } = {},
+) {
   const bodyEl = $("detailBody");
+  const titleEl = $("detailTitle");
   const wrapEl = $("detailDesc");
   const textEl = $("detailDescText");
 
+  if (resetComposer) {
+    resetDetailComposer();
+  }
+
+  if (!item) {
+    titleEl.textContent = "";
+    textEl.textContent = "";
+    wrapEl.classList.add("hidden", "is-collapsed");
+    bodyEl.classList.add("hidden");
+    syncDetailDescToggle();
+    renderDetailComments(null);
+    return;
+  }
+
+  const desc = item.description || "";
+  titleEl.textContent = item.title || "";
   textEl.textContent = desc;
-  bodyEl.classList.toggle("hidden", !desc);
+  wrapEl.classList.toggle("hidden", !desc);
+  bodyEl.classList.remove("hidden");
 
   if (resetCollapse || !desc) {
     wrapEl.classList.add("is-collapsed");
@@ -121,6 +294,8 @@ function renderDetailContent(item, { resetCollapse = false } = {}) {
   if (desc) {
     requestAnimationFrame(() => syncDetailDescToggle());
   }
+
+  renderDetailComments(item);
 }
 
 /** Render the main list view and validate/refresh the active detail route if open. */
@@ -171,7 +346,7 @@ function syncRoute() {
         $("detailView").classList.remove("hidden");
         $("detailEditBtn").textContent = "Edit subtask";
         $("detailDeleteBtn").textContent = "Delete subtask";
-        renderDetailContent(sub, { resetCollapse: true });
+        renderDetailContent(sub, { resetCollapse: true, resetComposer: true });
         window.scrollTo(0, 0);
         return;
       }
@@ -185,7 +360,7 @@ function syncRoute() {
       $("detailView").classList.remove("hidden");
       $("detailEditBtn").textContent = "Edit task";
       $("detailDeleteBtn").textContent = "Delete task";
-      renderDetailContent(task, { resetCollapse: true });
+      renderDetailContent(task, { resetCollapse: true, resetComposer: true });
       window.scrollTo(0, 0);
       return;
     }
@@ -196,7 +371,7 @@ function syncRoute() {
     history.replaceState(null, "", "#");
   }
   activeRoute = { type: "list", taskId: null, subId: null };
-  renderDetailContent(null, { resetCollapse: true });
+  renderDetailContent(null, { resetCollapse: true, resetComposer: true });
   $("detailView").classList.add("hidden");
   $("listView").classList.remove("hidden");
   syncLockMenuUI();
@@ -670,6 +845,83 @@ function bindTaskListEvents() {
   });
 }
 
+/** Bind comment submission, reply targeting, heart likes, and deletion on the detail view. */
+function bindDetailComments() {
+  $("cancelReplyBtn").addEventListener("click", cancelReply);
+
+  $("commentForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const input = $("composerInput");
+    const text = input.value.trim();
+    if (!text) return;
+
+    const target = getActiveDetailTarget();
+    if (!target) return;
+
+    const res = addComment({
+      ...target,
+      body: text,
+      parentCommentId: replyToCommentId,
+    });
+    if (!res.ok) {
+      toast(res.error);
+      return;
+    }
+
+    animateCommentId = res.comment.id;
+    input.value = "";
+    cancelReply();
+    renderDetailComments(getActiveDetailItem());
+    toast("Comment posted");
+  });
+
+  $("detailCommentsList").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-action]");
+    if (!btn) return;
+
+    const { action, commentId, parentId } = btn.dataset;
+    const target = getActiveDetailTarget();
+    if (!target || !commentId) return;
+
+    if (action === "like") {
+      const res = toggleCommentLike({
+        ...target,
+        commentId,
+        parentCommentId: parentId || null,
+      });
+      if (!res.ok) {
+        toast(res.error);
+        return;
+      }
+      if (res.liked) animateLikeId = commentId;
+      renderDetailComments(getActiveDetailItem());
+      return;
+    }
+
+    if (action === "reply") {
+      startReply(commentId);
+      return;
+    }
+
+    if (action === "delete") {
+      const res = deleteItemComment({
+        ...target,
+        commentId,
+        parentCommentId: parentId || null,
+      });
+      if (!res.ok) {
+        toast(res.error);
+        return;
+      }
+      if (!parentId && replyToCommentId === commentId) {
+        cancelReply();
+      }
+      renderDetailComments(getActiveDetailItem());
+      toast("Comment deleted");
+    }
+  });
+}
+
 /** Bootstrap the application once the DOM is ready. */
 export function startApp() {
   loadState();
@@ -681,6 +933,7 @@ export function startApp() {
   initTaskSheets(renderApp);
   bindMenus();
   bindTaskListEvents();
+  bindDetailComments();
 
   // Inner detail page collapsible description toggle & viewport resize sync.
   $("detailDescToggle").addEventListener("click", toggleDetailDescription);
@@ -692,11 +945,13 @@ export function startApp() {
     if (activeRoute.type !== "list") syncDetailDescToggle();
   });
 
-  // Escape key cancels active drag or closes only the topmost active tray.
+  // Escape key cancels active drag, closes the topmost tray, or exits reply mode.
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       cancelActiveDrag();
-      closeTopTray();
+      if (!closeTopTray() && activeRoute.type !== "list" && replyToCommentId) {
+        cancelReply();
+      }
     }
   });
 

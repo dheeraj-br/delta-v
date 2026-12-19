@@ -8,6 +8,7 @@ import {
   CAT_MAX,
   CATEGORIES_STORAGE_KEY,
   COLLAPSED_CATS_STORAGE_KEY,
+  COMMENT_MAX,
   DESC_MAX,
   LAYOUT_LOCKED_STORAGE_KEY,
   NAME_MAX,
@@ -45,6 +46,46 @@ function normalizeColor(hex) {
     : UNCATEGORIZED_COLOR;
 }
 
+/** Normalize a raw reply object loaded from storage. */
+function normalizeReply(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const body = normalizeMultiline(raw.body, COMMENT_MAX);
+  if (!body) return null;
+
+  return {
+    id: typeof raw.id === "string" && raw.id ? raw.id : generateId(),
+    author: normalizeSingleLine(raw.author, NAME_MAX) || "You",
+    body,
+    liked: Boolean(raw.liked),
+  };
+}
+
+/** Normalize a raw comment object (with optional replies) loaded from storage. */
+function normalizeComment(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const body = normalizeMultiline(raw.body, COMMENT_MAX);
+  if (!body) return null;
+
+  const replies = Array.isArray(raw.replies)
+    ? raw.replies.map(normalizeReply).filter(Boolean)
+    : [];
+
+  return {
+    id: typeof raw.id === "string" && raw.id ? raw.id : generateId(),
+    author: normalizeSingleLine(raw.author, NAME_MAX) || "You",
+    body,
+    liked: Boolean(raw.liked),
+    replies,
+  };
+}
+
+/** Normalize a comment list loaded from storage. */
+function normalizeComments(rawList) {
+  return Array.isArray(rawList)
+    ? rawList.map(normalizeComment).filter(Boolean)
+    : [];
+}
+
 /** Normalize a raw subtask object loaded from storage. */
 function normalizeSubtask(raw) {
   if (!raw || typeof raw !== "object") return null;
@@ -61,6 +102,7 @@ function normalizeSubtask(raw) {
     endDue,
     description: normalizeMultiline(raw.description, DESC_MAX),
     done: Boolean(raw.done),
+    comments: normalizeComments(raw.comments),
   };
 }
 
@@ -87,6 +129,7 @@ function normalizeTask(raw) {
     description: normalizeMultiline(raw.description, DESC_MAX),
     done: Boolean(raw.done),
     subs,
+    comments: normalizeComments(raw.comments),
   };
 }
 
@@ -434,6 +477,7 @@ export function createTask({ title, category, startDue, endDue, description }) {
     description: normalizeMultiline(description, DESC_MAX),
     done: false,
     subs: [],
+    comments: [],
   };
   insertTaskIntoCategory(task);
   expandCategory(safeCat);
@@ -526,6 +570,7 @@ export function createSubtask(parentId, { title, startDue, endDue, description }
     endDue: endDue || "",
     description: normalizeMultiline(description, DESC_MAX),
     done: false,
+    comments: [],
   };
   parent.subs = insertIntoOrderedList(parent.subs, sub, dueTime);
   syncTaskOrderAfterTimestampChange(parent, parentWasLocked);
@@ -598,6 +643,116 @@ export function reorderSubtasks(taskId, orderedSubIds) {
   if (!check.ok) return check;
 
   parent.subs = check.reordered;
+  return persistTasks();
+}
+
+/** Resolve the owning task or subtask for comment mutations. */
+function resolveCommentTarget({ taskId, subId = null }) {
+  if (subId) {
+    const { task, sub } = getSubtaskById(taskId, subId);
+    if (!task || !sub) return { item: null, error: "Subtask no longer exists" };
+    if (!Array.isArray(sub.comments)) sub.comments = [];
+    return { item: sub, error: "" };
+  }
+  const task = getTaskById(taskId);
+  if (!task) return { item: null, error: "Task no longer exists" };
+  if (!Array.isArray(task.comments)) task.comments = [];
+  return { item: task, error: "" };
+}
+
+/** Add a top-level comment or reply on a task or subtask and persist. */
+export function addComment({
+  taskId,
+  subId = null,
+  body,
+  parentCommentId = null,
+}) {
+  const { item, error } = resolveCommentTarget({ taskId, subId });
+  if (!item) return { ok: false, error };
+
+  const cleanBody = normalizeMultiline(body, COMMENT_MAX);
+  if (!cleanBody) return { ok: false, error: "Enter a comment" };
+
+  if (parentCommentId) {
+    const parent = item.comments.find((c) => c.id === parentCommentId);
+    if (!parent) return { ok: false, error: "Comment no longer exists" };
+    if (!Array.isArray(parent.replies)) parent.replies = [];
+    const reply = {
+      id: generateId(),
+      author: "You",
+      body: cleanBody,
+      liked: false,
+    };
+    parent.replies.push(reply);
+    const res = persistTasks();
+    return { ...res, comment: reply };
+  }
+
+  const comment = {
+    id: generateId(),
+    author: "You",
+    body: cleanBody,
+    liked: false,
+    replies: [],
+  };
+  item.comments.push(comment);
+  const res = persistTasks();
+  return { ...res, comment };
+}
+
+/** Toggle the heart-like state of a comment or reply on a task or subtask. */
+export function toggleCommentLike({
+  taskId,
+  subId = null,
+  commentId,
+  parentCommentId = null,
+}) {
+  const { item, error } = resolveCommentTarget({ taskId, subId });
+  if (!item) return { ok: false, error };
+
+  let target = null;
+  if (parentCommentId) {
+    const parent = item.comments.find((c) => c.id === parentCommentId);
+    target = parent?.replies?.find((r) => r.id === commentId) || null;
+  } else {
+    target = item.comments.find((c) => c.id === commentId) || null;
+  }
+
+  if (!target) return { ok: false, error: "Comment no longer exists" };
+
+  target.liked = !target.liked;
+  const res = persistTasks();
+  return { ...res, liked: target.liked };
+}
+
+/** Delete a top-level comment or reply from a task or subtask. */
+export function deleteItemComment({
+  taskId,
+  subId = null,
+  commentId,
+  parentCommentId = null,
+}) {
+  const { item, error } = resolveCommentTarget({ taskId, subId });
+  if (!item) return { ok: false, error };
+
+  if (parentCommentId) {
+    const parent = item.comments.find((c) => c.id === parentCommentId);
+    if (!parent || !Array.isArray(parent.replies)) {
+      return { ok: false, error: "Comment was already deleted" };
+    }
+    const prevLen = parent.replies.length;
+    parent.replies = parent.replies.filter((r) => r.id !== commentId);
+    if (parent.replies.length === prevLen) {
+      return { ok: false, error: "Reply was already deleted" };
+    }
+  } else {
+    const prevLen = item.comments.length;
+    item.comments = item.comments.filter((c) => c.id !== commentId);
+    if (item.comments.length === prevLen) {
+      return { ok: false, error: "Comment was already deleted" };
+    }
+  }
+
   return persistTasks();
 }
 
