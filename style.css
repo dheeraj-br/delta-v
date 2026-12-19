@@ -232,10 +232,11 @@ textarea {
 .detail-time {
   padding-top: 16px;
   border: 0;
-  font-size: 19px;
+  font-size: 15px;
   line-height: 1.5;
   font-weight: 700;
   color: #b8bbc7;
+  text-align: right;
   overflow-wrap: anywhere;
 }
 
@@ -279,7 +280,7 @@ textarea {
 }
 
 .comment-item + .comment-item {
-  border-top: 2px solid rgba(255, 255, 255, 0.1);
+  border-top: 1.4px solid rgba(255, 255, 255, 0.1);
 }
 
 .comment-author {
@@ -350,7 +351,7 @@ textarea {
 .comment-reply {
   margin-top: 16px;
   padding-left: 16px;
-  border-left: 2px solid rgba(255, 255, 255, 0.18);
+  border-left: 1.4px solid rgba(255, 255, 255, 0.18);
 }
 
 .comment-reply-author {
