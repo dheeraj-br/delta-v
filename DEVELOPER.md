@@ -1,3 +1,5 @@
+Vibe coded with Gemini Hydrogen
+
 # Delta-V Developer & Maintenance Guide
 
 Delta-V is a zero-dependency, offline-capable Progressive Web App (PWA) for managing categorized tasks, subtasks, schedules, and comment threads. It runs directly in modern browsers using native ES modules, CSS custom properties, `localStorage`, and a network-first Service Worker.
