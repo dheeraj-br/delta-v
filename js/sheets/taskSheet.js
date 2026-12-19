@@ -1,8 +1,8 @@
 /**
- * Controllers for Add Task, Add Subtask, and Edit Task/Subtask trays.
- * Clicking any Task/Subtask Name or Description box immediately opens the
- * expanded popout editor tray with live character counts, parent/subtask
- * schedule validation, and double-submit protection.
+ * Unified controller for Add/Edit Task & Subtask forms inside `#itemFormSheet`.
+ * Tapping Title or Description opens the shared popout editor (`#textPopoutSheet`),
+ * and Starts/Ends triggers open the scroll-wheel picker (`#dtSheet`) with
+ * parent/subtask schedule validation.
  */
 
 import {
@@ -35,26 +35,64 @@ import {
 import { openCategoryManager, renderCategoryChips } from "./categorySheet.js";
 import { openTextPopoutSheet, toast } from "./modalSheets.js";
 import { openDateTimePicker } from "./pickerSheet.js";
-import { closeTray, isTrayOpen, openTray } from "./trayManager.js";
+import {
+  bindTrayClose,
+  closeTray,
+  isTrayOpen,
+  openTray,
+} from "./trayManager.js";
 
-let taskDraft = {
-  title: "",
-  description: "",
-  category: UNCATEGORIZED_NAME,
-  startDue: "",
-  endDue: "",
+/** Mode-specific UI copy and behavior flags for the shared task/subtask form tray. */
+const MODE_CONFIG = {
+  "add-task": {
+    sheetTitle: "New task",
+    saveLabel: "Add",
+    nameLabel: "Task name",
+    namePlaceholder: "Tap to enter task name…",
+    namePopoutPlaceholder: "Task name",
+    emptyNameMsg: "Enter a task name",
+    descPopoutPlaceholder: "Optional description…",
+    isSub: false,
+    successMsg: "Task added",
+  },
+  "add-sub": {
+    sheetTitle: "New subtask",
+    saveLabel: "Add",
+    nameLabel: "Subtask name",
+    namePlaceholder: "Tap to enter subtask name…",
+    namePopoutPlaceholder: "Subtask name",
+    emptyNameMsg: "Enter a subtask name",
+    descPopoutPlaceholder: "Optional description…",
+    isSub: true,
+    successMsg: "Subtask added",
+  },
+  "edit-task": {
+    sheetTitle: "Edit task",
+    saveLabel: "Save",
+    nameLabel: "Task name",
+    namePlaceholder: "Tap to enter task name…",
+    namePopoutPlaceholder: "Task name",
+    emptyNameMsg: "Enter a task name",
+    descPopoutPlaceholder: "Add description…",
+    isSub: false,
+    successMsg: "Task updated",
+  },
+  "edit-sub": {
+    sheetTitle: "Edit subtask",
+    saveLabel: "Save",
+    nameLabel: "Subtask name",
+    namePlaceholder: "Tap to enter subtask name…",
+    namePopoutPlaceholder: "Subtask name",
+    emptyNameMsg: "Enter a subtask name",
+    descPopoutPlaceholder: "Add description…",
+    isSub: true,
+    successMsg: "Subtask updated",
+  },
 };
 
-let subDraft = {
-  parentId: "",
-  title: "",
-  description: "",
-  startDue: "",
-  endDue: "",
-};
-
-let editDraft = {
-  kind: "task",
+/** Active draft backing `#itemFormSheet`. */
+let formState = {
+  mode: "add-task",
   taskId: "",
   subId: "",
   title: "",
@@ -96,130 +134,143 @@ function setFieldPreview(previewId, countId, value, placeholder, max) {
   updateCharCount(countEl, text, max);
 }
 
-/** Sync category chips in whichever Add/Edit task tray is currently open. */
+/** Sync category chips when the shared form tray is open in a main-task mode. */
 function syncTaskCategoryChips() {
+  const cfg = MODE_CONFIG[formState.mode];
+  if (!isTrayOpen("itemFormSheet") || !cfg || cfg.isSub) return;
+
   const cats = getCategories();
-
-  if (isTrayOpen("taskSheet")) {
-    if (!cats.some((c) => c.name === taskDraft.category)) {
-      taskDraft.category = cats[0]?.name || UNCATEGORIZED_NAME;
-    }
-    renderCategoryChips(
-      $("newTaskCategoryChips"),
-      taskDraft.category,
-      (cat) => {
-        taskDraft.category = cat;
-      },
-      () =>
-        openCategoryManager({
-          getSelected: () => taskDraft.category,
-          onPick: (cat) => {
-            taskDraft.category = cat;
-          },
-          onChanged: () => {
-            syncTaskCategoryChips();
-            onDataChangedCallback?.();
-          },
-        }),
-    );
+  if (!cats.some((c) => c.name === formState.category)) {
+    formState.category = cats[0]?.name || UNCATEGORIZED_NAME;
   }
 
-  if (isTrayOpen("editSheet") && editDraft.kind === "task") {
-    if (!cats.some((c) => c.name === editDraft.category)) {
-      editDraft.category = cats[0]?.name || UNCATEGORIZED_NAME;
-    }
-    renderCategoryChips(
-      $("editCategoryChips"),
-      editDraft.category,
-      (cat) => {
-        editDraft.category = cat;
-      },
-      () =>
-        openCategoryManager({
-          getSelected: () => editDraft.category,
-          onPick: (cat) => {
-            editDraft.category = cat;
-          },
-          onChanged: () => {
-            syncTaskCategoryChips();
-            onDataChangedCallback?.();
-          },
-        }),
-    );
-  }
+  renderCategoryChips(
+    $("itemFormCategoryChips"),
+    formState.category,
+    (cat) => {
+      formState.category = cat;
+    },
+    () =>
+      openCategoryManager({
+        getSelected: () => formState.category,
+        onPick: (cat) => {
+          formState.category = cat;
+        },
+        onChanged: () => {
+          syncTaskCategoryChips();
+          onDataChangedCallback?.();
+        },
+      }),
+  );
 }
 
-/**
- * Bind a trigger box so tapping anywhere on it opens the expanded popout editor
- * immediately and writes the updated value back to the draft & preview.
- */
-function bindExpandTrigger({
-  btnId,
-  previewId,
-  countId,
-  getValue,
-  setValue,
-  max,
-  multiline,
-  title,
-  label,
-  placeholder,
-  previewPlaceholder,
-  required,
-  emptyMsg,
-}) {
+/** Populate `#itemFormSheet` headers, fields, and controls from `formState` and open it. */
+function openItemForm() {
+  const cfg = MODE_CONFIG[formState.mode];
+  const sheetDialog = $("itemFormSheet").querySelector(".sheet");
+
+  $("itemFormSheetTitle").textContent = cfg.sheetTitle;
+  sheetDialog.setAttribute("aria-label", cfg.sheetTitle);
+  $("saveItemFormBtn").textContent = cfg.saveLabel;
+  $("itemFormTitleLabel").textContent = cfg.nameLabel;
+  $("itemFormCategoryRow").classList.toggle("hidden", cfg.isSub);
+
+  setFieldPreview(
+    "itemFormTitlePreview",
+    "itemFormTitleCount",
+    formState.title,
+    cfg.namePlaceholder,
+    NAME_MAX,
+  );
+  setPickerText("itemFormStartText", formState.startDue);
+  setPickerText("itemFormEndText", formState.endDue);
+  setFieldPreview(
+    "itemFormDescPreview",
+    "itemFormDescCount",
+    formState.description,
+    "Tap to add description…",
+    DESC_MAX,
+  );
+
+  openTray("itemFormSheet");
+  syncTaskCategoryChips();
+}
+
+/** Validate a proposed start/end pair according to the active task or subtask mode. */
+function validateFormSchedule(startDue, endDue) {
+  const cfg = MODE_CONFIG[formState.mode];
+  if (cfg.isSub) {
+    const parent = getTaskById(formState.taskId);
+    return validateSubtaskAgainstParent(parent, startDue, endDue);
+  }
+  if (formState.mode === "edit-task") {
+    const task = getTaskById(formState.taskId);
+    return validateParentAgainstSubtasks(startDue, endDue, task?.subs || []);
+  }
+  return validateStartEnd(startDue, endDue);
+}
+
+/** Compute the initial timestamp shown when opening the Starts or Ends wheel picker. */
+function getScheduleInitialMs(field) {
+  const cfg = MODE_CONFIG[formState.mode];
+  const own = parseLocalInput(formState[field]);
+  if (own != null) return own;
+
+  if (field === "endDue") {
+    const ownStart = parseLocalInput(formState.startDue);
+    if (ownStart != null) return ownStart;
+  }
+
+  if (!cfg.isSub) return null;
+  const parent = getTaskById(formState.taskId);
+  if (field === "endDue") {
+    return (
+      parseLocalInput(parent?.endDue) ?? parseLocalInput(parent?.startDue)
+    );
+  }
+  return parseLocalInput(parent?.startDue);
+}
+
+/** Wire a schedule trigger button (`Starts` or `Ends`) to open the wheel picker and validate. */
+function bindScheduleTrigger(btnId, textId, pickerTitle, field) {
   $(btnId).addEventListener("click", () => {
-    openTextPopoutSheet({
-      title,
-      label,
-      value: getValue(),
-      placeholder,
-      max,
-      multiline,
-      required,
-      emptyMsg,
-      onApply: (val) => {
-        setValue(val);
-        setFieldPreview(previewId, countId, val, previewPlaceholder, max);
+    openDateTimePicker({
+      title: pickerTitle,
+      initialMs: getScheduleInitialMs(field),
+      onApply: (ms) => {
+        const val = ms == null ? "" : toLocalInput(ms);
+        const nextStart = field === "startDue" ? val : formState.startDue;
+        const nextEnd = field === "endDue" ? val : formState.endDue;
+        const check = validateFormSchedule(nextStart, nextEnd);
+        if (!check.valid) {
+          toast(check.message);
+          return;
+        }
+        formState[field] = val;
+        setPickerText(textId, val);
       },
     });
   });
 }
 
-/** Open the Add Task tray with clean empty fields. */
+/** Initialize and open the form tray to add a new main task. */
 export function openAddTaskSheet() {
   const cats = getCategories();
   const preferred = cats.find((c) => c.name !== UNCATEGORIZED_NAME) || cats[0];
-  taskDraft = {
+  formState = {
+    mode: "add-task",
+    taskId: "",
+    subId: "",
     title: "",
     description: "",
-    category: preferred?.name || UNCATEGORIZED_NAME,
     startDue: "",
     endDue: "",
+    category: preferred?.name || UNCATEGORIZED_NAME,
   };
-
-  setFieldPreview(
-    "newTaskTitlePreview",
-    "newTaskTitleCount",
-    "",
-    "Tap to enter task name…",
-    NAME_MAX,
-  );
-  setFieldPreview(
-    "newTaskDescPreview",
-    "newTaskDescCount",
-    "",
-    "Tap to add description…",
-    DESC_MAX,
-  );
-  setPickerText("newTaskStartText", "");
-  setPickerText("newTaskEndText", "");
-
-  openTray("taskSheet");
-  syncTaskCategoryChips();
+  openItemForm();
 }
 
-/** Open the Add Subtask tray for a given parent task ID. */
+/** Initialize and open the form tray to add a subtask under `parentId`. */
 export function openAddSubtaskSheet(parentId) {
   if (isLayoutLocked()) {
     toast("Unlock layout to add subtasks");
@@ -232,38 +283,28 @@ export function openAddSubtaskSheet(parentId) {
     return;
   }
 
-  subDraft = {
-    parentId,
+  formState = {
+    mode: "add-sub",
+    taskId: parentId,
+    subId: "",
     title: "",
     description: "",
     startDue: "",
     endDue: "",
+    category: "",
   };
-
-  setFieldPreview(
-    "newSubTitlePreview",
-    "newSubTitleCount",
-    "",
-    "Tap to enter subtask name…",
-    NAME_MAX,
-  );
-  setFieldPreview(
-    "newSubDescPreview",
-    "newSubDescCount",
-    "",
-    "Tap to add description…",
-    DESC_MAX,
-  );
-  setPickerText("newSubStartText", "");
-  setPickerText("newSubEndText", "");
-
-  openTray("subSheet");
+  openItemForm();
 }
 
-/** Open the Edit tray for either a main task or a subtask. */
-export function openEditSheet({ kind, taskId, subId = null }) {
-  const sheetDialog = $("editSheet").querySelector(".sheet");
+/** Close the form tray if it is currently open in Add Subtask mode (e.g., on layout lock). */
+export function closeSubtaskSheet() {
+  if (isTrayOpen("itemFormSheet") && formState.mode === "add-sub") {
+    closeTray("itemFormSheet");
+  }
+}
 
+/** Open the form tray to edit an existing task or subtask. */
+export function openEditSheet({ kind, taskId, subId = null }) {
   if (kind === "sub") {
     const { task, sub } = getSubtaskById(taskId, subId);
     if (!task || !sub) {
@@ -272,8 +313,8 @@ export function openEditSheet({ kind, taskId, subId = null }) {
       return false;
     }
 
-    editDraft = {
-      kind: "sub",
+    formState = {
+      mode: "edit-sub",
       taskId,
       subId,
       title: sub.title,
@@ -282,30 +323,7 @@ export function openEditSheet({ kind, taskId, subId = null }) {
       endDue: sub.endDue || "",
       category: "",
     };
-
-    $("editSheetTitle").textContent = "Edit subtask";
-    sheetDialog.setAttribute("aria-label", "Edit subtask");
-    $("editTaskCard").classList.add("hidden");
-    $("editSubCard").classList.remove("hidden");
-
-    setFieldPreview(
-      "editSubTitlePreview",
-      "editSubTitleCount",
-      editDraft.title,
-      "Tap to enter subtask name…",
-      NAME_MAX,
-    );
-    setPickerText("editSubStartText", editDraft.startDue);
-    setPickerText("editSubEndText", editDraft.endDue);
-    setFieldPreview(
-      "editSubDescPreview",
-      "editSubDescCount",
-      editDraft.description,
-      "Tap to add description…",
-      DESC_MAX,
-    );
-
-    openTray("editSheet");
+    openItemForm();
     return true;
   }
 
@@ -316,8 +334,8 @@ export function openEditSheet({ kind, taskId, subId = null }) {
     return false;
   }
 
-  editDraft = {
-    kind: "task",
+  formState = {
+    mode: "edit-task",
     taskId,
     subId: "",
     title: task.title,
@@ -326,347 +344,170 @@ export function openEditSheet({ kind, taskId, subId = null }) {
     endDue: task.endDue || "",
     category: task.category || UNCATEGORIZED_NAME,
   };
-
-  $("editSheetTitle").textContent = "Edit task";
-  sheetDialog.setAttribute("aria-label", "Edit task");
-  $("editSubCard").classList.add("hidden");
-  $("editTaskCard").classList.remove("hidden");
-
-  setFieldPreview(
-    "editTaskTitlePreview",
-    "editTitleCount",
-    editDraft.title,
-    "Tap to enter task name…",
-    NAME_MAX,
-  );
-  setPickerText("editStartText", editDraft.startDue);
-  setPickerText("editEndText", editDraft.endDue);
-  setFieldPreview(
-    "editDescPreview",
-    "editDescCount",
-    editDraft.description,
-    "Tap to add description…",
-    DESC_MAX,
-  );
-
-  openTray("editSheet");
-  syncTaskCategoryChips();
+  openItemForm();
   return true;
 }
 
-/** Bind all Add/Edit Task & Subtask tray events and validations. */
+/** Persist the active form draft according to `formState.mode`. */
+function commitFormDraft(title, description) {
+  switch (formState.mode) {
+    case "add-task":
+      return createTask({
+        title,
+        category: formState.category,
+        startDue: formState.startDue,
+        endDue: formState.endDue,
+        description,
+      });
+    case "add-sub":
+      return createSubtask(formState.taskId, {
+        title,
+        startDue: formState.startDue,
+        endDue: formState.endDue,
+        description,
+      });
+    case "edit-task":
+      return updateTask(formState.taskId, {
+        title,
+        category: formState.category,
+        startDue: formState.startDue,
+        endDue: formState.endDue,
+        description,
+      });
+    case "edit-sub":
+      return updateSubtask(formState.taskId, formState.subId, {
+        title,
+        startDue: formState.startDue,
+        endDue: formState.endDue,
+        description,
+      });
+    default:
+      return { ok: false, error: "Unsupported form mode" };
+  }
+}
+
+/** Verify the target task/subtask and lock state before submitting the form. */
+function checkFormPreconditions() {
+  if (formState.mode === "add-sub") {
+    if (isLayoutLocked()) {
+      return { ok: false, close: true, msg: "Unlock layout to add subtasks" };
+    }
+    if (!getTaskById(formState.taskId)) {
+      return {
+        ok: false,
+        close: true,
+        refresh: true,
+        msg: "Parent task no longer exists",
+      };
+    }
+  } else if (formState.mode === "edit-task") {
+    if (!getTaskById(formState.taskId)) {
+      return {
+        ok: false,
+        close: true,
+        refresh: true,
+        msg: "Task no longer exists",
+      };
+    }
+  } else if (formState.mode === "edit-sub") {
+    const { task, sub } = getSubtaskById(formState.taskId, formState.subId);
+    if (!task || !sub) {
+      return {
+        ok: false,
+        close: true,
+        refresh: true,
+        msg: "Subtask no longer exists",
+      };
+    }
+  }
+  return { ok: true };
+}
+
+/** Bind events on `#itemFormSheet` (popout triggers, schedule pickers, close, and submit). */
 export function initTaskSheets(onDataChanged) {
   onDataChangedCallback = onDataChanged;
+  bindTrayClose("itemFormSheet", "closeItemFormSheet");
 
-  // Clicking any name or description box opens expanded mode immediately.
-  bindExpandTrigger({
-    btnId: "newTaskTitleBtn",
-    previewId: "newTaskTitlePreview",
-    countId: "newTaskTitleCount",
-    getValue: () => taskDraft.title,
-    setValue: (v) => {
-      taskDraft.title = v;
-    },
-    max: NAME_MAX,
-    multiline: false,
-    title: "Task name",
-    label: "Task name",
-    placeholder: "Task name",
-    previewPlaceholder: "Tap to enter task name…",
-    required: true,
-    emptyMsg: "Enter a task name",
-  });
-  bindExpandTrigger({
-    btnId: "newTaskDescBtn",
-    previewId: "newTaskDescPreview",
-    countId: "newTaskDescCount",
-    getValue: () => taskDraft.description,
-    setValue: (v) => {
-      taskDraft.description = v;
-    },
-    max: DESC_MAX,
-    multiline: true,
-    title: "Description",
-    label: "Description",
-    placeholder: "Optional description…",
-    previewPlaceholder: "Tap to add description…",
-    required: false,
-  });
-
-  bindExpandTrigger({
-    btnId: "newSubTitleBtn",
-    previewId: "newSubTitlePreview",
-    countId: "newSubTitleCount",
-    getValue: () => subDraft.title,
-    setValue: (v) => {
-      subDraft.title = v;
-    },
-    max: NAME_MAX,
-    multiline: false,
-    title: "Subtask name",
-    label: "Subtask name",
-    placeholder: "Subtask name",
-    previewPlaceholder: "Tap to enter subtask name…",
-    required: true,
-    emptyMsg: "Enter a subtask name",
-  });
-  bindExpandTrigger({
-    btnId: "newSubDescBtn",
-    previewId: "newSubDescPreview",
-    countId: "newSubDescCount",
-    getValue: () => subDraft.description,
-    setValue: (v) => {
-      subDraft.description = v;
-    },
-    max: DESC_MAX,
-    multiline: true,
-    title: "Description",
-    label: "Description",
-    placeholder: "Optional description…",
-    previewPlaceholder: "Tap to add description…",
-    required: false,
-  });
-
-  bindExpandTrigger({
-    btnId: "editTaskTitleBtn",
-    previewId: "editTaskTitlePreview",
-    countId: "editTitleCount",
-    getValue: () => editDraft.title,
-    setValue: (v) => {
-      editDraft.title = v;
-    },
-    max: NAME_MAX,
-    multiline: false,
-    title: "Task name",
-    label: "Task name",
-    placeholder: "Task name",
-    previewPlaceholder: "Tap to enter task name…",
-    required: true,
-    emptyMsg: "Enter a task name",
-  });
-  bindExpandTrigger({
-    btnId: "editDescBtn",
-    previewId: "editDescPreview",
-    countId: "editDescCount",
-    getValue: () => editDraft.description,
-    setValue: (v) => {
-      editDraft.description = v;
-    },
-    max: DESC_MAX,
-    multiline: true,
-    title: "Description",
-    label: "Description",
-    placeholder: "Add description…",
-    previewPlaceholder: "Tap to add description…",
-    required: false,
-  });
-
-  bindExpandTrigger({
-    btnId: "editSubTitleBtn",
-    previewId: "editSubTitlePreview",
-    countId: "editSubTitleCount",
-    getValue: () => editDraft.title,
-    setValue: (v) => {
-      editDraft.title = v;
-    },
-    max: NAME_MAX,
-    multiline: false,
-    title: "Subtask name",
-    label: "Subtask name",
-    placeholder: "Subtask name",
-    previewPlaceholder: "Tap to enter subtask name…",
-    required: true,
-    emptyMsg: "Enter a subtask name",
-  });
-  bindExpandTrigger({
-    btnId: "editSubDescBtn",
-    previewId: "editSubDescPreview",
-    countId: "editSubDescCount",
-    getValue: () => editDraft.description,
-    setValue: (v) => {
-      editDraft.description = v;
-    },
-    max: DESC_MAX,
-    multiline: true,
-    title: "Description",
-    label: "Description",
-    placeholder: "Add description…",
-    previewPlaceholder: "Tap to add description…",
-    required: false,
-  });
-
-  // --- Add Task Tray Handlers ---
-  $("closeTaskSheet").addEventListener("click", () => closeTray("taskSheet"));
-  $("taskSheet").addEventListener("click", (e) => {
-    if (e.target === $("taskSheet")) closeTray("taskSheet");
-  });
-
-  $("newTaskStartBtn").addEventListener("click", () => {
-    openDateTimePicker({
-      title: "Starts",
-      initialMs: parseLocalInput(taskDraft.startDue),
-      onApply: (ms) => {
-        const val = ms == null ? "" : toLocalInput(ms);
-        const check = validateStartEnd(val, taskDraft.endDue);
-        if (!check.valid) {
-          toast(check.message);
-          return;
-        }
-        taskDraft.startDue = val;
-        setPickerText("newTaskStartText", val);
+  $("itemFormTitleBtn").addEventListener("click", () => {
+    const cfg = MODE_CONFIG[formState.mode];
+    openTextPopoutSheet({
+      title: cfg.nameLabel,
+      label: cfg.nameLabel,
+      value: formState.title,
+      placeholder: cfg.namePopoutPlaceholder,
+      max: NAME_MAX,
+      multiline: false,
+      required: true,
+      emptyMsg: cfg.emptyNameMsg,
+      onApply: (val) => {
+        formState.title = val;
+        setFieldPreview(
+          "itemFormTitlePreview",
+          "itemFormTitleCount",
+          val,
+          cfg.namePlaceholder,
+          NAME_MAX,
+        );
       },
     });
   });
 
-  $("newTaskEndBtn").addEventListener("click", () => {
-    openDateTimePicker({
-      title: "Ends",
-      initialMs:
-        parseLocalInput(taskDraft.endDue) ??
-        parseLocalInput(taskDraft.startDue),
-      onApply: (ms) => {
-        const val = ms == null ? "" : toLocalInput(ms);
-        const check = validateStartEnd(taskDraft.startDue, val);
-        if (!check.valid) {
-          toast(check.message);
-          return;
-        }
-        taskDraft.endDue = val;
-        setPickerText("newTaskEndText", val);
+  $("itemFormDescBtn").addEventListener("click", () => {
+    const cfg = MODE_CONFIG[formState.mode];
+    openTextPopoutSheet({
+      title: "Description",
+      label: "Description",
+      value: formState.description,
+      placeholder: cfg.descPopoutPlaceholder,
+      max: DESC_MAX,
+      multiline: true,
+      required: false,
+      onApply: (val) => {
+        formState.description = val;
+        setFieldPreview(
+          "itemFormDescPreview",
+          "itemFormDescCount",
+          val,
+          "Tap to add description…",
+          DESC_MAX,
+        );
       },
     });
   });
 
-  $("saveTaskSheetBtn").addEventListener("click", () => {
+  bindScheduleTrigger("itemFormStartBtn", "itemFormStartText", "Starts", "startDue");
+  bindScheduleTrigger("itemFormEndBtn", "itemFormEndText", "Ends", "endDue");
+
+  $("saveItemFormBtn").addEventListener("click", () => {
     if (submitLocked) return;
-    const title = normalizeSingleLine(taskDraft.title, NAME_MAX);
-    if (!title) {
-      toast("Enter a task name");
-      $("newTaskTitleBtn").click();
+
+    const pre = checkFormPreconditions();
+    if (!pre.ok) {
+      if (pre.close) closeTray("itemFormSheet");
+      if (pre.refresh) onDataChangedCallback?.();
+      toast(pre.msg);
       return;
     }
 
-    const check = validateStartEnd(taskDraft.startDue, taskDraft.endDue);
+    const cfg = MODE_CONFIG[formState.mode];
+    const title = normalizeSingleLine(formState.title, NAME_MAX);
+    if (!title) {
+      toast(cfg.emptyNameMsg);
+      $("itemFormTitleBtn").click();
+      return;
+    }
+
+    const check = validateFormSchedule(formState.startDue, formState.endDue);
     if (!check.valid) {
       toast(check.message);
       return;
     }
 
     submitLocked = true;
-    const res = createTask({
+    const res = commitFormDraft(
       title,
-      category: taskDraft.category,
-      startDue: taskDraft.startDue,
-      endDue: taskDraft.endDue,
-      description: normalizeMultiline(taskDraft.description, DESC_MAX),
-    });
-    submitLocked = false;
-
-    if (!res.ok) {
-      toast(res.error);
-      return;
-    }
-
-    closeTray("taskSheet");
-    onDataChangedCallback?.();
-    toast("Task added");
-  });
-
-  // --- Add Subtask Tray Handlers ---
-  $("closeSubSheet").addEventListener("click", () => closeTray("subSheet"));
-  $("subSheet").addEventListener("click", (e) => {
-    if (e.target === $("subSheet")) closeTray("subSheet");
-  });
-
-  $("newSubStartBtn").addEventListener("click", () => {
-    const parent = getTaskById(subDraft.parentId);
-    openDateTimePicker({
-      title: "Starts",
-      initialMs:
-        parseLocalInput(subDraft.startDue) ??
-        parseLocalInput(parent?.startDue),
-      onApply: (ms) => {
-        const val = ms == null ? "" : toLocalInput(ms);
-        const check = validateSubtaskAgainstParent(
-          parent,
-          val,
-          subDraft.endDue,
-        );
-        if (!check.valid) {
-          toast(check.message);
-          return;
-        }
-        subDraft.startDue = val;
-        setPickerText("newSubStartText", val);
-      },
-    });
-  });
-
-  $("newSubEndBtn").addEventListener("click", () => {
-    const parent = getTaskById(subDraft.parentId);
-    openDateTimePicker({
-      title: "Ends",
-      initialMs:
-        parseLocalInput(subDraft.endDue) ??
-        parseLocalInput(subDraft.startDue) ??
-        parseLocalInput(parent?.endDue) ??
-        parseLocalInput(parent?.startDue),
-      onApply: (ms) => {
-        const val = ms == null ? "" : toLocalInput(ms);
-        const check = validateSubtaskAgainstParent(
-          parent,
-          subDraft.startDue,
-          val,
-        );
-        if (!check.valid) {
-          toast(check.message);
-          return;
-        }
-        subDraft.endDue = val;
-        setPickerText("newSubEndText", val);
-      },
-    });
-  });
-
-  $("saveSubSheetBtn").addEventListener("click", () => {
-    if (submitLocked) return;
-    if (isLayoutLocked()) {
-      closeTray("subSheet");
-      toast("Unlock layout to add subtasks");
-      return;
-    }
-    const parent = getTaskById(subDraft.parentId);
-    if (!parent) {
-      closeTray("subSheet");
-      onDataChangedCallback?.();
-      toast("Parent task no longer exists");
-      return;
-    }
-
-    const title = normalizeSingleLine(subDraft.title, NAME_MAX);
-    if (!title) {
-      toast("Enter a subtask name");
-      $("newSubTitleBtn").click();
-      return;
-    }
-
-    const check = validateSubtaskAgainstParent(
-      parent,
-      subDraft.startDue,
-      subDraft.endDue,
+      normalizeMultiline(formState.description, DESC_MAX),
     );
-    if (!check.valid) {
-      toast(check.message);
-      return;
-    }
-
-    submitLocked = true;
-    const res = createSubtask(subDraft.parentId, {
-      title,
-      startDue: subDraft.startDue,
-      endDue: subDraft.endDue,
-      description: normalizeMultiline(subDraft.description, DESC_MAX),
-    });
     submitLocked = false;
 
     if (!res.ok) {
@@ -674,204 +515,8 @@ export function initTaskSheets(onDataChanged) {
       return;
     }
 
-    closeTray("subSheet");
+    closeTray("itemFormSheet");
     onDataChangedCallback?.();
-    toast("Subtask added");
-  });
-
-  // --- Edit Task / Subtask Tray Handlers ---
-  $("closeEditSheet").addEventListener("click", () => closeTray("editSheet"));
-  $("editSheet").addEventListener("click", (e) => {
-    if (e.target === $("editSheet")) closeTray("editSheet");
-  });
-
-  $("editStartBtn").addEventListener("click", () => {
-    const task = getTaskById(editDraft.taskId);
-    openDateTimePicker({
-      title: "Starts",
-      initialMs: parseLocalInput(editDraft.startDue),
-      onApply: (ms) => {
-        const val = ms == null ? "" : toLocalInput(ms);
-        const check = validateParentAgainstSubtasks(
-          val,
-          editDraft.endDue,
-          task?.subs || [],
-        );
-        if (!check.valid) {
-          toast(check.message);
-          return;
-        }
-        editDraft.startDue = val;
-        setPickerText("editStartText", val);
-      },
-    });
-  });
-
-  $("editEndBtn").addEventListener("click", () => {
-    const task = getTaskById(editDraft.taskId);
-    openDateTimePicker({
-      title: "Ends",
-      initialMs:
-        parseLocalInput(editDraft.endDue) ??
-        parseLocalInput(editDraft.startDue),
-      onApply: (ms) => {
-        const val = ms == null ? "" : toLocalInput(ms);
-        const check = validateParentAgainstSubtasks(
-          editDraft.startDue,
-          val,
-          task?.subs || [],
-        );
-        if (!check.valid) {
-          toast(check.message);
-          return;
-        }
-        editDraft.endDue = val;
-        setPickerText("editEndText", val);
-      },
-    });
-  });
-
-  $("editSubStartBtn").addEventListener("click", () => {
-    const parent = getTaskById(editDraft.taskId);
-    openDateTimePicker({
-      title: "Starts",
-      initialMs:
-        parseLocalInput(editDraft.startDue) ??
-        parseLocalInput(parent?.startDue),
-      onApply: (ms) => {
-        const val = ms == null ? "" : toLocalInput(ms);
-        const check = validateSubtaskAgainstParent(
-          parent,
-          val,
-          editDraft.endDue,
-        );
-        if (!check.valid) {
-          toast(check.message);
-          return;
-        }
-        editDraft.startDue = val;
-        setPickerText("editSubStartText", val);
-      },
-    });
-  });
-
-  $("editSubEndBtn").addEventListener("click", () => {
-    const parent = getTaskById(editDraft.taskId);
-    openDateTimePicker({
-      title: "Ends",
-      initialMs:
-        parseLocalInput(editDraft.endDue) ??
-        parseLocalInput(editDraft.startDue) ??
-        parseLocalInput(parent?.endDue) ??
-        parseLocalInput(parent?.startDue),
-      onApply: (ms) => {
-        const val = ms == null ? "" : toLocalInput(ms);
-        const check = validateSubtaskAgainstParent(
-          parent,
-          editDraft.startDue,
-          val,
-        );
-        if (!check.valid) {
-          toast(check.message);
-          return;
-        }
-        editDraft.endDue = val;
-        setPickerText("editSubEndText", val);
-      },
-    });
-  });
-
-  $("saveEditSheetBtn").addEventListener("click", () => {
-    if (submitLocked) return;
-
-    if (editDraft.kind === "sub") {
-      const { task, sub } = getSubtaskById(editDraft.taskId, editDraft.subId);
-      if (!task || !sub) {
-        closeTray("editSheet");
-        onDataChangedCallback?.();
-        toast("Subtask no longer exists");
-        return;
-      }
-
-      const title = normalizeSingleLine(editDraft.title, NAME_MAX);
-      if (!title) {
-        toast("Enter a subtask name");
-        $("editSubTitleBtn").click();
-        return;
-      }
-
-      const check = validateSubtaskAgainstParent(
-        task,
-        editDraft.startDue,
-        editDraft.endDue,
-      );
-      if (!check.valid) {
-        toast(check.message);
-        return;
-      }
-
-      submitLocked = true;
-      const res = updateSubtask(editDraft.taskId, editDraft.subId, {
-        title,
-        startDue: editDraft.startDue,
-        endDue: editDraft.endDue,
-        description: normalizeMultiline(editDraft.description, DESC_MAX),
-      });
-      submitLocked = false;
-
-      if (!res.ok) {
-        toast(res.error);
-        return;
-      }
-
-      closeTray("editSheet");
-      onDataChangedCallback?.();
-      toast("Subtask updated");
-      return;
-    }
-
-    const task = getTaskById(editDraft.taskId);
-    if (!task) {
-      closeTray("editSheet");
-      onDataChangedCallback?.();
-      toast("Task no longer exists");
-      return;
-    }
-
-    const title = normalizeSingleLine(editDraft.title, NAME_MAX);
-    if (!title) {
-      toast("Enter a task name");
-      $("editTaskTitleBtn").click();
-      return;
-    }
-
-    const check = validateParentAgainstSubtasks(
-      editDraft.startDue,
-      editDraft.endDue,
-      task.subs,
-    );
-    if (!check.valid) {
-      toast(check.message);
-      return;
-    }
-
-    submitLocked = true;
-    const res = updateTask(editDraft.taskId, {
-      title,
-      category: editDraft.category,
-      startDue: editDraft.startDue,
-      endDue: editDraft.endDue,
-      description: normalizeMultiline(editDraft.description, DESC_MAX),
-    });
-    submitLocked = false;
-
-    if (!res.ok) {
-      toast(res.error);
-      return;
-    }
-
-    closeTray("editSheet");
-    onDataChangedCallback?.();
-    toast("Task updated");
+    toast(cfg.successMsg);
   });
 }

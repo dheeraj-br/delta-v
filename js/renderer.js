@@ -74,12 +74,14 @@ function taskHTML(task, locked, categoryTaskCount) {
   const subs = normalizeInterleavedOrder(task.subs, dueTime);
   const accent = getCategoryColor(task.category);
   const taskTimestampLocked = isTaskTimestampLocked(task);
+  // A task is draggable only when unlocked, unscheduled, and not the sole task in its category.
   const taskMovable = !taskTimestampLocked && categoryTaskCount > 1;
 
   const subtasksHTML = subs.length
     ? `<div class="subtasks">${subs
         .map((sub) => {
           const subTimestampLocked = isSubtaskTimestampLocked(sub);
+          // A subtask is draggable only when unlocked, unscheduled, and has sibling subtasks.
           const subMovable = !subTimestampLocked && subs.length > 1;
           return `<div class="subtask ${sub.done ? "done" : ""}" data-sub="${esc(sub.id)}" data-movable="${subMovable ? "true" : "false"}">
             <div class="sub-top">
@@ -134,6 +136,7 @@ export function renderTaskList(container) {
     byCategory.get(task.category).push(task);
   }
 
+  // Normalize each category, find its earliest scheduled task, and sort category sections chronologically.
   const groups = [...byCategory.entries()]
     .map(([name, items]) => {
       const normalized = normalizeInterleavedOrder(items, effectiveTaskDueTime);

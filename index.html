@@ -88,6 +88,8 @@
               </button>
             </div>
 
+            <div class="detail-time" id="detailTime"></div>
+
             <div class="detail-divider" aria-hidden="true"></div>
 
             <section class="detail-comments" aria-label="Comments">
@@ -116,8 +118,9 @@
                   </button>
                 </div>
 
+                <!-- Comment Composer (opens shared popout tray) -->
                 <form class="composer-form" id="commentForm">
-                  <div class="field-head-row composer-head-row">
+                  <div class="field-head-row">
                     <span class="field-label" id="composerFieldLabel"
                       >Comment</span
                     >
@@ -215,140 +218,15 @@
       </div>
     </div>
 
-    <!-- Edit Task / Subtask Top-Down Tray -->
-    <div class="sheet-backdrop hidden" id="editSheet">
-      <div class="sheet" role="dialog" aria-modal="true" aria-label="Edit task">
+    <!-- Shared Add / Edit Task & Subtask Top-Down Tray -->
+    <div class="sheet-backdrop hidden" id="itemFormSheet">
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="Task form">
         <div class="sheet-head">
-          <button class="btn sm ghost" type="button" id="closeEditSheet">
+          <button class="btn sm ghost" type="button" id="closeItemFormSheet">
             Cancel
           </button>
-          <span class="sheet-title" id="editSheetTitle">Edit task</span>
-          <button class="btn sm primary" type="button" id="saveEditSheetBtn">
-            Save
-          </button>
-        </div>
-        <div class="sheet-body">
-          <!-- Edit Main Task Card -->
-          <div class="card-group" id="editTaskCard">
-            <div class="field-row col">
-              <div class="field-head-row">
-                <span class="field-label">Task name</span>
-                <span class="char-count" id="editTitleCount">0 / 150</span>
-              </div>
-              <button
-                class="field-box field-trigger"
-                type="button"
-                id="editTaskTitleBtn"
-              >
-                <span
-                  class="field-preview title-preview empty-val"
-                  id="editTaskTitlePreview"
-                  >Tap to enter task name…</span
-                >
-              </button>
-            </div>
-            <div class="field-row">
-              <span class="field-label">Starts</span>
-              <button class="picker-trigger" type="button" id="editStartBtn">
-                <span id="editStartText">Not set</span>
-                <span class="chev">›</span>
-              </button>
-            </div>
-            <div class="field-row">
-              <span class="field-label">Ends</span>
-              <button class="picker-trigger" type="button" id="editEndBtn">
-                <span id="editEndText">Not set</span>
-                <span class="chev">›</span>
-              </button>
-            </div>
-            <div class="field-row col">
-              <span class="field-label">Category</span>
-              <div class="chip-row" id="editCategoryChips"></div>
-            </div>
-            <div class="field-row col">
-              <div class="field-head-row">
-                <span class="field-label">Description</span>
-                <span class="char-count" id="editDescCount">0 / 1000</span>
-              </div>
-              <button
-                class="field-box field-trigger align-top"
-                type="button"
-                id="editDescBtn"
-              >
-                <span
-                  class="field-preview desc-preview empty-val"
-                  id="editDescPreview"
-                  >Tap to add description…</span
-                >
-              </button>
-            </div>
-          </div>
-
-          <!-- Edit Subtask Card -->
-          <div class="card-group hidden" id="editSubCard">
-            <div class="field-row col">
-              <div class="field-head-row">
-                <span class="field-label">Subtask name</span>
-                <span class="char-count" id="editSubTitleCount">0 / 150</span>
-              </div>
-              <button
-                class="field-box field-trigger"
-                type="button"
-                id="editSubTitleBtn"
-              >
-                <span
-                  class="field-preview title-preview empty-val"
-                  id="editSubTitlePreview"
-                  >Tap to enter subtask name…</span
-                >
-              </button>
-            </div>
-            <div class="field-row">
-              <span class="field-label">Starts</span>
-              <button class="picker-trigger" type="button" id="editSubStartBtn">
-                <span id="editSubStartText">Not set</span>
-                <span class="chev">›</span>
-              </button>
-            </div>
-            <div class="field-row">
-              <span class="field-label">Ends</span>
-              <button class="picker-trigger" type="button" id="editSubEndBtn">
-                <span id="editSubEndText">Not set</span>
-                <span class="chev">›</span>
-              </button>
-            </div>
-            <div class="field-row col">
-              <div class="field-head-row">
-                <span class="field-label">Description</span>
-                <span class="char-count" id="editSubDescCount">0 / 1000</span>
-              </div>
-              <button
-                class="field-box field-trigger align-top"
-                type="button"
-                id="editSubDescBtn"
-              >
-                <span
-                  class="field-preview desc-preview empty-val"
-                  id="editSubDescPreview"
-                  >Tap to add description…</span
-                >
-              </button>
-            </div>
-          </div>
-        </div>
-        <div class="sheet-handle"></div>
-      </div>
-    </div>
-
-    <!-- Add Task Top-Down Tray -->
-    <div class="sheet-backdrop hidden" id="taskSheet">
-      <div class="sheet" role="dialog" aria-modal="true" aria-label="New task">
-        <div class="sheet-head">
-          <button class="btn sm ghost" type="button" id="closeTaskSheet">
-            Cancel
-          </button>
-          <span class="sheet-title">New task</span>
-          <button class="btn sm primary" type="button" id="saveTaskSheetBtn">
+          <span class="sheet-title" id="itemFormSheetTitle">New task</span>
+          <button class="btn sm primary" type="button" id="saveItemFormBtn">
             Add
           </button>
         </div>
@@ -356,125 +234,58 @@
           <div class="card-group">
             <div class="field-row col">
               <div class="field-head-row">
-                <span class="field-label">Task name</span>
-                <span class="char-count" id="newTaskTitleCount">0 / 150</span>
+                <span class="field-label" id="itemFormTitleLabel"
+                  >Task name</span
+                >
+                <span class="char-count" id="itemFormTitleCount">0 / 150</span>
               </div>
               <button
                 class="field-box field-trigger"
                 type="button"
-                id="newTaskTitleBtn"
+                id="itemFormTitleBtn"
               >
                 <span
                   class="field-preview title-preview empty-val"
-                  id="newTaskTitlePreview"
+                  id="itemFormTitlePreview"
                   >Tap to enter task name…</span
                 >
               </button>
             </div>
             <div class="field-row">
               <span class="field-label">Starts</span>
-              <button class="picker-trigger" type="button" id="newTaskStartBtn">
-                <span id="newTaskStartText">Not set</span>
+              <button
+                class="picker-trigger"
+                type="button"
+                id="itemFormStartBtn"
+              >
+                <span id="itemFormStartText">Not set</span>
                 <span class="chev">›</span>
               </button>
             </div>
             <div class="field-row">
               <span class="field-label">Ends</span>
-              <button class="picker-trigger" type="button" id="newTaskEndBtn">
-                <span id="newTaskEndText">Not set</span>
+              <button class="picker-trigger" type="button" id="itemFormEndBtn">
+                <span id="itemFormEndText">Not set</span>
                 <span class="chev">›</span>
               </button>
             </div>
-            <div class="field-row col">
+            <div class="field-row col" id="itemFormCategoryRow">
               <span class="field-label">Category</span>
-              <div class="chip-row" id="newTaskCategoryChips"></div>
+              <div class="chip-row" id="itemFormCategoryChips"></div>
             </div>
             <div class="field-row col">
               <div class="field-head-row">
                 <span class="field-label">Description</span>
-                <span class="char-count" id="newTaskDescCount">0 / 1000</span>
+                <span class="char-count" id="itemFormDescCount">0 / 1000</span>
               </div>
               <button
                 class="field-box field-trigger align-top"
                 type="button"
-                id="newTaskDescBtn"
+                id="itemFormDescBtn"
               >
                 <span
                   class="field-preview desc-preview empty-val"
-                  id="newTaskDescPreview"
-                  >Tap to add description…</span
-                >
-              </button>
-            </div>
-          </div>
-        </div>
-        <div class="sheet-handle"></div>
-      </div>
-    </div>
-
-    <!-- Add Subtask Top-Down Tray -->
-    <div class="sheet-backdrop hidden" id="subSheet">
-      <div
-        class="sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-label="New subtask"
-      >
-        <div class="sheet-head">
-          <button class="btn sm ghost" type="button" id="closeSubSheet">
-            Cancel
-          </button>
-          <span class="sheet-title">New subtask</span>
-          <button class="btn sm primary" type="button" id="saveSubSheetBtn">
-            Add
-          </button>
-        </div>
-        <div class="sheet-body">
-          <div class="card-group">
-            <div class="field-row col">
-              <div class="field-head-row">
-                <span class="field-label">Subtask name</span>
-                <span class="char-count" id="newSubTitleCount">0 / 150</span>
-              </div>
-              <button
-                class="field-box field-trigger"
-                type="button"
-                id="newSubTitleBtn"
-              >
-                <span
-                  class="field-preview title-preview empty-val"
-                  id="newSubTitlePreview"
-                  >Tap to enter subtask name…</span
-                >
-              </button>
-            </div>
-            <div class="field-row">
-              <span class="field-label">Starts</span>
-              <button class="picker-trigger" type="button" id="newSubStartBtn">
-                <span id="newSubStartText">Not set</span>
-                <span class="chev">›</span>
-              </button>
-            </div>
-            <div class="field-row">
-              <span class="field-label">Ends</span>
-              <button class="picker-trigger" type="button" id="newSubEndBtn">
-                <span id="newSubEndText">Not set</span>
-                <span class="chev">›</span>
-              </button>
-            </div>
-            <div class="field-row col">
-              <div class="field-head-row">
-                <span class="field-label">Description</span>
-                <span class="char-count" id="newSubDescCount">0 / 1000</span>
-              </div>
-              <button
-                class="field-box field-trigger align-top"
-                type="button"
-                id="newSubDescBtn"
-              >
-                <span
-                  class="field-preview desc-preview empty-val"
-                  id="newSubDescPreview"
+                  id="itemFormDescPreview"
                   >Tap to add description…</span
                 >
               </button>

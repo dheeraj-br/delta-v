@@ -79,6 +79,16 @@ export function isTrayOpen(id) {
   return trayStack.some((item) => item.id === id);
 }
 
+/** Wire backdrop click and optional close button click to dismiss a tray. */
+export function bindTrayClose(trayId, closeBtnId = null) {
+  if (closeBtnId) {
+    $(closeBtnId)?.addEventListener("click", () => closeTray(trayId));
+  }
+  $(trayId)?.addEventListener("click", (e) => {
+    if (e.target === $(trayId)) closeTray(trayId);
+  });
+}
+
 /**
  * Bind `visualViewport` listeners so trays shrink cleanly above mobile on-screen
  * keyboards and focused inputs scroll into view inside the active tray.

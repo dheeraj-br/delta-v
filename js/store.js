@@ -163,51 +163,55 @@ function normalizeCategories(rawList) {
   return result;
 }
 
-/** Persist tasks to localStorage with quota/security error protection. */
-function persistTasks() {
+/** Write a serialized entry to localStorage with quota/security error protection. */
+function persistItem(key, value, label, errorMessage) {
   try {
-    localStorage.setItem(TASKS_STORAGE_KEY, JSON.stringify(tasks));
+    localStorage.setItem(key, value);
     return { ok: true };
   } catch (err) {
-    console.error("Failed to save tasks to localStorage:", err);
-    return { ok: false, error: "Could not save changes to device storage" };
+    console.error(`Failed to save ${label} to localStorage:`, err);
+    return { ok: false, error: errorMessage };
   }
 }
 
-/** Persist categories to localStorage with quota/security error protection. */
+/** Persist tasks to localStorage. */
+function persistTasks() {
+  return persistItem(
+    TASKS_STORAGE_KEY,
+    JSON.stringify(tasks),
+    "tasks",
+    "Could not save changes to device storage",
+  );
+}
+
+/** Persist categories to localStorage. */
 function persistCategories() {
-  try {
-    localStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(categories));
-    return { ok: true };
-  } catch (err) {
-    console.error("Failed to save categories to localStorage:", err);
-    return { ok: false, error: "Could not save categories to device storage" };
-  }
+  return persistItem(
+    CATEGORIES_STORAGE_KEY,
+    JSON.stringify(categories),
+    "categories",
+    "Could not save categories to device storage",
+  );
 }
 
 /** Persist layout lock state to localStorage. */
 function persistLayoutLocked() {
-  try {
-    localStorage.setItem(LAYOUT_LOCKED_STORAGE_KEY, String(layoutLocked));
-    return { ok: true };
-  } catch (err) {
-    console.error("Failed to save layout lock setting:", err);
-    return { ok: false, error: "Could not save layout lock setting" };
-  }
+  return persistItem(
+    LAYOUT_LOCKED_STORAGE_KEY,
+    String(layoutLocked),
+    "layout lock setting",
+    "Could not save layout lock setting",
+  );
 }
 
 /** Persist collapsed category names to localStorage. */
 function persistCollapsedCategories() {
-  try {
-    localStorage.setItem(
-      COLLAPSED_CATS_STORAGE_KEY,
-      JSON.stringify([...collapsedCategories]),
-    );
-    return { ok: true };
-  } catch (err) {
-    console.error("Failed to save collapsed categories:", err);
-    return { ok: false, error: "Could not save category view state" };
-  }
+  return persistItem(
+    COLLAPSED_CATS_STORAGE_KEY,
+    JSON.stringify([...collapsedCategories]),
+    "collapsed categories",
+    "Could not save category view state",
+  );
 }
 
 /** Return the indices and task references in `tasks` belonging to `category`. */
@@ -247,10 +251,12 @@ function insertIntoOrderedList(list, item, getTime) {
   const next = [...list];
   const t = getTime(item);
   if (t === Infinity) {
+    // Unscheduled items always append at the end of the list.
     next.push(item);
     return next;
   }
 
+  // Locate the insertion slot among existing scheduled items without disturbing unscheduled gaps.
   let firstLaterIdx = -1;
   let lastLockedIdx = -1;
   for (let i = 0; i < next.length; i++) {
@@ -264,10 +270,13 @@ function insertIntoOrderedList(list, item, getTime) {
   }
 
   if (lastLockedIdx === -1) {
+    // No scheduled items yet: place the first scheduled item at the top.
     next.unshift(item);
   } else if (firstLaterIdx !== -1) {
+    // Insert right before the first scheduled item that occurs later.
     next.splice(firstLaterIdx, 0, item);
   } else {
+    // Latest scheduled item so far: insert immediately after the last scheduled item.
     next.splice(lastLockedIdx + 1, 0, item);
   }
   return next;
@@ -282,6 +291,7 @@ function insertTaskIntoCategory(task) {
     return;
   }
 
+  // Determine the relative slot inside this category, then splice before its next sibling in `tasks`.
   const nextItems = insertIntoOrderedList(items, task, effectiveTaskDueTime);
   const pos = nextItems.indexOf(task);
   if (pos >= items.length) {
@@ -300,9 +310,11 @@ function insertTaskIntoCategory(task) {
 function syncTaskOrderAfterTimestampChange(task, prevLocked) {
   const nextLocked = isTaskTimestampLocked(task);
   if (!prevLocked && nextLocked) {
+    // Newly scheduled task moves out of its unscheduled slot into chronological position.
     tasks = tasks.filter((t) => t.id !== task.id);
     insertTaskIntoCategory(task);
   } else if (nextLocked) {
+    // Already scheduled task re-sorts across existing scheduled slots in the category.
     normalizeCategoryTasks(task.category);
   }
 }
@@ -410,19 +422,23 @@ export function loadState() {
   }
 }
 
+/** Return whether drag-reordering and subtask creation are currently locked. */
 export function isLayoutLocked() {
   return layoutLocked;
 }
 
+/** Set and persist the layout lock state. */
 export function setLayoutLocked(locked) {
   layoutLocked = Boolean(locked);
   return persistLayoutLocked();
 }
 
+/** Return whether a category section is currently collapsed in the list view. */
 export function isCategoryCollapsed(categoryName) {
   return collapsedCategories.has(categoryName);
 }
 
+/** Toggle and persist the collapsed state for a category section. */
 export function toggleCategoryCollapsed(categoryName) {
   if (collapsedCategories.has(categoryName)) {
     collapsedCategories.delete(categoryName);
@@ -432,24 +448,29 @@ export function toggleCategoryCollapsed(categoryName) {
   return persistCollapsedCategories();
 }
 
-export function expandCategory(categoryName) {
+/** Ensure a category section is expanded (used when adding or moving a task into it). */
+function expandCategory(categoryName) {
   if (!collapsedCategories.has(categoryName)) return { ok: true };
   collapsedCategories.delete(categoryName);
   return persistCollapsedCategories();
 }
 
+/** Return the in-memory list of all tasks. */
 export function getTasks() {
   return tasks;
 }
 
+/** Return the in-memory list of all categories (including "Uncategorized"). */
 export function getCategories() {
   return categories;
 }
 
+/** Find a main task by ID, or return null if missing. */
 export function getTaskById(taskId) {
   return tasks.find((t) => t.id === taskId) || null;
 }
 
+/** Look up both a parent task and one of its subtasks by ID. */
 export function getSubtaskById(taskId, subId) {
   const task = getTaskById(taskId);
   if (!task) return { task: null, sub: null };
@@ -673,28 +694,23 @@ export function addComment({
   const cleanBody = normalizeMultiline(body, COMMENT_MAX);
   if (!cleanBody) return { ok: false, error: "Enter a comment" };
 
-  if (parentCommentId) {
-    const parent = item.comments.find((c) => c.id === parentCommentId);
-    if (!parent) return { ok: false, error: "Comment no longer exists" };
-    if (!Array.isArray(parent.replies)) parent.replies = [];
-    const reply = {
-      id: generateId(),
-      author: "You",
-      body: cleanBody,
-      liked: false,
-    };
-    parent.replies.push(reply);
-    const res = persistTasks();
-    return { ...res, comment: reply };
-  }
-
-  const comment = {
+  const entry = {
     id: generateId(),
     author: "You",
     body: cleanBody,
     liked: false,
-    replies: [],
   };
+
+  if (parentCommentId) {
+    const parent = item.comments.find((c) => c.id === parentCommentId);
+    if (!parent) return { ok: false, error: "Comment no longer exists" };
+    if (!Array.isArray(parent.replies)) parent.replies = [];
+    parent.replies.push(entry);
+    const res = persistTasks();
+    return { ...res, comment: entry };
+  }
+
+  const comment = { ...entry, replies: [] };
   item.comments.push(comment);
   const res = persistTasks();
   return { ...res, comment };

@@ -148,6 +148,7 @@ textarea {
     drop-shadow(0 0 22px #558bff88);
 }
 
+/* Dedicated task/subtask detail view */
 .top.detail-top {
   justify-content: space-between;
 }
@@ -228,6 +229,16 @@ textarea {
   opacity: 0.7;
 }
 
+.detail-time {
+  padding-top: 16px;
+  border: 0;
+  font-size: 19px;
+  line-height: 1.5;
+  font-weight: 700;
+  color: #b8bbc7;
+  overflow-wrap: anywhere;
+}
+
 /* Editorial Divider & Comment Section (matching sample reference) */
 .detail-divider {
   margin: 32px 0 16px;
@@ -237,7 +248,7 @@ textarea {
 }
 
 .detail-comments-head {
-  margin-bottom: 12px;
+  margin-bottom: 8px;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -259,8 +270,16 @@ textarea {
   padding: 20px 0;
 }
 
+.comment-item:first-child {
+  padding-top: 6px;
+}
+
+.comment-item:last-child {
+  padding-bottom: 6px;
+}
+
 .comment-item + .comment-item {
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 2px solid rgba(255, 255, 255, 0.1);
 }
 
 .comment-author {
@@ -331,7 +350,7 @@ textarea {
 .comment-reply {
   margin-top: 16px;
   padding-left: 16px;
-  border-left: 1px solid rgba(255, 255, 255, 0.12);
+  border-left: 2px solid rgba(255, 255, 255, 0.18);
 }
 
 .comment-reply-author {
@@ -357,8 +376,8 @@ textarea {
 }
 
 .comment-composer {
-  margin-top: 40px;
-  padding-top: 8px;
+  margin-top: 20px;
+  padding-top: 4px;
 }
 
 .detail-comments-list:empty + .comment-composer {
@@ -718,6 +737,7 @@ textarea {
   box-shadow: none;
 }
 
+/* Drag-and-drop reorder handles & dragging state */
 .drag-handle {
   position: relative;
   flex: 0 0 17px;
@@ -843,6 +863,7 @@ body.is-dragging {
   margin-top: 5px;
 }
 
+/* Subtask indentation, controls, and add-subtask trigger */
 .subtasks {
   margin: 14px 0 0 12px;
   display: grid;
@@ -856,7 +877,8 @@ body.is-dragging {
 }
 
 .subtask .check,
-.subtask .drag-handle {
+.subtask /* Drag-and-drop reorder handles & dragging state */
+.drag-handle {
   margin-top: 4px;
 }
 
@@ -1043,15 +1065,6 @@ body.is-dragging {
   font-weight: 700;
   letter-spacing: -0.02em;
   padding: 2px 0;
-}
-
-.notes-input {
-  resize: none;
-  line-height: 1.45;
-  min-height: 66px;
-  padding: 2px 0;
-  font-size: 15px;
-  font-weight: 450;
 }
 
 .popout-text-input {

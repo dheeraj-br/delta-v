@@ -10,7 +10,7 @@ import {
   normalizeSingleLine,
   updateCharCount,
 } from "../utils.js";
-import { closeTray, openTray } from "./trayManager.js";
+import { bindTrayClose, closeTray, openTray } from "./trayManager.js";
 
 let toastTimer = null;
 let confirmResolver = null;
@@ -109,17 +109,12 @@ export function initModalSheets() {
     resolve(true);
   });
 
-  $("confirmCancelBtn").addEventListener("click", () => {
-    closeTray("confirmSheet");
-  });
-
-  $("confirmSheet").addEventListener("click", (e) => {
-    if (e.target === $("confirmSheet")) closeTray("confirmSheet");
-  });
+  bindTrayClose("confirmSheet", "confirmCancelBtn");
 
   // Expandable text editor handlers.
   const popoutInput = $("textPopoutInput");
 
+  // Normalize single-line inputs on input, clamp length, and refresh the live counter.
   popoutInput.addEventListener("input", () => {
     if (!popoutState.multiline) {
       const clean = popoutInput.value.replace(/[\r\n]+/g, " ");
@@ -131,6 +126,7 @@ export function initModalSheets() {
     updateCharCount($("textPopoutCount"), popoutInput.value, popoutState.max);
   });
 
+  // Submit single-line popout inputs with the Enter key.
   popoutInput.addEventListener("keydown", (e) => {
     if (!popoutState.multiline && e.key === "Enter") {
       e.preventDefault();
@@ -138,13 +134,7 @@ export function initModalSheets() {
     }
   });
 
-  $("textPopoutCancelBtn").addEventListener("click", () => {
-    closeTray("textPopoutSheet");
-  });
-
-  $("textPopoutSheet").addEventListener("click", (e) => {
-    if (e.target === $("textPopoutSheet")) closeTray("textPopoutSheet");
-  });
+  bindTrayClose("textPopoutSheet", "textPopoutCancelBtn");
 
   $("textPopoutDoneBtn").addEventListener("click", () => {
     const val = popoutState.multiline

@@ -127,6 +127,7 @@ export function normalizeInterleavedOrder(items, getTime) {
   const lockedIndices = [];
   const lockedItems = [];
 
+  // Record which array positions hold scheduled items so unscheduled items keep their slots.
   for (let i = 0; i < list.length; i++) {
     if (getTime(list[i]) < Infinity) {
       lockedIndices.push(i);
@@ -134,6 +135,7 @@ export function normalizeInterleavedOrder(items, getTime) {
     }
   }
 
+  // Sort only the scheduled items chronologically.
   lockedItems.sort((a, b) => {
     const ta = getTime(a);
     const tb = getTime(b);
@@ -141,6 +143,7 @@ export function normalizeInterleavedOrder(items, getTime) {
     return ta < tb ? -1 : 1;
   });
 
+  // Write the sorted scheduled items back into the original scheduled positions.
   for (let i = 0; i < lockedIndices.length; i++) {
     list[lockedIndices[i]] = lockedItems[i];
   }
@@ -148,12 +151,21 @@ export function normalizeInterleavedOrder(items, getTime) {
   return list;
 }
 
-/** Comparator sorting scheduled items chronologically with unscheduled items last. */
-export function compareDue(a, b) {
-  const ta = dueTime(a);
-  const tb = dueTime(b);
-  if (ta === tb) return 0;
-  return ta < tb ? -1 : 1;
+/** Format a Date into short weekday + month + day string. */
+function formatDayShort(date) {
+  return date.toLocaleDateString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+/** Format a Date into short local time (hour + minute). */
+function formatTimeShort(date) {
+  return date.toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }
 
 /** Human-readable date + time label matching the original Delta-v formatting. */
@@ -161,18 +173,7 @@ export function dateLabel(val) {
   const ms = parseLocalInput(val);
   if (ms == null) return "";
   const d = new Date(ms);
-  return (
-    d.toLocaleDateString(undefined, {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-    }) +
-    " · " +
-    d.toLocaleTimeString(undefined, {
-      hour: "numeric",
-      minute: "2-digit",
-    })
-  );
+  return `${formatDayShort(d)} · ${formatTimeShort(d)}`;
 }
 
 /** Human-readable start/end schedule summary for task and subtask list rows. */
@@ -190,22 +191,9 @@ export function rangeLabel(item) {
     ds.getMonth() === de.getMonth() &&
     ds.getDate() === de.getDate();
 
-  const ts = ds.toLocaleTimeString(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-  const te = de.toLocaleTimeString(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-
   if (sameDay) {
-    const day = ds.toLocaleDateString(undefined, {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-    });
-    return `${day} · ${ts} – ${te}`;
+    // Collapse repeated date when start and end fall on the same local calendar day.
+    return `${formatDayShort(ds)} · ${formatTimeShort(ds)} – ${formatTimeShort(de)}`;
   }
   return `${dateLabel(s)} → ${dateLabel(e)}`;
 }

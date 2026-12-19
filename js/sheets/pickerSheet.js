@@ -3,10 +3,9 @@
  */
 
 import { $, esc, shiftDay, toDayStr } from "../utils.js";
-import { closeTray, openTray } from "./trayManager.js";
+import { bindTrayClose, closeTray, openTray } from "./trayManager.js";
 
 let dtState = {
-  allowClear: true,
   days: [],
   cols: {},
   onApply: null,
@@ -29,6 +28,7 @@ function buildWheelColumn(items, activeIdx, cls = "") {
     col.children[idx]?.classList.add("active");
   };
 
+  // Debounce active-item highlight until wheel momentum settles (36px per row).
   col.addEventListener("scroll", () => {
     clearTimeout(scrollTimer);
     scrollTimer = setTimeout(() => {
@@ -40,6 +40,7 @@ function buildWheelColumn(items, activeIdx, cls = "") {
     }, 60);
   });
 
+  // Tapping an item smoothly centers it inside the 72px-padded wheel window.
   col.addEventListener("click", (e) => {
     const item = e.target.closest(".wheel-item");
     if (!item) return;
@@ -68,6 +69,7 @@ function readWheelsMs() {
   const h12 = dtState.cols.hour._getIdx() + 1;
   const min = dtState.cols.min._getIdx();
   const isPm = dtState.cols.ampm._getIdx() === 1;
+  // Convert 12-hour wheel selection (1..12 + AM/PM) into 24-hour local Date hours.
   const h24 = (h12 % 12) + (isPm ? 12 : 0);
   return new Date(y, m - 1, d, h24, min, 0, 0).getTime();
 }
@@ -116,7 +118,7 @@ export function openDateTimePicker({
     days.push({ val: ds, label });
   }
 
-  dtState = { allowClear, days, cols: {}, onApply };
+  dtState = { days, cols: {}, onApply };
   $("dtSheetTitle").textContent = title;
 
   const quick = [
@@ -171,6 +173,7 @@ export function openDateTimePicker({
     },
   });
 
+  // Defer initial wheel scroll positioning until after the sheet is visible in layout.
   requestAnimationFrame(() => {
     dayCol._setIdx(dayIdx);
     hCol._setIdx(hIdx);
@@ -199,10 +202,7 @@ export function initDateTimePicker() {
     else if (act === "add60") setWheelsFromMs(readWheelsMs() + 60 * 60000);
   });
 
-  $("dtCancelBtn").addEventListener("click", () => closeTray("dtSheet"));
-  $("dtSheet").addEventListener("click", (e) => {
-    if (e.target === $("dtSheet")) closeTray("dtSheet");
-  });
+  bindTrayClose("dtSheet", "dtCancelBtn");
 
   $("dtSetBtn").addEventListener("click", () => {
     const ms = readWheelsMs();

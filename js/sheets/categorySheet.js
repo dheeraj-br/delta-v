@@ -18,7 +18,7 @@ import {
 } from "../store.js";
 import { $, esc } from "../utils.js";
 import { askConfirm, toast } from "./modalSheets.js";
-import { closeTray, isTrayOpen, openTray } from "./trayManager.js";
+import { bindTrayClose, closeTray, isTrayOpen, openTray } from "./trayManager.js";
 
 let catCtx = null;
 let catEditingColor = null;
@@ -162,10 +162,7 @@ export function openCategoryManager(ctx = null) {
 
 /** Bind static event listeners for the Category Manager tray. */
 export function initCategoryManager() {
-  $("catCloseBtn").addEventListener("click", () => closeTray("catSheet"));
-  $("catSheet").addEventListener("click", (e) => {
-    if (e.target === $("catSheet")) closeTray("catSheet");
-  });
+  bindTrayClose("catSheet", "catCloseBtn");
 
   $("newCatColorBtn").addEventListener("click", () => {
     newCatPaletteOpen = !newCatPaletteOpen;
@@ -293,6 +290,7 @@ export function initCategoryManager() {
     }
   });
 
+  // Update the swatch live during color-picker drag, then re-render rows once committed on change.
   $("catList").addEventListener("input", (e) => {
     if (!e.target.classList.contains("cat-custom-color")) return;
     const catName = e.target.dataset.catName;

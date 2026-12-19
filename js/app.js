@@ -14,12 +14,14 @@ import {
 } from "./sheets/modalSheets.js";
 import { initDateTimePicker } from "./sheets/pickerSheet.js";
 import {
+  closeSubtaskSheet,
   initTaskSheets,
   openAddSubtaskSheet,
   openAddTaskSheet,
   openEditSheet,
 } from "./sheets/taskSheet.js";
 import {
+  bindTrayClose,
   closeAllTrays,
   closeTopTray,
   closeTray,
@@ -43,7 +45,7 @@ import {
   toggleSubtaskDone,
   toggleTaskDone,
 } from "./store.js";
-import { $, esc } from "./utils.js";
+import { $, esc, rangeLabel } from "./utils.js";
 
 /** Current active route descriptor (`list` | `task` | `sub`). */
 let activeRoute = { type: "list", taskId: null, subId: null };
@@ -82,6 +84,7 @@ function syncDetailDescToggle() {
     return;
   }
 
+  // Temporarily apply the 4-line clamp to measure overflow without losing the user's expanded state.
   const wasCollapsed = wrapEl.classList.contains("is-collapsed");
   wrapEl.classList.add("is-collapsed");
   const overflows = textEl.scrollHeight > textEl.clientHeight + 1;
@@ -223,6 +226,7 @@ function renderDetailComments(item) {
     })
     .join("");
 
+  // Reset one-shot entrance/like animations after rendering the current frame.
   animateCommentId = null;
   animateLikeId = null;
 }
@@ -282,7 +286,7 @@ function resetDetailComposer() {
   cancelReply();
 }
 
-/** Render the title, description, and comments on the inner detail view. */
+/** Render the title, description, timestamp, and comments on the inner detail view. */
 function renderDetailContent(
   item,
   { resetCollapse = false, resetComposer = false } = {},
@@ -291,6 +295,7 @@ function renderDetailContent(
   const titleEl = $("detailTitle");
   const wrapEl = $("detailDesc");
   const textEl = $("detailDescText");
+  const timeEl = $("detailTime");
 
   if (resetComposer) {
     resetDetailComposer();
@@ -299,6 +304,7 @@ function renderDetailContent(
   if (!item) {
     titleEl.textContent = "";
     textEl.textContent = "";
+    if (timeEl) timeEl.textContent = "";
     wrapEl.classList.add("hidden", "is-collapsed");
     bodyEl.classList.add("hidden");
     syncDetailDescToggle();
@@ -309,6 +315,7 @@ function renderDetailContent(
   const desc = item.description || "";
   titleEl.textContent = item.title || "";
   textEl.textContent = desc;
+  if (timeEl) timeEl.textContent = rangeLabel(item);
   wrapEl.classList.toggle("hidden", !desc);
   bodyEl.classList.remove("hidden");
 
@@ -415,12 +422,7 @@ function bindMenus() {
     });
   });
 
-  $("closeAppMenuSheet").addEventListener("click", () =>
-    closeTray("appMenuSheet"),
-  );
-  $("appMenuSheet").addEventListener("click", (e) => {
-    if (e.target === $("appMenuSheet")) closeTray("appMenuSheet");
-  });
+  bindTrayClose("appMenuSheet", "closeAppMenuSheet");
 
   $("menuAddBtn").addEventListener("click", () => {
     closeTray("appMenuSheet");
@@ -436,7 +438,7 @@ function bindMenus() {
     }
     if (nextLocked) {
       cancelActiveDrag();
-      closeTray("subSheet");
+      closeSubtaskSheet();
     }
     syncLockMenuUI();
     renderTaskList($("list"));
@@ -453,12 +455,7 @@ function bindMenus() {
     });
   });
 
-  $("closeDetailMenuSheet").addEventListener("click", () =>
-    closeTray("detailMenuSheet"),
-  );
-  $("detailMenuSheet").addEventListener("click", (e) => {
-    if (e.target === $("detailMenuSheet")) closeTray("detailMenuSheet");
-  });
+  bindTrayClose("detailMenuSheet", "closeDetailMenuSheet");
 
   // Detail menu: plain-text Edit action.
   $("detailEditBtn").addEventListener("click", () => {
@@ -485,6 +482,7 @@ function bindMenus() {
     const targetRoute = { ...activeRoute };
     closeTray("detailMenuSheet");
 
+    let spec = null;
     if (targetRoute.type === "sub") {
       const { task, sub } = getSubtaskById(
         targetRoute.taskId,
@@ -494,49 +492,73 @@ function bindMenus() {
         navigate("");
         return;
       }
-
-      deletingItem = true;
-      const confirmed = await askConfirm(
-        `Delete “${sub.title}”?`,
-        "Delete subtask",
-      );
-      deletingItem = false;
-      if (!confirmed) return;
-
-      const res = deleteSubtask(targetRoute.taskId, targetRoute.subId);
-      if (!res.ok) {
-        toast(res.error);
-        return;
-      }
-      toast("Subtask deleted");
-      navigate("");
-      return;
-    }
-
-    if (targetRoute.type === "task") {
+      spec = {
+        prompt: `Delete “${sub.title}”?`,
+        okLabel: "Delete subtask",
+        successMsg: "Subtask deleted",
+        run: () => deleteSubtask(targetRoute.taskId, targetRoute.subId),
+      };
+    } else if (targetRoute.type === "task") {
       const task = getTaskById(targetRoute.taskId);
       if (!task) {
         navigate("");
         return;
       }
-
-      deletingItem = true;
-      const confirmed = await askConfirm(
-        `Delete “${task.title}” and its subtasks?`,
-        "Delete task",
-      );
-      deletingItem = false;
-      if (!confirmed) return;
-
-      const res = deleteTask(targetRoute.taskId);
-      if (!res.ok) {
-        toast(res.error);
-        return;
-      }
-      toast("Task deleted");
-      navigate("");
+      spec = {
+        prompt: `Delete “${task.title}” and its subtasks?`,
+        okLabel: "Delete task",
+        successMsg: "Task deleted",
+        run: () => deleteTask(targetRoute.taskId),
+      };
     }
+    if (!spec) return;
+
+    deletingItem = true;
+    const confirmed = await askConfirm(spec.prompt, spec.okLabel);
+    deletingItem = false;
+    if (!confirmed) return;
+
+    const res = spec.run();
+    if (!res.ok) {
+      toast(res.error);
+      return;
+    }
+    toast(spec.successMsg);
+    navigate("");
   });
+}
+
+/** Resolve reorder coordinates and sibling list from a task or subtask drag handle. */
+function resolveReorderTarget(handle) {
+  const isSub = handle.classList.contains("sub-drag-handle");
+  const itemEl = handle.closest(isSub ? ".subtask" : ".task");
+  if (!itemEl || itemEl.dataset.movable !== "true") return null;
+
+  const container = itemEl.closest(isSub ? ".subtasks" : ".timeline");
+  if (!container) return null;
+
+  const itemSelector = isSub ? ":scope > .subtask" : ":scope > .task";
+  const siblings = [...container.querySelectorAll(itemSelector)];
+  if (siblings.length < 2) return null;
+
+  const idAttr = isSub ? "sub" : "id";
+  const taskId = isSub ? itemEl.closest(".task")?.dataset.id : null;
+  const category = !isSub
+    ? itemEl.closest(".section")?.dataset.category
+    : null;
+  if (isSub && !taskId) return null;
+  if (!isSub && !category) return null;
+
+  return {
+    isSub,
+    itemEl,
+    container,
+    itemSelector,
+    idAttr,
+    siblings,
+    taskId,
+    category,
+  };
 }
 
 /** Bind pointer-based drag-and-drop reordering for unscheduled tasks and subtasks. */
@@ -550,6 +572,7 @@ function bindDragReorder(listEl) {
     }
   }
 
+  // Reposition the dragged element in the DOM as the pointer crosses sibling midpoints.
   function updateDragPosition(clientY) {
     if (!activeDrag) return;
     const { itemEl, container, itemSelector } = activeDrag;
@@ -573,6 +596,7 @@ function bindDragReorder(listEl) {
       : currentNext !== null;
 
     if (needsMove) {
+      // Measure layout shift caused by insertBefore so the dragged card stays glued to the pointer.
       itemEl.style.transform = "";
       const baseBefore = itemEl.getBoundingClientRect().top;
       container.insertBefore(itemEl, targetBefore);
@@ -583,6 +607,7 @@ function bindDragReorder(listEl) {
     itemEl.style.transform = `translateY(${clientY - activeDrag.anchorY}px)`;
   }
 
+  // Smoothly scroll the viewport when dragging near the top or bottom screen edge.
   function stepAutoScroll() {
     if (!activeDrag) return;
     const margin = 64;
@@ -615,6 +640,7 @@ function bindDragReorder(listEl) {
     updateDragPosition(e.clientY);
   }
 
+  // Tear down listeners/drag styling and either revert DOM or persist the new order.
   function finishDrag(commit) {
     if (!activeDrag) return;
     const drag = activeDrag;
@@ -673,29 +699,13 @@ function bindDragReorder(listEl) {
     const handle = e.target.closest(".drag-handle");
     if (!handle) return;
 
-    const isSub = handle.classList.contains("sub-drag-handle");
-    const itemEl = handle.closest(isSub ? ".subtask" : ".task");
-    if (!itemEl || itemEl.dataset.movable !== "true") return;
-
-    const container = itemEl.closest(isSub ? ".subtasks" : ".timeline");
-    if (!container) return;
-
-    const itemSelector = isSub ? ":scope > .subtask" : ":scope > .task";
-    const siblings = [...container.querySelectorAll(itemSelector)];
-    if (siblings.length < 2) return;
+    const ctx = resolveReorderTarget(handle);
+    if (!ctx) return;
 
     e.preventDefault();
     e.stopPropagation();
 
-    const idAttr = isSub ? "sub" : "id";
-    const initialOrder = siblings.map((el) => el.dataset[idAttr]);
-    const taskId = isSub ? itemEl.closest(".task")?.dataset.id : null;
-    const category = !isSub
-      ? itemEl.closest(".section")?.dataset.category
-      : null;
-
-    if (isSub && !taskId) return;
-    if (!isSub && !category) return;
+    const initialOrder = ctx.siblings.map((el) => el.dataset[ctx.idAttr]);
 
     try {
       handle.setPointerCapture?.(e.pointerId);
@@ -703,18 +713,12 @@ function bindDragReorder(listEl) {
       // Ignore synthetic events that lack active pointer capture.
     }
 
-    itemEl.classList.add("dragging");
+    ctx.itemEl.classList.add("dragging");
     document.body.classList.add("is-dragging");
 
     activeDrag = {
       pointerId: e.pointerId,
-      isSub,
-      itemEl,
-      container,
-      itemSelector,
-      idAttr,
-      taskId,
-      category,
+      ...ctx,
       initialOrder,
       anchorY: e.clientY,
       lastClientY: e.clientY,
@@ -732,41 +736,30 @@ function bindDragReorder(listEl) {
 /** Move a movable task or subtask up/down by one slot via keyboard arrow keys. */
 function handleKeyboardReorder(listEl, handle, dir) {
   if (isLayoutLocked()) return;
-  const isSub = handle.classList.contains("sub-drag-handle");
-  const itemEl = handle.closest(isSub ? ".subtask" : ".task");
-  if (!itemEl || itemEl.dataset.movable !== "true") return;
+  const ctx = resolveReorderTarget(handle);
+  if (!ctx) return;
 
-  const container = itemEl.closest(isSub ? ".subtasks" : ".timeline");
-  if (!container) return;
-
-  const itemSelector = isSub ? ":scope > .subtask" : ":scope > .task";
-  const idAttr = isSub ? "sub" : "id";
-  const siblings = [...container.querySelectorAll(itemSelector)];
-  const ids = siblings.map((el) => el.dataset[idAttr]);
-  const itemId = itemEl.dataset[idAttr];
+  const ids = ctx.siblings.map((el) => el.dataset[ctx.idAttr]);
+  const itemId = ctx.itemEl.dataset[ctx.idAttr];
   const idx = ids.indexOf(itemId);
   const nextIdx = idx + dir;
   if (idx === -1 || nextIdx < 0 || nextIdx >= ids.length) return;
 
   [ids[idx], ids[nextIdx]] = [ids[nextIdx], ids[idx]];
 
-  const taskId = isSub ? itemEl.closest(".task")?.dataset.id : null;
-  const category = !isSub
-    ? itemEl.closest(".section")?.dataset.category
-    : null;
-
-  const res = isSub
-    ? reorderSubtasks(taskId, ids)
-    : reorderTasksInCategory(category, ids);
+  const res = ctx.isSub
+    ? reorderSubtasks(ctx.taskId, ids)
+    : reorderTasksInCategory(ctx.category, ids);
 
   if (!res.ok) {
     toast(res.error);
     return;
   }
 
+  // Re-render and restore focus to the moved handle so arrow keys keep working smoothly.
   renderTaskList(listEl);
-  const selector = isSub
-    ? `.task[data-id="${CSS.escape(taskId)}"] .subtask[data-sub="${CSS.escape(itemId)}"] .sub-drag-handle`
+  const selector = ctx.isSub
+    ? `.task[data-id="${CSS.escape(ctx.taskId)}"] .subtask[data-sub="${CSS.escape(itemId)}"] .sub-drag-handle`
     : `.task[data-id="${CSS.escape(itemId)}"] .task-drag-handle`;
   listEl.querySelector(selector)?.focus();
 }
@@ -955,6 +948,7 @@ function bindDetailComments() {
       const item = getActiveDetailItem();
       if (!item) return;
 
+      // Tailor the confirmation prompt based on whether this is a reply or a comment with replies.
       let confirmMessage = "Delete this comment?";
       let okLabel = "Delete comment";
       if (parentId) {
@@ -976,6 +970,7 @@ function bindDetailComments() {
       deletingItem = false;
       if (!confirmed) return;
 
+      // Guard against route changes while waiting on the confirmation dialog.
       const currentTarget = getActiveDetailTarget();
       if (
         !currentTarget ||
