@@ -43,7 +43,7 @@ import {
   toggleSubtaskDone,
   toggleTaskDone,
 } from "./store.js";
-import { $, esc, updateCharCount } from "./utils.js";
+import { $, esc } from "./utils.js";
 
 /** Current active route descriptor (`list` | `task` | `sub`). */
 let activeRoute = { type: "list", taskId: null, subId: null };
@@ -227,13 +227,12 @@ function renderDetailComments(item) {
   animateLikeId = null;
 }
 
-/** Sync the comment composer preview box, placeholder, label, and live char counter. */
+/** Sync the comment composer preview box, placeholder, and label. */
 function syncComposerUI() {
   const previewEl = $("composerPreview");
-  const countEl = $("composerCharCount");
   const labelEl = $("composerFieldLabel");
   const triggerBtn = $("composerTriggerBtn");
-  if (!previewEl || !countEl || !labelEl || !triggerBtn) return;
+  if (!previewEl || !labelEl || !triggerBtn) return;
 
   const isReply = Boolean(replyToCommentId);
   const placeholder = isReply
@@ -252,7 +251,6 @@ function syncComposerUI() {
     previewEl.textContent = placeholder;
     previewEl.classList.add("empty-val");
   }
-  updateCharCount(countEl, commentDraft, COMMENT_MAX);
 }
 
 /** Enter inline reply mode targeting a specific top-level comment. */

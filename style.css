@@ -1533,9 +1533,9 @@ body.is-dragging {
 /* Floating Toast Notification */
 .toast {
   position: fixed;
-  bottom: 20px;
+  top: calc(var(--vv-offset-top, 0px) + var(--vv-height, 100dvh) / 2);
   left: 50%;
-  transform: translate(-50%, 20px);
+  transform: translate(-50%, calc(-50% + 20px));
   background: #252a38;
   color: #fff;
   padding: 10px 16px;
@@ -1551,5 +1551,5 @@ body.is-dragging {
 
 .toast.show {
   opacity: 1;
-  transform: translate(-50%, 0);
+  transform: translate(-50%, -50%);
 }
