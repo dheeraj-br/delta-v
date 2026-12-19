@@ -45,7 +45,7 @@ import {
   toggleSubtaskDone,
   toggleTaskDone,
 } from "./store.js";
-import { $, esc, rangeLabel } from "./utils.js";
+import { $, dateLabel, esc, parseLocalInput } from "./utils.js";
 
 /** Current active route descriptor (`list` | `task` | `sub`). */
 let activeRoute = { type: "list", taskId: null, subId: null };
@@ -231,18 +231,16 @@ function renderDetailComments(item) {
   animateLikeId = null;
 }
 
-/** Sync the comment composer preview box, placeholder, and label. */
+/** Sync the comment composer preview box and placeholder. */
 function syncComposerUI() {
   const previewEl = $("composerPreview");
-  const labelEl = $("composerFieldLabel");
   const triggerBtn = $("composerTriggerBtn");
-  if (!previewEl || !labelEl || !triggerBtn) return;
+  if (!previewEl || !triggerBtn) return;
 
   const isReply = Boolean(replyToCommentId);
   const placeholder = isReply
     ? "Tap to write a reply…"
     : "Tap to add a comment…";
-  labelEl.textContent = isReply ? "Reply" : "Comment";
   triggerBtn.setAttribute(
     "aria-label",
     isReply ? "Write a reply" : "Add a comment",
@@ -286,6 +284,71 @@ function resetDetailComposer() {
   cancelReply();
 }
 
+/** Format a duration pill label between two epoch millisecond timestamps. */
+function formatDurationLabel(startMs, endMs) {
+  const diffMs = Math.max(0, endMs - startMs);
+  const totalDays = Math.round(diffMs / 86400000);
+  if (totalDays >= 1) return `${totalDays} ${totalDays === 1 ? "day" : "days"}`;
+  const totalHours = Math.round(diffMs / 3600000);
+  if (totalHours >= 1) return `${totalHours} ${totalHours === 1 ? "hr" : "hrs"}`;
+  const totalMins = Math.round(diffMs / 60000);
+  return `${totalMins} ${totalMins === 1 ? "min" : "mins"}`;
+}
+
+/** Render the detail page timestamp block (start+end timeline, start-only, or hidden). */
+function renderDetailTime(timeEl, item) {
+  if (!timeEl) return;
+  const s = item?.startDue || "";
+  const e = item?.endDue || "";
+
+  if (!s && !e) {
+    timeEl.innerHTML = "";
+    timeEl.classList.add("hidden");
+    return;
+  }
+
+  timeEl.classList.remove("hidden");
+
+  if (s && e) {
+    const startMs = parseLocalInput(s);
+    const endMs = parseLocalInput(e);
+    const duration =
+      startMs != null && endMs != null
+        ? `<span class="detail-time-duration">${esc(formatDurationLabel(startMs, endMs))}</span>`
+        : "";
+    timeEl.innerHTML = `
+      <div class="detail-time-range">
+        <div class="detail-time-track" aria-hidden="true">
+          <span class="detail-time-dot is-start"></span>
+          <span class="detail-time-line"></span>
+          <span class="detail-time-dot is-end"></span>
+        </div>
+        <div class="detail-time-rows">
+          <div class="detail-time-row">
+            <span class="detail-time-label">FROM</span>
+            <span class="detail-time-value">${esc(dateLabel(s))}</span>
+          </div>
+          <div class="detail-time-row">
+            <span class="detail-time-label">TO</span>
+            <span class="detail-time-value">${esc(dateLabel(e))}</span>
+          </div>
+        </div>
+        ${duration}
+      </div>
+    `;
+    return;
+  }
+
+  const label = s ? "FROM" : "TO";
+  const value = dateLabel(s || e);
+  timeEl.innerHTML = `
+    <div class="detail-time-single">
+      <span class="detail-time-label">${label}</span>
+      <span class="detail-time-value">${esc(value)}</span>
+    </div>
+  `;
+}
+
 /** Render the title, description, timestamp, and comments on the inner detail view. */
 function renderDetailContent(
   item,
@@ -304,7 +367,10 @@ function renderDetailContent(
   if (!item) {
     titleEl.textContent = "";
     textEl.textContent = "";
-    if (timeEl) timeEl.textContent = "";
+    if (timeEl) {
+      timeEl.innerHTML = "";
+      timeEl.classList.add("hidden");
+    }
     wrapEl.classList.add("hidden", "is-collapsed");
     bodyEl.classList.add("hidden");
     syncDetailDescToggle();
@@ -315,7 +381,7 @@ function renderDetailContent(
   const desc = item.description || "";
   titleEl.textContent = item.title || "";
   textEl.textContent = desc;
-  if (timeEl) timeEl.textContent = rangeLabel(item);
+  renderDetailTime(timeEl, item);
   wrapEl.classList.toggle("hidden", !desc);
   bodyEl.classList.remove("hidden");
 
@@ -880,39 +946,33 @@ function bindDetailComments() {
       multiline: true,
       required: false,
       onApply: (val) => {
-        commentDraft = val;
-        syncComposerUI();
+        const text = val.trim();
+        if (!text) {
+          commentDraft = "";
+          syncComposerUI();
+          return;
+        }
+
+        const target = getActiveDetailTarget();
+        if (!target) return;
+
+        const res = addComment({
+          ...target,
+          body: text,
+          parentCommentId: replyToCommentId,
+        });
+        if (!res.ok) {
+          toast(res.error);
+          return;
+        }
+
+        animateCommentId = res.comment.id;
+        commentDraft = "";
+        cancelReply();
+        renderDetailComments(getActiveDetailItem());
+        toast("Comment posted");
       },
     });
-  });
-
-  $("commentForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const text = commentDraft.trim();
-    if (!text) {
-      toast(replyToCommentId ? "Write a reply" : "Enter a comment");
-      $("composerTriggerBtn").click();
-      return;
-    }
-
-    const target = getActiveDetailTarget();
-    if (!target) return;
-
-    const res = addComment({
-      ...target,
-      body: text,
-      parentCommentId: replyToCommentId,
-    });
-    if (!res.ok) {
-      toast(res.error);
-      return;
-    }
-
-    animateCommentId = res.comment.id;
-    commentDraft = "";
-    cancelReply();
-    renderDetailComments(getActiveDetailItem());
-    toast("Comment posted");
   });
 
   $("detailCommentsList").addEventListener("click", async (e) => {
