@@ -170,14 +170,29 @@
               </span>
             </button>
             <div class="sheet-menu-item workspace-select-item">
-              <label for="workspaceSelect">Workspace</label>
-              <div class="workspace-select-wrap">
-                <select id="workspaceSelect" aria-label="Workspace">
-                  <option value="personal">Personal</option>
-                  <option value="work">Work</option>
-                  <option value="health">Health</option>
-                </select>
-              </div>
+              <span id="workspaceSelectLabel">Workspace</span>
+              <button
+                class="workspace-select-trigger"
+                id="workspaceSelectTrigger"
+                type="button"
+                aria-labelledby="workspaceSelectLabel workspaceSelectValue"
+                aria-haspopup="listbox"
+                aria-expanded="false"
+                aria-controls="workspaceSelectOptions"
+              >
+                <span id="workspaceSelectValue">Personal</span>
+                <span class="workspace-select-chevron" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div
+              class="workspace-select-options hidden"
+              id="workspaceSelectOptions"
+              role="listbox"
+              aria-labelledby="workspaceSelectLabel"
+            >
+              <button class="workspace-select-option" type="button" role="option" aria-selected="true" tabindex="-1">Personal</button>
+              <button class="workspace-select-option" type="button" role="option" aria-selected="false" tabindex="-1">Work</button>
+              <button class="workspace-select-option" type="button" role="option" aria-selected="false" tabindex="-1">Health</button>
             </div>
             <button class="sheet-menu-item" type="button" id="menuExportBtn">
               <span>Export app data</span>

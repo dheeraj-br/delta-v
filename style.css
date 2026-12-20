@@ -1606,50 +1606,101 @@ body.is-dragging {
   gap: 14px;
 }
 
-.workspace-select-wrap {
+.workspace-select-trigger {
   position: relative;
-  max-width: 55%;
-  min-width: 132px;
-}
-
-.workspace-select-wrap::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  right: 12px;
-  width: 7px;
-  height: 7px;
-  border-right: 1.7px solid var(--text-secondary);
-  border-bottom: 1.7px solid var(--text-secondary);
-  transform: translateY(-70%) rotate(45deg);
-  pointer-events: none;
-}
-
-.workspace-select-wrap select {
-  appearance: none;
-  -webkit-appearance: none;
-  width: 100%;
-  min-height: 38px;
+  min-width: 136px;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
   padding: 7px 30px 7px 11px;
   border: 1px solid var(--line-strong);
   border-radius: 9px;
   background: var(--surface2);
   color: var(--text);
   font: inherit;
+  text-align: left;
   cursor: pointer;
   transition:
     background 0.12s,
     border-color 0.12s;
 }
 
-.workspace-select-wrap select:hover {
+.workspace-select-trigger:hover,
+.workspace-select-trigger[aria-expanded="true"] {
   background: var(--surface3);
   border-color: var(--muted);
 }
 
-.workspace-select-wrap select:focus-visible {
+.workspace-select-trigger:focus-visible,
+.workspace-select-option:focus-visible {
   outline: 2px solid var(--yellow);
   outline-offset: 2px;
+  position: relative;
+  z-index: 1;
+}
+
+.workspace-select-chevron {
+  position: absolute;
+  top: 50%;
+  right: 13px;
+  width: 7px;
+  height: 7px;
+  border-right: 1.7px solid var(--text-secondary);
+  border-bottom: 1.7px solid var(--text-secondary);
+  transform: translateY(-70%) rotate(45deg);
+  transition: transform 0.15s ease;
+}
+
+.workspace-select-trigger[aria-expanded="true"] .workspace-select-chevron {
+  transform: translateY(-30%) rotate(225deg);
+}
+
+.workspace-select-options {
+  padding: 5px 9px 9px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-deep);
+}
+
+.workspace-select-option {
+  width: 100%;
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+
+.workspace-select-option:hover,
+.workspace-select-option:focus-visible {
+  background: var(--surface2);
+  color: var(--text);
+}
+
+.workspace-select-option[aria-selected="true"] {
+  background: color-mix(in srgb, var(--yellow) 12%, var(--surface2));
+  color: var(--text);
+  font-weight: var(--weight-semibold);
+}
+
+.workspace-select-option[aria-selected="true"]::after {
+  content: "";
+  width: 7px;
+  height: 12px;
+  margin: -5px 5px 0 auto;
+  border-right: 2px solid var(--yellow);
+  border-bottom: 2px solid var(--yellow);
+  transform: rotate(45deg);
 }
 
 .data-usage {
