@@ -179,7 +179,7 @@ interface Category {
 ### Schedule Bounds Validation (`js/utils.js`)
 - `validateStartEnd(start, end)` requires `end >= start` when both are provided.
 - `validateSubtaskAgainstParent(parent, subStart, subEnd)` requires any subtask start/end timestamp to fall within `[parent.startDue, parent.endDue]` for whichever bounds the parent has set. Enforced in both `#itemFormSheet` and hierarchy drag operations (`moveSubtask`, `convertTaskToSubtask`).
-- `validateParentAgainstSubtasks(parentStart, parentEnd, subs)` prevents tightening a parent task's start/end outside any existing subtask's schedule.
+- `validateParentAgainstSubtasks(parentStart, parentEnd, subs)` prevents tightening a parent task's start/end outside any existing subtask's schedule
 
 ### Reorder Layout Mode & Leading Controls (`js/renderer.js`)
 - **Off (`isReorderMode() === false`, default):** Tasks and subtasks show interactive completion checkboxes; subtask creation and drag/keyboard reordering are blocked (`createSubtask`, `reorderTasksInCategory`, `moveTask`, `reorderSubtasks`, `moveSubtask`, `convertTaskToSubtask`, `promoteSubtaskToTask`, `reorderCategories` enforce this in `store.js`).
