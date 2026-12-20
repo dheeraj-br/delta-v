@@ -789,16 +789,6 @@ input[type="checkbox"]:focus-visible,
   gap: 8px;
 }
 
-.workspace-row {
-  --accent: var(--yellow);
-  padding: 14px 0;
-  cursor: pointer;
-}
-
-.workspace-row + .workspace-row {
-  border-top: 1px solid var(--line);
-}
-
 .task-time,
 .sub-time {
   display: flex;
@@ -1714,7 +1704,6 @@ body.is-dragging {
 
 .confirm-msg {
   text-align: center;
-  overflow-wrap: anywhere;
   font-size: 15px;
   line-height: 1.45;
   font-weight: var(--weight-semibold);

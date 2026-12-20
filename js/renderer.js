@@ -1,12 +1,11 @@
 /**
- * Render the task and workspace lists.
+ * Pure HTML/DOM renderer for the main grouped task list and subtasks.
  */
 
 import {
   getCategories,
   getCategoryColor,
   getTasks,
-  getWorkspaces,
   isCategoryCollapsed,
   isReorderMode,
 } from "./store.js";
@@ -89,23 +88,6 @@ function taskHTML(task, locked) {
     ${subtasksHTML}
     ${addSubBtnHTML}
   </article>`;
-}
-
-/** Show workspace names with the same title and checkbox as a task. */
-export function renderWorkspaceList(container) {
-  const workspaces = getWorkspaces();
-  if (!workspaces.length) {
-    container.innerHTML =
-      '<div class="empty">No workspaces yet. Open <strong>⋮</strong> to add your first workspace.</div>';
-    return;
-  }
-  container.innerHTML = workspaces
-    .map(({ id, name }) => `<label class="task-main workspace-row">
-      <input class="check" type="checkbox" data-workspace-id="${esc(id)}"
-        aria-label="Delete workspace ${esc(name)}" aria-haspopup="dialog" />
-      <span class="task-title">${esc(name)}</span>
-    </label>`)
-    .join("");
 }
 
 /**

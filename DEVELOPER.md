@@ -94,16 +94,14 @@ flowchart TD
 | `delta-v-categories` | `CATEGORIES_STORAGE_KEY` | JSON array of `Category` | `[{ name: "Uncategorized", color: "#9b9eaa" }]` |
 | `delta-v-reorder-layout` | `REORDER_LAYOUT_STORAGE_KEY` | `"true"` \| `"false"` | `"false"` |
 | `delta-v-collapsed-cats` | `COLLAPSED_CATS_STORAGE_KEY` | JSON array of category names | `[]` |
-| `delta-v-workspaces` | `WORKSPACES_STORAGE_KEY` | JSON array of `{ id, name }` entries | `[]` |
 
 The home menu displays an approximate usage total for these app keys and can export or restore a versioned JSON backup. Import replaces current data after confirmation and normalizes records through the same load-time rules.
-Backups include the workspace list. Importing an older backup without a `workspaces` field preserves the current list.
 
 ### Limits & Reserved Tokens (`js/constants.js`)
 
 | Constant | Value | Applied To |
 | :--- | :--- | :--- |
-| `NAME_MAX` | `150` | Task title, subtask title, workspace name, comment author |
+| `NAME_MAX` | `150` | Task title, subtask title, comment author |
 | `DESC_MAX` | `1000` | Task & subtask descriptions |
 | `COMMENT_MAX` | `1000` | Comments & replies |
 | `CAT_MAX` | `40` | Category names |
@@ -193,7 +191,6 @@ interface Category {
 
 ### Hash Routing & Cross-Tab Sync (`js/app.js`)
 - `""` or `"#"` → Primary list view (`#listView`).
-- `#workspaces` → Workspace list (`#workspacesView`) with the detail header. Its menu opens Add workspace. Checking an entry opens a delete confirmation. Workspace entries are independent of tasks.
 - `#task=<encodeURIComponent(taskId)>` → Task detail view (`#detailView`).
 - `#sub=<encodeURIComponent(taskId)>/<encodeURIComponent(subId)>` → Subtask detail view (`#detailView`).
 - Invalid, malformed (`URIError`), or stale IDs fall back cleanly to list view via `history.replaceState(null, "", "#")`.
@@ -207,7 +204,7 @@ interface Category {
 - `initViewportKeyboardHandler()` tracks `window.visualViewport` (`--vv-height`, `--vv-offset-top`) so sheets and the centered `.toast` stay aligned above mobile virtual keyboards.
 
 ### Shared Input & Form Trays
-- `#itemFormSheet` in `js/sheets/taskSheet.js` handles task and subtask creation and editing. The `add-workspace` mode shows only the name field and uses the same expanded editor and character counter.
+- **`#itemFormSheet` (`js/sheets/taskSheet.js`):** A single parameterized form tray driven by `MODE_CONFIG` handles all four modes (`add-task`, `add-sub`, `edit-task`, `edit-sub`).
 - **`#textPopoutSheet` (`js/sheets/modalSheets.js`):** Shared expandable editor for Task/Subtask Names (`NAME_MAX`), Descriptions (`DESC_MAX`), and Comments/Replies (`COMMENT_MAX`), displaying a live character counter (`updateCharCount` with `.near` at 85% and `.full` at 100%).
 - **`#dtSheet` (`js/sheets/pickerSheet.js`):** Scroll-snap date/time wheel (`role="listbox"`, keyboard arrow/Home/End support) spanning ±90 days around the initial value (`36px` row height, `72px` top/bottom container padding) with `Now`, `+15m`, `+30m`, `+1h`, and `Clear` pills.
 - **`#confirmSheet` (`js/sheets/modalSheets.js`):** Promise-based confirmation dialog (`askConfirm(message, okLabel)`) used for deleting tasks, subtasks, categories, comments, and replies.

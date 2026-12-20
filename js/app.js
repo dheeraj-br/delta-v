@@ -3,9 +3,16 @@
  * dedicated detail-page header menu actions, and keyboard shortcuts.
  */
 
-import { APP_STORAGE_KEYS, COMMENT_MAX, DEFAULT_AUTHOR } from "./constants.js";
+import {
+  CATEGORIES_STORAGE_KEY,
+  COLLAPSED_CATS_STORAGE_KEY,
+  COMMENT_MAX,
+  DEFAULT_AUTHOR,
+  REORDER_LAYOUT_STORAGE_KEY,
+  TASKS_STORAGE_KEY,
+} from "./constants.js";
 import { initDragManager } from "./dragManager.js";
-import { renderTaskList, renderWorkspaceList } from "./renderer.js";
+import { renderTaskList } from "./renderer.js";
 import { initCategoryManager } from "./sheets/categorySheet.js";
 import {
   askConfirm,
@@ -19,7 +26,6 @@ import {
   initTaskSheets,
   openAddSubtaskSheet,
   openAddTaskSheet,
-  openAddWorkspaceSheet,
   openEditSheet,
 } from "./sheets/taskSheet.js";
 import {
@@ -35,10 +41,8 @@ import {
   deleteItemComment,
   deleteSubtask,
   deleteTask,
-  deleteWorkspace,
   getSubtaskById,
   getTaskById,
-  getWorkspaces,
   isReorderMode,
   exportState,
   importState,
@@ -57,6 +61,13 @@ import {
   parseLocalInput,
 } from "./utils.js";
 
+const SYNC_STORAGE_KEYS = new Set([
+  TASKS_STORAGE_KEY,
+  CATEGORIES_STORAGE_KEY,
+  REORDER_LAYOUT_STORAGE_KEY,
+  COLLAPSED_CATS_STORAGE_KEY,
+]);
+
 /** Safely decode a URL hash segment, returning null on malformed percent-encoding. */
 function safeDecodeURIComponent(segment) {
   try {
@@ -66,7 +77,7 @@ function safeDecodeURIComponent(segment) {
   }
 }
 
-/** Current active route descriptor (`list` | `task` | `sub` | `workspaces`). */
+/** Current active route descriptor (`list` | `task` | `sub`). */
 let activeRoute = { type: "list", taskId: null, subId: null };
 let deletingItem = false;
 let cancelActiveDrag = () => {};
@@ -84,8 +95,9 @@ function syncReorderMenuUI() {
 function syncDataUsageUI() {
   const el = $("dataUsage");
   if (!el) return;
+  const keys = [TASKS_STORAGE_KEY, CATEGORIES_STORAGE_KEY, REORDER_LAYOUT_STORAGE_KEY, COLLAPSED_CATS_STORAGE_KEY];
   let bytes = 0;
-  for (const key of APP_STORAGE_KEYS) {
+  for (const key of keys) {
     try {
       const value = localStorage.getItem(key) || "";
       bytes += value.length * 2;
@@ -429,12 +441,8 @@ function renderDetailContent(
   renderDetailComments(item);
 }
 
-/** Refresh the workspace list or the current task view. */
+/** Render the main list view and validate/refresh the active detail route if open. */
 function renderApp() {
-  if (activeRoute.type === "workspaces") {
-    renderWorkspaceList($("workspaceList"));
-    return;
-  }
   syncReorderMenuUI();
   renderTaskList($("list"));
 
@@ -468,20 +476,6 @@ function syncRoute() {
   $("detailMenuBtn").setAttribute("aria-expanded", "false");
 
   const hash = location.hash;
-  const showingWorkspaces = hash === "#workspaces";
-  $("workspacesView").classList.toggle("hidden", !showingWorkspaces);
-  $("workspaceActions").classList.toggle("hidden", !showingWorkspaces);
-  $("taskActions").classList.toggle("hidden", showingWorkspaces);
-
-  if (showingWorkspaces) {
-    activeRoute = { type: "workspaces", taskId: null, subId: null };
-    $("listView").classList.add("hidden");
-    $("detailView").classList.remove("hidden");
-    renderDetailContent(null, { resetComposer: true });
-    renderWorkspaceList($("workspaceList"));
-    window.scrollTo(0, 0);
-    return;
-  }
 
   if (hash.startsWith("#sub=")) {
     const parts = hash.slice(5).split("/");
@@ -531,7 +525,7 @@ function syncRoute() {
 
 /** Bind main-list ellipsis menu and inner-page header menu handlers. */
 function bindMenus() {
-  // Main list ellipsis menu.
+  // Main list ellipsis menu (Add task & Reorder layout toggle).
   $("menuBtn").addEventListener("click", () => {
     syncReorderMenuUI();
     syncDataUsageUI();
@@ -562,8 +556,6 @@ function bindMenus() {
     syncReorderMenuUI();
     renderTaskList($("list"));
   });
-
-  $("menuWorkspacesBtn").addEventListener("click", () => navigate("#workspaces"));
 
   $("menuExportBtn").addEventListener("click", () => {
     downloadBackup();
@@ -609,11 +601,6 @@ function bindMenus() {
   });
 
   bindTrayClose("detailMenuSheet", "closeDetailMenuSheet");
-
-  $("addWorkspaceBtn").addEventListener("click", () => {
-    closeTray("detailMenuSheet");
-    openAddWorkspaceSheet();
-  });
 
   // Detail menu: plain-text Edit action.
   $("detailEditBtn").addEventListener("click", () => {
@@ -687,35 +674,6 @@ function bindMenus() {
     }
     toast(spec.successMsg);
     navigate("");
-  });
-}
-
-/** A workspace checkbox requests deletion, but only the popup confirms it. */
-function bindWorkspaceListEvents() {
-  const list = $("workspaceList");
-  list.addEventListener("change", async (event) => {
-    const checkbox = event.target;
-    if (!checkbox.checked) return;
-    const id = checkbox.dataset.workspaceId;
-    const workspace = getWorkspaces().find((item) => item.id === id);
-    if (!workspace) return;
-
-    const confirmed = await askConfirm(`Delete workspace “${workspace.name}”?`);
-    checkbox.checked = false;
-    if (!confirmed || activeRoute.type !== "workspaces") return;
-
-    // A backup restored in another tab may have replaced the selected entry.
-    if (!getWorkspaces().some((item) => item.id === id && item.name === workspace.name)) {
-      toast("Workspace list changed. Please try again.");
-      return;
-    }
-    const result = deleteWorkspace(id);
-    if (!result.ok) {
-      toast(result.error);
-      return;
-    }
-    renderWorkspaceList(list);
-    toast("Workspace deleted");
   });
 }
 
@@ -964,7 +922,6 @@ export function startApp() {
   initTaskSheets(renderApp);
   bindMenus();
   bindTaskListEvents();
-  bindWorkspaceListEvents();
   bindDetailComments();
 
   // Inner detail page collapsible description toggle & viewport resize sync.
@@ -988,7 +945,7 @@ export function startApp() {
   });
 
   window.addEventListener("storage", (e) => {
-    if (e.key !== null && !APP_STORAGE_KEYS.includes(e.key)) return;
+    if (e.key !== null && !SYNC_STORAGE_KEYS.has(e.key)) return;
     cancelActiveDrag();
     loadState();
     if (!isReorderMode()) closeSubtaskSheet();

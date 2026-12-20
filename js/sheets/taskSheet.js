@@ -1,5 +1,5 @@
 /**
- * Shared controller for task, subtask, and workspace forms inside `#itemFormSheet`.
+ * Unified controller for Add/Edit Task & Subtask forms inside `#itemFormSheet`.
  * Tapping Title or Description opens the shared popout editor (`#textPopoutSheet`),
  * and Starts/Ends triggers open the scroll-wheel picker (`#dtSheet`) with
  * parent/subtask schedule validation.
@@ -13,7 +13,6 @@ import {
 import {
   createSubtask,
   createTask,
-  createWorkspace,
   getSubtaskById,
   getTaskById,
   isReorderMode,
@@ -43,18 +42,8 @@ import {
   openTray,
 } from "./trayManager.js";
 
-/** Mode-specific UI copy and behavior flags for the shared form tray. */
+/** Mode-specific UI copy and behavior flags for the shared task/subtask form tray. */
 const MODE_CONFIG = {
-  "add-workspace": {
-    sheetTitle: "New workspace",
-    saveLabel: "Add",
-    nameLabel: "Workspace name",
-    namePlaceholder: "Tap to enter workspace name…",
-    namePopoutPlaceholder: "Workspace name",
-    emptyNameMsg: "Enter a workspace name",
-    nameOnly: true,
-    successMsg: "Workspace added",
-  },
   "add-task": {
     sheetTitle: "New task",
     saveLabel: "Add",
@@ -152,7 +141,7 @@ function setFieldPreview(previewId, countId, value, placeholder, max) {
 /** Sync category chips when the shared form tray is open in a main-task mode. */
 function syncTaskCategoryChips() {
   const cfg = MODE_CONFIG[formState.mode];
-  if (!isTrayOpen("itemFormSheet") || !cfg || cfg.isSub || cfg.nameOnly) return;
+  if (!isTrayOpen("itemFormSheet") || !cfg || cfg.isSub) return;
 
   formState.category = resolveCategoryName(formState.category);
 
@@ -185,13 +174,7 @@ function openItemForm() {
   sheetDialog.setAttribute("aria-label", cfg.sheetTitle);
   $("saveItemFormBtn").textContent = cfg.saveLabel;
   $("itemFormTitleLabel").textContent = cfg.nameLabel;
-  for (const row of sheetDialog.querySelectorAll("[data-task-field]")) {
-    row.classList.toggle("hidden", Boolean(cfg.nameOnly));
-  }
-  $("itemFormCategoryRow").classList.toggle(
-    "hidden",
-    Boolean(cfg.isSub || cfg.nameOnly),
-  );
+  $("itemFormCategoryRow").classList.toggle("hidden", cfg.isSub);
 
   setFieldPreview(
     "itemFormTitlePreview",
@@ -200,17 +183,15 @@ function openItemForm() {
     cfg.namePlaceholder,
     NAME_MAX,
   );
-  if (!cfg.nameOnly) {
-    setPickerText("itemFormStartText", formState.startDue);
-    setPickerText("itemFormEndText", formState.endDue);
-    setFieldPreview(
-      "itemFormDescPreview",
-      "itemFormDescCount",
-      formState.description,
-      cfg.descPlaceholder,
-      DESC_MAX,
-    );
-  }
+  setPickerText("itemFormStartText", formState.startDue);
+  setPickerText("itemFormEndText", formState.endDue);
+  setFieldPreview(
+    "itemFormDescPreview",
+    "itemFormDescCount",
+    formState.description,
+    cfg.descPlaceholder,
+    DESC_MAX,
+  );
 
   openTray("itemFormSheet");
   syncTaskCategoryChips();
@@ -271,12 +252,6 @@ function bindScheduleTrigger(btnId, textId, pickerTitle, field) {
       },
     });
   });
-}
-
-/** Use the task name editor and counter for a workspace name. */
-export function openAddWorkspaceSheet() {
-  formState = { mode: "add-workspace", title: "" };
-  openItemForm();
 }
 
 /** Initialize and open the form tray to add a new main task. */
@@ -375,8 +350,6 @@ export function openEditSheet({ kind, taskId, subId = null }) {
 /** Persist the active form draft according to `formState.mode`. */
 function commitFormDraft(title, description) {
   switch (formState.mode) {
-    case "add-workspace":
-      return createWorkspace(title);
     case "add-task":
       return createTask({
         title,
@@ -523,12 +496,10 @@ export function initTaskSheets(onDataChanged) {
       return;
     }
 
-    if (!cfg.nameOnly) {
-      const check = validateFormSchedule(formState.startDue, formState.endDue);
-      if (!check.valid) {
-        toast(check.message);
-        return;
-      }
+    const check = validateFormSchedule(formState.startDue, formState.endDue);
+    if (!check.valid) {
+      toast(check.message);
+      return;
     }
 
     let res;

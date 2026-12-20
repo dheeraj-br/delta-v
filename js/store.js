@@ -5,7 +5,6 @@
  */
 
 import {
-  APP_STORAGE_KEYS,
   CAT_MAX,
   CATEGORIES_STORAGE_KEY,
   COLLAPSED_CATS_STORAGE_KEY,
@@ -17,7 +16,6 @@ import {
   TASKS_STORAGE_KEY,
   UNCATEGORIZED_COLOR,
   UNCATEGORIZED_NAME,
-  WORKSPACES_STORAGE_KEY,
 } from "./constants.js";
 import {
   generateId,
@@ -30,7 +28,6 @@ import {
 /** In-memory application state synchronized with localStorage. */
 let tasks = [];
 let categories = [];
-let workspaces = [];
 let reorderMode = false;
 let collapsedCategories = new Set();
 
@@ -176,19 +173,6 @@ function normalizeCategories(rawList) {
   return result;
 }
 
-/** Restore workspace names and keep each entry independently addressable. */
-function normalizeWorkspaces(rawList) {
-  if (!Array.isArray(rawList)) return [];
-  const ids = new Set();
-  const result = [];
-  for (const item of rawList) {
-    if (typeof item?.name !== "string") continue;
-    const name = normalizeSingleLine(item.name, NAME_MAX);
-    if (name) result.push({ id: ensureUniqueId(item.id, ids), name });
-  }
-  return result;
-}
-
 /** Write a serialized entry to localStorage with quota/security error protection. */
 function persistItem(key, value, label, errorMessage) {
   try {
@@ -218,18 +202,6 @@ function persistCategories() {
     "categories",
     "Could not save categories to device storage",
   );
-}
-
-/** Only publish a new workspace list after the device accepts the write. */
-function saveWorkspaces(next) {
-  const result = persistItem(
-    WORKSPACES_STORAGE_KEY,
-    JSON.stringify(next),
-    "workspaces",
-    "Could not save workspaces to device storage",
-  );
-  if (result.ok) workspaces = next;
-  return result;
 }
 
 /** Persist reorder layout state to localStorage. */
@@ -361,7 +333,7 @@ export function resolveCategoryName(category) {
 }
 
 /**
- * Load tasks, categories, workspaces, and layout settings from localStorage.
+ * Load tasks, categories, reorder mode, and collapsed sections from localStorage.
  * Recovers gracefully from malformed JSON and never injects sample tasks.
  */
 export function loadState() {
@@ -380,13 +352,6 @@ export function loadState() {
     categories = normalizeCategories(rawCats);
   } catch {
     categories = normalizeCategories([]);
-  }
-
-  try {
-    const rawWorkspaces = JSON.parse(localStorage.getItem(WORKSPACES_STORAGE_KEY));
-    workspaces = normalizeWorkspaces(rawWorkspaces);
-  } catch {
-    workspaces = [];
   }
 
   // Ensure any task referencing a removed category still maps cleanly.
@@ -429,7 +394,6 @@ export function exportState() {
     exportedAt: new Date().toISOString(),
     tasks,
     categories,
-    workspaces,
     reorderMode,
     collapsedCategories: [...collapsedCategories],
   };
@@ -443,16 +407,14 @@ export function importState(raw) {
   if (!Array.isArray(raw.tasks) || !Array.isArray(raw.categories)) {
     return { ok: false, error: "Backup is missing tasks or categories" };
   }
-  if (raw.workspaces !== undefined && !Array.isArray(raw.workspaces)) {
-    return { ok: false, error: "Invalid workspace list in backup" };
-  }
 
   const previous = {
     tasks: JSON.stringify(tasks),
     categories: JSON.stringify(categories),
     reorderMode,
     collapsedCategories: [...collapsedCategories],
-    stored: APP_STORAGE_KEYS.map((key) => [key, localStorage.getItem(key)]),
+    stored: [TASKS_STORAGE_KEY, CATEGORIES_STORAGE_KEY, REORDER_LAYOUT_STORAGE_KEY, COLLAPSED_CATS_STORAGE_KEY]
+      .map((key) => [key, localStorage.getItem(key)]),
   };
 
   const taskIds = new Set();
@@ -475,10 +437,6 @@ export function importState(raw) {
     persistReorderMode(),
     persistCollapsedCategories(),
   ];
-  // Older backups have no workspace list. Keep the current list in that case.
-  if (raw.workspaces !== undefined && results.every((result) => result.ok)) {
-    results.push(saveWorkspaces(normalizeWorkspaces(raw.workspaces)));
-  }
   const failure = results.find((result) => !result.ok);
   if (failure) {
     for (const [key, value] of previous.stored) {
@@ -538,24 +496,6 @@ function expandCategory(categoryName) {
   const res = persistCollapsedCategories();
   if (!res.ok) collapsedCategories = prev;
   return res;
-}
-
-export function getWorkspaces() {
-  return workspaces;
-}
-
-export function createWorkspace(rawName) {
-  const name = normalizeSingleLine(rawName, NAME_MAX);
-  if (!name) return { ok: false, error: "Enter a workspace name" };
-  return saveWorkspaces([...workspaces, { id: generateId(), name }]);
-}
-
-export function deleteWorkspace(id) {
-  const next = workspaces.filter((workspace) => workspace.id !== id);
-  if (next.length === workspaces.length) {
-    return { ok: false, error: "Workspace no longer exists" };
-  }
-  return saveWorkspaces(next);
 }
 
 /** Return the in-memory list of all tasks. */
