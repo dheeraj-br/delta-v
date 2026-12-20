@@ -1620,15 +1620,15 @@ body.is-dragging {
   margin-right: 3px;
   border-right: 1.7px solid var(--text-secondary);
   border-bottom: 1.7px solid var(--text-secondary);
-  transform: translateY(-2px) rotate(45deg);
+  transform: translateY(2px) rotate(225deg);
   transition: transform 0.15s ease;
 }
 
 .workspace-select-trigger[aria-expanded="true"] .workspace-select-chevron {
-  transform: translateY(2px) rotate(225deg);
+  transform: translateY(-2px) rotate(45deg);
 }
 
-.menu-below-picker {
+.menu-above-picker {
   position: relative;
 }
 
