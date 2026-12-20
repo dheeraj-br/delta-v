@@ -170,31 +170,13 @@
               </span>
             </button>
             <div class="sheet-menu-item workspace-select-item">
-              <span id="workspaceSelectLabel">Workspace</span>
-              <div class="workspace-select">
-                <button
-                  class="workspace-select-trigger"
-                  id="workspaceSelectTrigger"
-                  type="button"
-                  role="combobox"
-                  aria-label="Workspace"
-                  aria-haspopup="listbox"
-                  aria-expanded="false"
-                  aria-controls="workspaceSelectListbox"
-                >
-                  <span id="workspaceSelectValue">Personal</span>
-                  <span class="workspace-select-chevron" aria-hidden="true"></span>
-                </button>
-                <div
-                  class="workspace-select-listbox hidden"
-                  id="workspaceSelectListbox"
-                  role="listbox"
-                  aria-labelledby="workspaceSelectLabel"
-                >
-                  <button class="workspace-select-option" type="button" role="option" id="workspaceOptionPersonal" data-value="personal" aria-selected="true" tabindex="-1">Personal</button>
-                  <button class="workspace-select-option" type="button" role="option" id="workspaceOptionWork" data-value="work" aria-selected="false" tabindex="-1">Work</button>
-                  <button class="workspace-select-option" type="button" role="option" id="workspaceOptionHealth" data-value="health" aria-selected="false" tabindex="-1">Health</button>
-                </div>
+              <label for="workspaceSelect">Workspace</label>
+              <div class="workspace-select-wrap">
+                <select id="workspaceSelect" aria-label="Workspace">
+                  <option value="personal">Personal</option>
+                  <option value="work">Work</option>
+                  <option value="health">Health</option>
+                </select>
               </div>
             </div>
             <button class="sheet-menu-item" type="button" id="menuExportBtn">
