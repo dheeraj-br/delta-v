@@ -109,7 +109,10 @@ function syncDataUsageUI() {
   const used = bytes < 1024 * 1024
     ? `${(bytes / 1024).toFixed(1)} KB`
     : `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-  el.textContent = `App data: ${used} (approx. of ~5 MB localStorage limit)`;
+  const valueEl = $("dataUsageValue");
+  const fillEl = $("dataUsageFill");
+  if (valueEl) valueEl.textContent = `${used} / ~5 MB`;
+  if (fillEl) fillEl.style.width = `${Math.min(100, (bytes / (5 * 1024 * 1024)) * 100)}%`;
 }
 
 function downloadBackup() {

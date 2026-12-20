@@ -1580,14 +1580,14 @@ body.is-dragging {
 
 .sheet-menu-item {
   width: 100%;
-  min-height: 50px;
-  padding: 12px 15px;
+  min-height: 64px;
+  padding: 14px 17px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 12px;
   text-align: left;
-  font-size: 15px;
+  font-size: 17px;
   font-weight: var(--weight-semibold);
   color: var(--text);
   border-top: 1px solid var(--line);
@@ -1596,11 +1596,56 @@ body.is-dragging {
     opacity 0.15s;
 }
 
+.sheet-menu-item[role="switch"] .menu-switch {
+  margin-left: auto;
+}
+
+.menu-item-icon {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--text-secondary);
+}
+
 .data-usage {
-  padding: 12px 15px 8px;
+  padding: 16px 17px 18px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 15px;
   border-top: 1px solid var(--line);
+}
+
+.data-usage-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 11px;
+}
+
+.data-usage-label #dataUsageValue {
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.data-usage-track {
+  height: 7px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--surface3);
+}
+
+.data-usage-fill {
+  width: 0;
+  height: 100%;
+  min-width: 0;
+  border-radius: inherit;
+  background: var(--muted);
+  transition: width 0.2s ease;
 }
 
 .sheet-menu-item:first-child {
