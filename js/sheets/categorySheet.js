@@ -4,7 +4,6 @@
  */
 
 import {
-  CAT_MAX,
   COLOR_PALETTE,
   UNCATEGORIZED_COLOR,
   UNCATEGORIZED_NAME,
@@ -87,7 +86,7 @@ export function renderCategoryChips(container, selected, onSelect, onManageOpen)
     cats
       .map(
         (c) =>
-          `<button class="chip ${c.name === validSelected ? "active" : ""}" type="button" data-cat="${esc(c.name)}"><span class="cat-dot" style="background:${esc(c.color)}"></span>${esc(c.name)}</button>`,
+          `<button class="chip ${c.name === validSelected ? "active" : ""}" type="button" data-cat="${esc(c.name)}" aria-pressed="${c.name === validSelected ? "true" : "false"}"><span class="cat-dot" style="background:${esc(c.color)}"></span>${esc(c.name)}</button>`,
       )
       .join("") +
     '<button class="chip add" type="button" data-cat="__manage">＋ Manage</button>';
@@ -98,6 +97,7 @@ function renderCatSheet() {
   const newBtn = $("newCatColorBtn");
   newBtn.style.background = newCatColor;
   newBtn.classList.toggle("open", newCatPaletteOpen);
+  newBtn.setAttribute("aria-expanded", String(newCatPaletteOpen));
   $("newCatPalette").classList.toggle("hidden", !newCatPaletteOpen);
 
   if (newCatPaletteOpen) {
@@ -123,7 +123,7 @@ function renderCatSheet() {
             class="cat-color-btn ${isPaletteOpen ? "open" : ""}"
             type="button"
             style="background:${esc(c.color)}"
-            ${reserved ? "disabled" : `data-cat-color="${esc(c.name)}"`}
+            ${reserved ? "disabled" : `data-cat-color="${esc(c.name)}" aria-expanded="${isPaletteOpen ? "true" : "false"}"`}
             aria-label="${reserved ? "Default neutral color" : `Margin color for ${esc(c.name)}`}"
           ></button>
           <button
@@ -147,6 +147,18 @@ function renderCatSheet() {
       </div>`;
     })
     .join("");
+}
+
+/** Refresh the Category Manager list if it is currently open (e.g., on cross-tab storage sync). */
+export function refreshCategoryManager() {
+  if (!isTrayOpen("catSheet")) return;
+  if (
+    catEditingColor &&
+    !getCategories().some((c) => c.name === catEditingColor)
+  ) {
+    catEditingColor = null;
+  }
+  renderCatSheet();
 }
 
 /** Open the Category Manager tray. */
@@ -207,8 +219,7 @@ export function initCategoryManager() {
 
   $("catAddBtn").addEventListener("click", () => {
     if (busyAction) return;
-    const raw = $("catNameInput").value.slice(0, CAT_MAX);
-    const res = addCategory(raw, newCatColor);
+    const res = addCategory($("catNameInput").value, newCatColor);
 
     if (!res.ok) {
       toast(res.error || "Enter a category name");

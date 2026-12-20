@@ -122,6 +122,10 @@ export function closeTray(id) {
   removed.onClose?.();
 
   // Un-occlude the new topmost tray if one remains on the stack.
+  const topSheet =
+    trayStack.length > 0
+      ? $(trayStack[trayStack.length - 1].id)?.querySelector(".sheet")
+      : null;
   if (trayStack.length > 0) {
     const top = trayStack[trayStack.length - 1];
     $(top.id)?.classList.remove("tray-occluded");
@@ -132,7 +136,8 @@ export function closeTray(id) {
   if (
     trigger &&
     trigger.isConnected &&
-    !trigger.closest(".hidden, .tray-occluded")
+    !trigger.closest(".hidden, .tray-occluded") &&
+    (!topSheet || topSheet.contains(trigger))
   ) {
     trigger.focus({ preventScroll: true });
   }

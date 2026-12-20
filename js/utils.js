@@ -82,8 +82,20 @@ export function toLocalInput(ms) {
 /** Parse a local `YYYY-MM-DDTHH:mm` string into epoch ms, or null if invalid/empty. */
 export function parseLocalInput(val) {
   if (!val || typeof val !== "string") return null;
-  const ms = new Date(val).getTime();
-  return Number.isNaN(ms) ? null : ms;
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(val);
+  if (!match) return null;
+  const [, y, m, d, hh, mm] = match.map(Number);
+  const date = new Date(y, m - 1, d, hh, mm, 0, 0);
+  if (
+    date.getFullYear() !== y ||
+    date.getMonth() !== m - 1 ||
+    date.getDate() !== d ||
+    date.getHours() !== hh ||
+    date.getMinutes() !== mm
+  ) {
+    return null;
+  }
+  return date.getTime();
 }
 
 /** Format a duration pill label between two epoch millisecond timestamps. */
@@ -106,7 +118,7 @@ export function formatDurationLabel(startMs, endMs) {
 }
 
 /** Format a Date into short weekday + month + day string. */
-function formatDayShort(date) {
+export function formatDayShort(date) {
   return date.toLocaleDateString(undefined, {
     weekday: "short",
     month: "short",
@@ -132,14 +144,14 @@ export function dateLabel(val) {
 
 /** Human-readable start/end schedule summary for task and subtask list rows. */
 export function rangeLabel(item) {
-  const s = item?.startDue || "";
-  const e = item?.endDue || "";
+  const s = parseLocalInput(item?.startDue) != null ? item.startDue : "";
+  const e = parseLocalInput(item?.endDue) != null ? item.endDue : "";
   if (!s && !e) return "No planned dates";
   if (s && !e) return dateLabel(s);
   if (!s && e) return `Ends ${dateLabel(e)}`;
 
-  const ds = new Date(s);
-  const de = new Date(e);
+  const ds = new Date(parseLocalInput(s));
+  const de = new Date(parseLocalInput(e));
   const sameDay =
     ds.getFullYear() === de.getFullYear() &&
     ds.getMonth() === de.getMonth() &&
@@ -162,6 +174,29 @@ export function validateStartEnd(startStr, endStr) {
   return { valid: true, message: "" };
 }
 
+/** Check whether optional subtask start/end timestamps fall within optional parent bounds. */
+function checkRangeWithinBounds(pStart, pEnd, sStart, sEnd, messages) {
+  if (pStart != null) {
+    if (sStart != null && sStart < pStart) {
+      return { valid: false, message: messages.startBefore };
+    }
+    if (sEnd != null && sEnd < pStart) {
+      return { valid: false, message: messages.endBefore };
+    }
+  }
+
+  if (pEnd != null) {
+    if (sStart != null && sStart > pEnd) {
+      return { valid: false, message: messages.startAfter };
+    }
+    if (sEnd != null && sEnd > pEnd) {
+      return { valid: false, message: messages.endAfter };
+    }
+  }
+
+  return { valid: true, message: "" };
+}
+
 /**
  * Validate a subtask's schedule against both its own range and its parent task's
  * scheduled start/end boundaries.
@@ -172,42 +207,18 @@ export function validateSubtaskAgainstParent(parent, subStartStr, subEndStr) {
 
   if (!parent) return { valid: true, message: "" };
 
-  const pStart = parseLocalInput(parent.startDue);
-  const pEnd = parseLocalInput(parent.endDue);
-  const sStart = parseLocalInput(subStartStr);
-  const sEnd = parseLocalInput(subEndStr);
-
-  if (pStart != null) {
-    if (sStart != null && sStart < pStart) {
-      return {
-        valid: false,
-        message: "Subtask start cannot be before main task start",
-      };
-    }
-    if (sEnd != null && sEnd < pStart) {
-      return {
-        valid: false,
-        message: "Subtask end cannot be before main task start",
-      };
-    }
-  }
-
-  if (pEnd != null) {
-    if (sStart != null && sStart > pEnd) {
-      return {
-        valid: false,
-        message: "Subtask start cannot be after main task end",
-      };
-    }
-    if (sEnd != null && sEnd > pEnd) {
-      return {
-        valid: false,
-        message: "Subtask end cannot be after main task end",
-      };
-    }
-  }
-
-  return { valid: true, message: "" };
+  return checkRangeWithinBounds(
+    parseLocalInput(parent.startDue),
+    parseLocalInput(parent.endDue),
+    parseLocalInput(subStartStr),
+    parseLocalInput(subEndStr),
+    {
+      startBefore: "Subtask start cannot be before main task start",
+      endBefore: "Subtask end cannot be before main task start",
+      startAfter: "Subtask start cannot be after main task end",
+      endAfter: "Subtask end cannot be after main task end",
+    },
+  );
 }
 
 /**
@@ -226,38 +237,19 @@ export function validateParentAgainstSubtasks(
   const pEnd = parseLocalInput(parentEndStr);
 
   for (const sub of subs) {
-    const sStart = parseLocalInput(sub.startDue);
-    const sEnd = parseLocalInput(sub.endDue);
-
-    if (pStart != null) {
-      if (sStart != null && sStart < pStart) {
-        return {
-          valid: false,
-          message: `Subtask "${sub.title}" starts before this time`,
-        };
-      }
-      if (sEnd != null && sEnd < pStart) {
-        return {
-          valid: false,
-          message: `Subtask "${sub.title}" ends before this time`,
-        };
-      }
-    }
-
-    if (pEnd != null) {
-      if (sStart != null && sStart > pEnd) {
-        return {
-          valid: false,
-          message: `Subtask "${sub.title}" starts after this time`,
-        };
-      }
-      if (sEnd != null && sEnd > pEnd) {
-        return {
-          valid: false,
-          message: `Subtask "${sub.title}" ends after this time`,
-        };
-      }
-    }
+    const check = checkRangeWithinBounds(
+      pStart,
+      pEnd,
+      parseLocalInput(sub.startDue),
+      parseLocalInput(sub.endDue),
+      {
+        startBefore: `Subtask "${sub.title}" starts before this time`,
+        endBefore: `Subtask "${sub.title}" ends before this time`,
+        startAfter: `Subtask "${sub.title}" starts after this time`,
+        endAfter: `Subtask "${sub.title}" ends after this time`,
+      },
+    );
+    if (!check.valid) return check;
   }
 
   return { valid: true, message: "" };

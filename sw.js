@@ -1,4 +1,4 @@
-const CACHE_NAME = "delta-v-3";
+const CACHE_NAME = "delta-v-5";
 const ASSETS = [
   "./",
   "./index.html",
@@ -15,6 +15,7 @@ const ASSETS = [
   "./js/sheets/pickerSheet.js",
   "./js/sheets/taskSheet.js",
   "./js/sheets/trayManager.js",
+  "./js/sheets/workspaceSheet.js",
   "./manifest.webmanifest",
   "./images/favicon.ico",
   "./images/icon-192.png",
@@ -30,9 +31,9 @@ self.addEventListener("install", (event) => {
         cache.addAll(
           ASSETS.map((url) => new Request(url, { cache: "no-store" })),
         ),
-      ),
+      )
+      .then(() => self.skipWaiting()),
   );
-  self.skipWaiting();
 });
 
 // Clean up any stale cache buckets and take control of open clients on activate.

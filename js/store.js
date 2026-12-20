@@ -13,9 +13,11 @@ import {
   DESC_MAX,
   NAME_MAX,
   REORDER_LAYOUT_STORAGE_KEY,
+  STORAGE_KEYS,
   TASKS_STORAGE_KEY,
   UNCATEGORIZED_COLOR,
   UNCATEGORIZED_NAME,
+  WORKSPACES_STORAGE_KEY,
 } from "./constants.js";
 import {
   generateId,
@@ -28,6 +30,7 @@ import {
 /** In-memory application state synchronized with localStorage. */
 let tasks = [];
 let categories = [];
+let workspaces = [];
 let reorderMode = false;
 let collapsedCategories = new Set();
 
@@ -143,6 +146,19 @@ function normalizeTask(raw, seenTaskIds) {
   };
 }
 
+/** Normalize a raw workspace object loaded from storage. */
+function normalizeWorkspace(raw, seenWorkspaceIds) {
+  if (!raw || typeof raw !== "object") return null;
+  const name = normalizeSingleLine(raw.name, NAME_MAX);
+  if (!name) return null;
+
+  return {
+    id: ensureUniqueId(raw.id, seenWorkspaceIds),
+    name,
+    done: Boolean(raw.done),
+  };
+}
+
 /** Ensure the reserved "Uncategorized" entry is present and deduplicated. */
 function normalizeCategories(rawList) {
   const seen = new Set();
@@ -224,6 +240,16 @@ function persistCollapsedCategories() {
   );
 }
 
+/** Persist workspaces to localStorage. */
+function persistWorkspaces() {
+  return persistItem(
+    WORKSPACES_STORAGE_KEY,
+    JSON.stringify(workspaces),
+    "workspaces",
+    "Could not save workspaces to device storage",
+  );
+}
+
 /** Execute a task mutation atomically, rolling back in-memory state if persistence fails. */
 function commitTasksMutation(mutate, getExpandCat = null) {
   const prevTasksJson = JSON.stringify(tasks);
@@ -258,6 +284,23 @@ function commitCategoriesMutation(mutate) {
   const res = persistCategories();
   if (!res.ok) {
     categories = JSON.parse(prevCatsJson);
+    return res;
+  }
+  return { ...outcome, ...res };
+}
+
+/** Execute a workspace mutation atomically, rolling back in-memory state if persistence fails. */
+function commitWorkspacesMutation(mutate) {
+  const prevWorkspacesJson = JSON.stringify(workspaces);
+  const outcome = mutate();
+  if (!outcome.ok) {
+    workspaces = JSON.parse(prevWorkspacesJson);
+    return outcome;
+  }
+
+  const res = persistWorkspaces();
+  if (!res.ok) {
+    workspaces = JSON.parse(prevWorkspacesJson);
     return res;
   }
   return { ...outcome, ...res };
@@ -384,6 +427,35 @@ export function loadState() {
   } catch {
     collapsedCategories = new Set();
   }
+
+  try {
+    const rawWorkspaces = JSON.parse(
+      localStorage.getItem(WORKSPACES_STORAGE_KEY),
+    );
+    const workspaceIds = new Set();
+    workspaces = Array.isArray(rawWorkspaces)
+      ? rawWorkspaces
+          .map((w) => normalizeWorkspace(w, workspaceIds))
+          .filter(Boolean)
+      : [];
+  } catch {
+    workspaces = [];
+  }
+}
+
+/** Return the approximate UTF-16 storage footprint of all delta-v localStorage keys. */
+export function getStorageUsageBytes() {
+  let bytes = 0;
+  try {
+    for (const key of STORAGE_KEYS) {
+      const value = localStorage.getItem(key) || "";
+      bytes += value.length * 2;
+    }
+    return { ok: true, bytes };
+  } catch (err) {
+    console.error("Failed to read localStorage usage:", err);
+    return { ok: false, error: "Local storage usage unavailable" };
+  }
 }
 
 /** Serialize the complete persisted app state for a portable backup. */
@@ -394,6 +466,7 @@ export function exportState() {
     exportedAt: new Date().toISOString(),
     tasks,
     categories,
+    workspaces,
     reorderMode,
     collapsedCategories: [...collapsedCategories],
   };
@@ -408,18 +481,32 @@ export function importState(raw) {
     return { ok: false, error: "Backup is missing tasks or categories" };
   }
 
+  let stored;
+  try {
+    stored = STORAGE_KEYS.map((key) => [key, localStorage.getItem(key)]);
+  } catch (err) {
+    console.error("Failed to read current storage before backup import:", err);
+    return { ok: false, error: "Could not access device storage" };
+  }
+
   const previous = {
     tasks: JSON.stringify(tasks),
     categories: JSON.stringify(categories),
+    workspaces: JSON.stringify(workspaces),
     reorderMode,
     collapsedCategories: [...collapsedCategories],
-    stored: [TASKS_STORAGE_KEY, CATEGORIES_STORAGE_KEY, REORDER_LAYOUT_STORAGE_KEY, COLLAPSED_CATS_STORAGE_KEY]
-      .map((key) => [key, localStorage.getItem(key)]),
+    stored,
   };
 
   const taskIds = new Set();
   tasks = raw.tasks.map((task) => normalizeTask(task, taskIds)).filter(Boolean);
   categories = normalizeCategories(raw.categories);
+  const workspaceIds = new Set();
+  workspaces = Array.isArray(raw.workspaces)
+    ? raw.workspaces
+        .map((workspace) => normalizeWorkspace(workspace, workspaceIds))
+        .filter(Boolean)
+    : [];
   const catNames = new Set(categories.map((category) => category.name));
   for (const task of tasks) {
     if (!catNames.has(task.category)) task.category = UNCATEGORIZED_NAME;
@@ -434,6 +521,7 @@ export function importState(raw) {
   const results = [
     persistTasks(),
     persistCategories(),
+    persistWorkspaces(),
     persistReorderMode(),
     persistCollapsedCategories(),
   ];
@@ -449,6 +537,7 @@ export function importState(raw) {
     }
     tasks = JSON.parse(previous.tasks);
     categories = JSON.parse(previous.categories);
+    workspaces = JSON.parse(previous.workspaces);
     reorderMode = previous.reorderMode;
     collapsedCategories = new Set(previous.collapsedCategories);
     return failure;
@@ -529,10 +618,12 @@ export function getCategoryColor(categoryName) {
 
 /** Create and persist a new main task. */
 export function createTask({ title, category, startDue, endDue, description }) {
+  const cleanTitle = normalizeSingleLine(title, NAME_MAX);
+  if (!cleanTitle) return { ok: false, error: "Enter a task name" };
   const safeCat = resolveCategoryName(category);
   const task = {
     id: generateId(),
-    title: normalizeSingleLine(title, NAME_MAX),
+    title: cleanTitle,
     category: safeCat,
     startDue: startDue || "",
     endDue: endDue || "",
@@ -561,7 +652,9 @@ export function updateTask(taskId, updates) {
       const prevCat = task.category;
 
       if (updates.title !== undefined) {
-        task.title = normalizeSingleLine(updates.title, NAME_MAX);
+        const cleanTitle = normalizeSingleLine(updates.title, NAME_MAX);
+        if (!cleanTitle) return { ok: false, error: "Enter a task name" };
+        task.title = cleanTitle;
       }
       if (updates.category !== undefined) {
         task.category = resolveCategoryName(updates.category);
@@ -643,13 +736,15 @@ export function createSubtask(parentId, { title, startDue, endDue, description }
   if (!reorderMode) {
     return { ok: false, error: "Turn on reorder layout to add subtasks" };
   }
+  const cleanTitle = normalizeSingleLine(title, NAME_MAX);
+  if (!cleanTitle) return { ok: false, error: "Enter a subtask name" };
   return commitTasksMutation(() => {
     const parent = getTaskById(parentId);
     if (!parent) return { ok: false, error: "Parent task no longer exists" };
 
     const sub = {
       id: generateId(),
-      title: normalizeSingleLine(title, NAME_MAX),
+      title: cleanTitle,
       startDue: startDue || "",
       endDue: endDue || "",
       description: normalizeMultiline(description, DESC_MAX),
@@ -668,7 +763,9 @@ export function updateSubtask(taskId, subId, updates) {
     if (!task || !sub) return { ok: false, error: "Subtask no longer exists" };
 
     if (updates.title !== undefined) {
-      sub.title = normalizeSingleLine(updates.title, NAME_MAX);
+      const cleanTitle = normalizeSingleLine(updates.title, NAME_MAX);
+      if (!cleanTitle) return { ok: false, error: "Enter a subtask name" };
+      sub.title = cleanTitle;
     }
     if (updates.startDue !== undefined) sub.startDue = updates.startDue || "";
     if (updates.endDue !== undefined) sub.endDue = updates.endDue || "";
@@ -773,8 +870,12 @@ export function convertTaskToSubtask(taskId, targetTaskId, targetIndex = null) {
       if (!bounds.valid) return { ok: false, error: bounds.message };
 
       tasks.splice(taskIdx, 1);
+      const subId = ensureUniqueId(
+        task.id,
+        new Set(target.subs.map((s) => s.id)),
+      );
       const sub = {
-        id: task.id,
+        id: subId,
         title: task.title,
         startDue: task.startDue || "",
         endDue: task.endDue || "",
@@ -809,8 +910,12 @@ export function promoteSubtaskToTask(
 
       safeCat = resolveCategoryName(targetCategory || source.category);
       const [sub] = source.subs.splice(subIdx, 1);
+      const promotedId = ensureUniqueId(
+        sub.id,
+        new Set(tasks.map((t) => t.id)),
+      );
       const task = {
-        id: sub.id,
+        id: promotedId,
         title: sub.title,
         category: safeCat,
         startDue: sub.startDue || "",
@@ -1002,6 +1107,9 @@ export function deleteCategory(name) {
   if (isReservedCategory(name)) {
     return { ok: false, error: `"${UNCATEGORIZED_NAME}" cannot be deleted` };
   }
+  if (!categories.some((c) => c.name === name)) {
+    return { ok: false, error: "Category no longer exists" };
+  }
 
   const prevCatsJson = JSON.stringify(categories);
   const prevTasksJson = JSON.stringify(tasks);
@@ -1051,4 +1159,66 @@ export function deleteCategory(name) {
   }
 
   return { ok: true, movedCount };
+}
+
+/** Return the in-memory list of all workspaces. */
+export function getWorkspaces() {
+  return workspaces;
+}
+
+/** Find a workspace by ID, or return null if missing. */
+export function getWorkspaceById(workspaceId) {
+  return workspaces.find((w) => w.id === workspaceId) || null;
+}
+
+/** Create and persist a new workspace. */
+export function createWorkspace({ name }) {
+  const cleanName = normalizeSingleLine(name, NAME_MAX);
+  if (!cleanName) return { ok: false, error: "Enter a workspace name" };
+  const workspace = {
+    id: generateId(),
+    name: cleanName,
+    done: false,
+  };
+  return commitWorkspacesMutation(() => {
+    workspaces.push(workspace);
+    return { ok: true, workspace };
+  });
+}
+
+/** Rename and persist an existing workspace. */
+export function updateWorkspace(workspaceId, updates) {
+  return commitWorkspacesMutation(() => {
+    const workspace = getWorkspaceById(workspaceId);
+    if (!workspace) return { ok: false, error: "Workspace no longer exists" };
+
+    if (updates.name !== undefined) {
+      const cleanName = normalizeSingleLine(updates.name, NAME_MAX);
+      if (!cleanName) return { ok: false, error: "Enter a workspace name" };
+      workspace.name = cleanName;
+    }
+    return { ok: true };
+  });
+}
+
+/** Toggle a workspace's checkbox state in place. */
+export function toggleWorkspaceDone(workspaceId, done) {
+  return commitWorkspacesMutation(() => {
+    const workspace = getWorkspaceById(workspaceId);
+    if (!workspace) return { ok: false, error: "Workspace no longer exists" };
+    workspace.done = Boolean(done);
+    return { ok: true };
+  });
+}
+
+/** Delete a workspace by ID. */
+export function deleteWorkspace(workspaceId) {
+  return commitWorkspacesMutation(() => {
+    const prevLen = workspaces.length;
+    workspaces = workspaces.filter((w) => w.id !== workspaceId);
+    if (workspaces.length === prevLen) {
+      return { ok: false, error: "Workspace was already deleted" };
+    }
+    return { ok: true };
+  });
 }

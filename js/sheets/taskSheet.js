@@ -138,6 +138,11 @@ function setFieldPreview(previewId, countId, value, placeholder, max) {
   updateCharCount(countEl, text, max);
 }
 
+/** Refresh dynamic category chips if the task form sheet is currently open. */
+export function refreshTaskForm() {
+  syncTaskCategoryChips();
+}
+
 /** Sync category chips when the shared form tray is open in a main-task mode. */
 function syncTaskCategoryChips() {
   const cfg = MODE_CONFIG[formState.mode];

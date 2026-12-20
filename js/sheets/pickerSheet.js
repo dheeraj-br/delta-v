@@ -2,7 +2,7 @@
  * Mobile scroll-snap wheel date & time picker tray.
  */
 
-import { $, esc, shiftDay, toDayStr } from "../utils.js";
+import { $, esc, formatDayShort, shiftDay, toDayStr } from "../utils.js";
 import { bindTrayClose, closeTray, openTray } from "./trayManager.js";
 
 const ROW_HEIGHT = 36;
@@ -12,6 +12,7 @@ let dtState = {
   todayStr: "",
   cols: {},
   onApply: null,
+  openRafId: null,
 };
 
 /** Build a 181-day option array centered around `centerDayStr`. */
@@ -28,11 +29,7 @@ function buildDaysList(centerDayStr, todayStr) {
     else if (ds === tomorrowStr) label = "Tomorrow";
     else {
       const [y, m, d] = ds.split("-").map(Number);
-      label = new Date(y, m - 1, d).toLocaleDateString(undefined, {
-        weekday: "short",
-        month: "short",
-        day: "numeric",
-      });
+      label = formatDayShort(new Date(y, m - 1, d, 12, 0, 0, 0));
     }
     days.push({ val: ds, label });
   }
@@ -135,8 +132,12 @@ function buildWheelColumn(items, activeIdx, label, cls = "") {
   };
 }
 
-/** Clear any pending debounce timers across all mounted wheel columns. */
+/** Clear any pending debounce timers and scheduled open animation frames. */
 function clearWheelTimers() {
+  if (dtState.openRafId != null) {
+    cancelAnimationFrame(dtState.openRafId);
+    dtState.openRafId = null;
+  }
   for (const ctrl of Object.values(dtState.cols)) {
     ctrl?.clearTimer?.();
   }
@@ -202,7 +203,7 @@ export function openDateTimePicker({
   const initDay = toDayStr(baseMs);
   const days = buildDaysList(initDay, todayStr);
 
-  dtState = { days, todayStr, cols: {}, onApply };
+  dtState = { days, todayStr, cols: {}, onApply, openRafId: null };
   $("dtSheetTitle").textContent = title;
 
   const quick = [
@@ -259,7 +260,8 @@ export function openDateTimePicker({
   });
 
   // Defer initial wheel scroll positioning until after the sheet is visible in layout.
-  requestAnimationFrame(() => {
+  dtState.openRafId = requestAnimationFrame(() => {
+    dtState.openRafId = null;
     dayCol.setIdx(dayIdx);
     hCol.setIdx(hIdx);
     mCol.setIdx(mIdx);

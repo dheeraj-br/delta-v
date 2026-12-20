@@ -122,12 +122,20 @@ export function initModalSheets() {
 
   // Normalize single-line inputs on input, clamp length, and refresh the live counter.
   popoutInput.addEventListener("input", () => {
-    if (!popoutState.multiline) {
-      const clean = popoutInput.value.replace(/[\r\n]+/g, " ");
-      if (clean !== popoutInput.value) popoutInput.value = clean;
+    const prevValue = popoutInput.value;
+    const prevStart = popoutInput.selectionStart;
+    let nextValue = popoutState.multiline
+      ? prevValue
+      : prevValue.replace(/[\r\n]+/g, " ");
+    if (nextValue.length > popoutState.max) {
+      nextValue = nextValue.slice(0, popoutState.max);
     }
-    if (popoutInput.value.length > popoutState.max) {
-      popoutInput.value = popoutInput.value.slice(0, popoutState.max);
+    if (nextValue !== prevValue) {
+      popoutInput.value = nextValue;
+      if (prevStart != null) {
+        const nextPos = Math.min(prevStart, nextValue.length);
+        popoutInput.setSelectionRange(nextPos, nextPos);
+      }
     }
     updateCharCount($("textPopoutCount"), popoutInput.value, popoutState.max);
   });

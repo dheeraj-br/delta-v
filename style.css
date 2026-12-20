@@ -103,9 +103,16 @@ button:focus-visible,
 input[type="checkbox"]:focus-visible,
 .task-content:focus-visible,
 .sub-content:focus-visible,
+.workspace-content:focus-visible,
 .cat-swatch.custom:focus-within {
   outline: 2px solid var(--blue);
   outline-offset: 2px;
+}
+
+.wheel-col:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+  border-radius: 10px;
 }
 
 #catNameInput:focus-visible {
@@ -547,11 +554,6 @@ input[type="checkbox"]:focus-visible,
   flex: 1;
   min-width: 0;
   min-height: 38px;
-}
-
-.composer-trigger:focus-visible {
-  outline: 2px solid var(--blue);
-  outline-offset: 2px;
 }
 
 @keyframes commentFadeSlideUp {
@@ -1116,6 +1118,64 @@ body.is-dragging {
   font-weight: var(--weight-regular);
 }
 
+/* Workspaces list cards & detail actions */
+.workspace-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 12px 18px;
+}
+
+.workspace-list .empty {
+  margin: 4px 0;
+}
+
+.workspace-card {
+  --accent: var(--blue);
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 14px 14px;
+}
+
+.workspace-content {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+  border-radius: 10px;
+  padding: 2px 6px;
+  margin: -2px -6px;
+  transition: background 0.12s;
+}
+
+.workspace-content:active {
+  background: var(--surface2);
+}
+
+.workspace-title {
+  font-size: 20px;
+  line-height: 1.35;
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.02em;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.workspace-card.done .workspace-title {
+  text-decoration: line-through;
+  color: var(--text-done);
+}
+
+.workspace-detail-body {
+  padding: 24px 16px 36px;
+}
+
+.workspace-detail-actions {
+  display: grid;
+  gap: 12px;
+}
+
 /* Mobile grouped form cards & shared input boxes */
 .card-group {
   background: var(--surface);
@@ -1600,6 +1660,24 @@ body.is-dragging {
   margin-left: auto;
 }
 
+.sheet-menu-item:first-child {
+  border-top: 0;
+}
+
+.sheet-menu-item:active:not(:disabled),
+.sheet-menu-item:hover:not(:disabled) {
+  background: var(--surface2);
+}
+
+.sheet-menu-item:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.sheet-menu-item.danger {
+  color: var(--red);
+}
+
 .data-usage {
   padding: 13px 14px 14px;
   color: var(--muted);
@@ -1634,24 +1712,6 @@ body.is-dragging {
   border-radius: inherit;
   background: var(--muted);
   transition: width 0.2s ease;
-}
-
-.sheet-menu-item:first-child {
-  border-top: 0;
-}
-
-.sheet-menu-item:active:not(:disabled),
-.sheet-menu-item:hover:not(:disabled) {
-  background: var(--surface2);
-}
-
-.sheet-menu-item:disabled {
-  opacity: 0.3;
-  cursor: not-allowed;
-}
-
-.sheet-menu-item.danger {
-  color: var(--red);
 }
 
 .menu-switch {

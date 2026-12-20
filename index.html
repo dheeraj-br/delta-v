@@ -141,6 +141,54 @@
           </article>
         </div>
       </section>
+      <!-- Workspaces List View -->
+      <section id="workspacesView" class="hidden">
+        <div class="top detail-top">
+          <div class="detail-top-left">
+            <button class="btn" type="button" id="workspacesBackBtn">← Back</button>
+          </div>
+          <div class="detail-top-actions">
+            <button
+              class="icon-btn"
+              id="workspacesMenuBtn"
+              type="button"
+              aria-label="Workspace options"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+            >
+              ⋮
+            </button>
+          </div>
+        </div>
+        <div class="list-wrap workspace-list" id="workspacesList"></div>
+      </section>
+
+      <!-- Workspace Actions View -->
+      <section id="workspaceDetailView" class="hidden" aria-label="Workspace actions">
+        <div class="top detail-top">
+          <div class="detail-top-left">
+            <button class="btn" type="button" id="workspaceDetailBackBtn">← Back</button>
+          </div>
+        </div>
+        <div class="workspace-detail-body">
+          <div class="workspace-detail-actions">
+            <button
+              class="btn sheet-danger-btn"
+              type="button"
+              id="workspaceRenameBtn"
+            >
+              Rename workspace
+            </button>
+            <button
+              class="btn danger sheet-danger-btn"
+              type="button"
+              id="workspaceDeleteBtn"
+            >
+              Delete workspace
+            </button>
+          </div>
+        </div>
+      </section>
     </main>
 
     <!-- Main List Top-Down Menu Tray (Add task & Reorder layout) -->
@@ -168,6 +216,9 @@
               <span class="menu-switch" aria-hidden="true">
                 <span class="menu-switch-thumb"></span>
               </span>
+            </button>
+            <button class="sheet-menu-item" type="button" id="menuWorkspacesBtn">
+              <span>Workspaces</span>
             </button>
             <button class="sheet-menu-item" type="button" id="menuExportBtn">
               <span>Export app data</span>
@@ -212,6 +263,71 @@
             >
               Delete task
             </button>
+          </div>
+        </div>
+        <div class="sheet-handle"></div>
+      </div>
+    </div>
+
+    <!-- Workspaces Header Menu Tray -->
+    <div class="sheet-backdrop hidden" id="workspacesMenuSheet">
+      <div
+        class="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Workspace menu"
+      >
+        <div class="sheet-head">
+          <span class="sheet-title">Workspaces</span>
+          <button class="btn sm ghost" type="button" id="closeWorkspacesMenuSheet">
+            Close
+          </button>
+        </div>
+        <div class="sheet-body">
+          <div class="sheet-menu-group">
+            <button class="sheet-menu-item" type="button" id="workspacesAddBtn">
+              <span>Add new workspace</span>
+            </button>
+          </div>
+        </div>
+        <div class="sheet-handle"></div>
+      </div>
+    </div>
+
+    <!-- Shared Add / Rename Workspace Top-Down Tray -->
+    <div class="sheet-backdrop hidden" id="workspaceFormSheet">
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="New workspace">
+        <div class="sheet-head">
+          <button class="btn sm ghost" type="button" id="closeWorkspaceFormSheet">
+            Cancel
+          </button>
+          <span class="sheet-title" id="workspaceFormSheetTitle">New workspace</span>
+          <button class="btn sm primary" type="button" id="saveWorkspaceFormBtn">
+            Add
+          </button>
+        </div>
+        <div class="sheet-body">
+          <div class="card-group">
+            <div class="field-row col">
+              <div class="field-head-row">
+                <span class="field-label" id="workspaceFormNameLabel"
+                  >Workspace name</span
+                >
+                <span class="char-count" id="workspaceFormNameCount">0 / 150</span>
+              </div>
+              <button
+                class="field-box field-trigger"
+                type="button"
+                id="workspaceFormNameBtn"
+                aria-labelledby="workspaceFormNameLabel workspaceFormNamePreview"
+              >
+                <span
+                  class="field-preview title-preview empty-val"
+                  id="workspaceFormNamePreview"
+                  >Tap to enter workspace name…</span
+                >
+              </button>
+            </div>
           </div>
         </div>
         <div class="sheet-handle"></div>

@@ -6,6 +6,7 @@ import {
   getCategories,
   getCategoryColor,
   getTasks,
+  getWorkspaces,
   isCategoryCollapsed,
   isReorderMode,
 } from "./store.js";
@@ -44,7 +45,7 @@ function timeFooterHTML(item) {
         : "Has comments";
   const dotHTML =
     hasDesc || hasComments
-      ? `<span class="desc-dot" title="${indicatorLabel}" aria-label="${indicatorLabel}"></span>`
+      ? `<span class="desc-dot" role="img" title="${indicatorLabel}" aria-label="${indicatorLabel}"></span>`
       : "";
   return `${dotHTML}<span class="due">${esc(rangeLabel(item))}</span>`;
 }
@@ -147,5 +148,30 @@ export function renderTaskList(container) {
         <div class="timeline ${collapsed ? "hidden" : ""}" data-category="${esc(name)}">${items.map((t) => taskHTML(t, locked)).join("")}</div>
       </section>`;
     })
+    .join("");
+}
+
+/** Render the list of workspaces as full-width bordered card items with checkboxes. */
+export function renderWorkspaceList(container) {
+  if (!container) return;
+  const workspaces = getWorkspaces();
+
+  if (!workspaces.length) {
+    container.innerHTML =
+      '<div class="empty">No workspaces yet. Open <strong>⋮</strong> to add your first workspace.</div>';
+    return;
+  }
+
+  container.innerHTML = workspaces
+    .map(
+      (workspace) => `<article class="workspace-card ${workspace.done ? "done" : ""}" data-workspace-id="${esc(workspace.id)}">
+        <div class="task-main">
+          <input class="check workspace-check" type="checkbox" ${workspace.done ? "checked" : ""} aria-label="Mark ${esc(workspace.name)} complete" />
+          <div class="workspace-content" role="button" tabindex="0" aria-label="Open ${esc(workspace.name)}">
+            <div class="workspace-title">${esc(workspace.name)}</div>
+          </div>
+        </div>
+      </article>`,
+    )
     .join("");
 }
