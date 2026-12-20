@@ -771,6 +771,31 @@ export function updateCategoryColor(name, color) {
   return persistCategories();
 }
 
+/** Reorder categories in any user-defined order (when layout is unlocked). */
+export function reorderCategories(orderedNames) {
+  if (layoutLocked) return { ok: false, error: "Unlock layout to rearrange categories" };
+  if (!Array.isArray(orderedNames) || orderedNames.length === 0) {
+    return { ok: false, error: "Invalid category order" };
+  }
+
+  const byName = new Map(categories.map((c) => [c.name, c]));
+  const seen = new Set();
+  const reordered = [];
+
+  for (const name of orderedNames) {
+    if (seen.has(name) || !byName.has(name)) continue;
+    seen.add(name);
+    reordered.push(byName.get(name));
+  }
+  // Keep any hidden/empty categories not currently rendered in their original relative order.
+  for (const cat of categories) {
+    if (!seen.has(cat.name)) reordered.push(cat);
+  }
+
+  categories = reordered;
+  return persistCategories();
+}
+
 /**
  * Delete a custom category and reassign any affected tasks to "Uncategorized".
  */

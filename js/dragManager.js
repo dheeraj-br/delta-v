@@ -15,6 +15,7 @@ import {
   moveSubtask,
   moveTask,
   promoteSubtaskToTask,
+  reorderCategories,
   reorderSubtasks,
   reorderTasksInCategory,
 } from "./store.js";
@@ -57,7 +58,20 @@ function placeIndicator(indicatorEl, container, siblings, index) {
  * - `{ mode: "task", targetCategory, container, index, siblings }`
  * - `null` (no valid target)
  */
-function resolveDropTarget(drag, clientX, clientY) {
+function resolveDropTarget(drag, clientX, clientY, listEl) {
+  // 0) Category reordering stays strictly among sibling .section elements.
+  if (drag.kind === "category") {
+    const siblings = [...listEl.querySelectorAll(":scope > .section")].filter(
+      (node) => node !== drag.itemEl,
+    );
+    return {
+      mode: "category",
+      container: listEl,
+      siblings,
+      index: computeInsertIndex(siblings, clientY),
+    };
+  }
+
   // Temporarily look through the dragged element & indicator.
   const el = document.elementFromPoint(clientX, clientY);
   if (!el) return null;
@@ -157,6 +171,12 @@ function resolveDropTarget(drag, clientX, clientY) {
 function commitDrop(drag, drop) {
   if (!drop) return { ok: true, changed: false };
 
+  if (drag.kind === "category") {
+    const names = drop.siblings.map((el) => el.dataset.category);
+    names.splice(drop.index, 0, drag.itemId);
+    return reorderCategories(names);
+  }
+
   if (drag.kind === "task") {
     if (drop.mode === "sub") {
       return convertTaskToSubtask(drag.itemId, drop.targetTaskId, drop.index);
@@ -218,7 +238,7 @@ export function initDragManager(listEl, onRender) {
     const dx = clientX - activeDrag.startX;
     activeDrag.itemEl.style.transform = `translate(${dx}px, ${dy}px)`;
 
-    const drop = resolveDropTarget(activeDrag, clientX, clientY);
+    const drop = resolveDropTarget(activeDrag, clientX, clientY, listEl);
     activeDrag.currentDrop = drop;
 
     if (lastHighlight && lastHighlight !== drop?.container) {
@@ -313,16 +333,24 @@ export function initDragManager(listEl, onRender) {
     const handle = e.target.closest(".drag-handle");
     if (!handle) return;
 
-    const isSub = handle.classList.contains("sub-drag-handle");
-    const itemEl = handle.closest(isSub ? ".subtask" : ".task");
+    const isCategory = handle.classList.contains("category-drag-handle");
+    const isSub = !isCategory && handle.classList.contains("sub-drag-handle");
+    const itemEl = handle.closest(
+      isCategory ? ".section" : isSub ? ".subtask" : ".task",
+    );
     if (!itemEl) return;
 
-    const itemId = isSub ? itemEl.dataset.sub : itemEl.dataset.id;
+    const itemId = isCategory
+      ? itemEl.dataset.category
+      : isSub
+        ? itemEl.dataset.sub
+        : itemEl.dataset.id;
     const sourceTaskId = isSub ? itemEl.closest(".task")?.dataset.id : null;
-    const sourceCategory = !isSub
-      ? itemEl.closest(".section")?.dataset.category
-      : null;
-    if (!itemId || (isSub && !sourceTaskId) || (!isSub && !sourceCategory)) {
+    const sourceCategory =
+      !isCategory && !isSub
+        ? itemEl.closest(".section")?.dataset.category
+        : null;
+    if (!itemId || (isSub && !sourceTaskId) || (!isCategory && !isSub && !sourceCategory)) {
       return;
     }
 
@@ -340,12 +368,12 @@ export function initDragManager(listEl, onRender) {
 
     activeDrag = {
       pointerId: e.pointerId,
-      kind: isSub ? "sub" : "task",
+      kind: isCategory ? "category" : isSub ? "sub" : "task",
       itemEl,
       itemId,
       sourceTaskId,
       sourceCategory,
-      hasSubs: !isSub && itemEl.dataset.hasSubs === "true",
+      hasSubs: !isCategory && !isSub && itemEl.dataset.hasSubs === "true",
       startX: e.clientX,
       startY: e.clientY,
       lastClientX: e.clientX,
@@ -361,9 +389,33 @@ export function initDragManager(listEl, onRender) {
     activeDrag.rafId = requestAnimationFrame(stepAutoScroll);
   });
 
-  /** Move a task or subtask up/down by one slot via keyboard arrow keys. */
+  /** Move a category, task, or subtask up/down by one slot via keyboard arrow keys. */
   function handleKeyboardReorder(handle, dir) {
     if (isLayoutLocked()) return;
+    if (handle.classList.contains("category-drag-handle")) {
+      const sectionEl = handle.closest(".section");
+      if (!sectionEl) return;
+      const sections = [...listEl.querySelectorAll(":scope > .section")];
+      const names = sections.map((el) => el.dataset.category);
+      const name = sectionEl.dataset.category;
+      const idx = names.indexOf(name);
+      const nextIdx = idx + dir;
+      if (idx === -1 || nextIdx < 0 || nextIdx >= names.length) return;
+      [names[idx], names[nextIdx]] = [names[nextIdx], names[idx]];
+      const res = reorderCategories(names);
+      if (!res.ok) {
+        toast(res.error);
+        return;
+      }
+      onRender();
+      listEl
+        .querySelector(
+          `.section[data-category="${CSS.escape(name)}"] .category-drag-handle`,
+        )
+        ?.focus();
+      return;
+    }
+
     const isSub = handle.classList.contains("sub-drag-handle");
     const itemEl = handle.closest(isSub ? ".subtask" : ".task");
     if (!itemEl) return;

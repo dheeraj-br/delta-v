@@ -909,6 +909,29 @@ body.is-dragging .layout-unlocked .subtasks:empty {
   border-radius: 10px;
 }
 
+.section-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.section-head .section-toggle {
+  flex: 1;
+  min-width: 0;
+}
+
+.section.dragging {
+  position: relative;
+  z-index: 15;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--surface2) 94%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--line));
+  border-radius: 14px;
+  box-shadow: 0 12px 30px #000b;
+  padding: 6px 8px;
+  margin: -6px -8px;
+}
+
 .task.dragging {
   padding: 14px 9px 16px;
   margin: 0 -10px;

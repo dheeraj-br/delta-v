@@ -129,8 +129,12 @@ export function renderTaskList(container) {
     .map((name) => {
       const items = byCategory.get(name);
       const collapsed = isCategoryCollapsed(name);
+      const catHandleHTML = locked
+        ? ""
+        : `<button class="drag-handle category-drag-handle" type="button" aria-label="Reorder category ${esc(name)}">${DRAG_HANDLE_ICON}</button>`;
       return `<section class="section ${collapsed ? "collapsed" : ""}" style="--accent:${esc(getCategoryColor(name))}" data-category="${esc(name)}">
         <h2 class="section-head">
+          ${catHandleHTML}
           <button
             class="section-toggle"
             type="button"
