@@ -17,12 +17,7 @@ import {
   UNCATEGORIZED_NAME,
 } from "./constants.js";
 import {
-  dueTime,
-  effectiveTaskDueTime,
   generateId,
-  isSubtaskTimestampLocked,
-  isTaskTimestampLocked,
-  normalizeInterleavedOrder,
   normalizeMultiline,
   normalizeSingleLine,
   parseLocalInput,
@@ -227,111 +222,39 @@ function getCategoryTaskSlots(category) {
   return { indices, items };
 }
 
-/** Normalize chronological order for timestamped tasks in `category` while keeping unscheduled slots. */
-function normalizeCategoryTasks(category) {
-  const { indices, items } = getCategoryTaskSlots(category);
-  const normalized = normalizeInterleavedOrder(items, effectiveTaskDueTime);
-  let changed = false;
-  for (let i = 0; i < indices.length; i++) {
-    if (tasks[indices[i]] !== normalized[i]) {
-      tasks[indices[i]] = normalized[i];
-      changed = true;
-    }
-  }
-  return changed;
-}
+/** Insert a main task into `tasks` inside `category` at `targetIndex` (or end if omitted). */
+function insertTaskAtCategoryIndex(task, category, targetIndex = null) {
+  task.category = categories.some((c) => c.name === category)
+    ? category
+    : UNCATEGORIZED_NAME;
+  const { indices } = getCategoryTaskSlots(task.category);
+  const clamped =
+    targetIndex == null
+      ? indices.length
+      : Math.max(0, Math.min(targetIndex, indices.length));
 
-/**
- * Insert `item` into `list`:
- * - Unscheduled items append at the end.
- * - Timestamped items insert chronologically among existing timestamped items
- *   (or at the top if no timestamped items exist yet).
- */
-function insertIntoOrderedList(list, item, getTime) {
-  const next = [...list];
-  const t = getTime(item);
-  if (t === Infinity) {
-    // Unscheduled items always append at the end of the list.
-    next.push(item);
-    return next;
-  }
-
-  // Locate the insertion slot among existing scheduled items without disturbing unscheduled gaps.
-  let firstLaterIdx = -1;
-  let lastLockedIdx = -1;
-  for (let i = 0; i < next.length; i++) {
-    const curTime = getTime(next[i]);
-    if (curTime < Infinity) {
-      lastLockedIdx = i;
-      if (firstLaterIdx === -1 && curTime > t) {
-        firstLaterIdx = i;
-      }
-    }
-  }
-
-  if (lastLockedIdx === -1) {
-    // No scheduled items yet: place the first scheduled item at the top.
-    next.unshift(item);
-  } else if (firstLaterIdx !== -1) {
-    // Insert right before the first scheduled item that occurs later.
-    next.splice(firstLaterIdx, 0, item);
-  } else {
-    // Latest scheduled item so far: insert immediately after the last scheduled item.
-    next.splice(lastLockedIdx + 1, 0, item);
-  }
-  return next;
-}
-
-/** Insert a main task into `tasks` respecting its category's interleaved order. */
-function insertTaskIntoCategory(task) {
-  const { items } = getCategoryTaskSlots(task.category);
-  const t = effectiveTaskDueTime(task);
-  if (t === Infinity || items.length === 0) {
+  if (indices.length === 0) {
     tasks.push(task);
     return;
   }
-
-  // Determine the relative slot inside this category, then splice before its next sibling in `tasks`.
-  const nextItems = insertIntoOrderedList(items, task, effectiveTaskDueTime);
-  const pos = nextItems.indexOf(task);
-  if (pos >= items.length) {
-    tasks.push(task);
+  if (clamped >= indices.length) {
+    tasks.splice(indices[indices.length - 1] + 1, 0, task);
     return;
   }
-  const anchorIdx = tasks.indexOf(items[pos]);
-  if (anchorIdx === -1) {
-    tasks.push(task);
-  } else {
-    tasks.splice(anchorIdx, 0, task);
-  }
+  tasks.splice(indices[clamped], 0, task);
 }
 
-/** Reposition or re-normalize a task within its category when its timestamp lock state changes. */
-function syncTaskOrderAfterTimestampChange(task, prevLocked) {
-  const nextLocked = isTaskTimestampLocked(task);
-  if (!prevLocked && nextLocked) {
-    // Newly scheduled task moves out of its unscheduled slot into chronological position.
-    tasks = tasks.filter((t) => t.id !== task.id);
-    insertTaskIntoCategory(task);
-  } else if (nextLocked) {
-    // Already scheduled task re-sorts across existing scheduled slots in the category.
-    normalizeCategoryTasks(task.category);
-  }
+/** Insert a subtask into `parent.subs` at `targetIndex` (or end if omitted). */
+function insertSubtaskAtIndex(parent, sub, targetIndex = null) {
+  const clamped =
+    targetIndex == null
+      ? parent.subs.length
+      : Math.max(0, Math.min(targetIndex, parent.subs.length));
+  parent.subs.splice(clamped, 0, sub);
 }
 
-/** Verify timestamped items keep their exact relative chronological sequence. */
-function hasSameLockedSequence(beforeList, afterList, getTime) {
-  const lockedBefore = beforeList.filter((item) => getTime(item) < Infinity);
-  const lockedAfter = afterList.filter((item) => getTime(item) < Infinity);
-  if (lockedBefore.length !== lockedAfter.length) return false;
-  return lockedBefore.every((item, idx) => item.id === lockedAfter[idx].id);
-}
-
-/**
- * Validate a proposed ID ordering against `items` and rewrite via `onApply(reordered)`.
- * Ensures a 1-to-1 match and that timestamped items stay in chronological order.
- */
-function reorderWithLockCheck(items, orderedIds, getTime) {
+/** Validate a 1-to-1 ID ordering against `items` and return the reordered array. */
+function reorderByIds(items, orderedIds) {
   if (!Array.isArray(orderedIds) || orderedIds.length !== items.length) {
     return { ok: false, error: "Invalid item order" };
   }
@@ -347,11 +270,14 @@ function reorderWithLockCheck(items, orderedIds, getTime) {
     reordered.push(byId.get(id));
   }
 
-  if (!hasSameLockedSequence(items, reordered, getTime)) {
-    return { ok: false, error: "Timestamped items must keep chronological order" };
-  }
-
   return { ok: true, reordered };
+}
+
+/** Resolve a valid category name, falling back to "Uncategorized". */
+function resolveCategoryName(category) {
+  return categories.some((c) => c.name === category)
+    ? category
+    : UNCATEGORIZED_NAME;
 }
 
 /**
@@ -382,21 +308,6 @@ export function loadState() {
     if (!catNames.has(t.category)) {
       t.category = UNCATEGORIZED_NAME;
       tasksChanged = true;
-    }
-    const normalizedSubs = normalizeInterleavedOrder(t.subs, dueTime);
-    if (normalizedSubs.some((sub, i) => sub !== t.subs[i])) {
-      t.subs = normalizedSubs;
-      tasksChanged = true;
-    }
-  }
-
-  const seenCats = new Set();
-  for (const t of tasks) {
-    if (!seenCats.has(t.category)) {
-      seenCats.add(t.category);
-      if (normalizeCategoryTasks(t.category)) {
-        tasksChanged = true;
-      }
     }
   }
   if (tasksChanged) persistTasks();
@@ -486,9 +397,7 @@ export function getCategoryColor(categoryName) {
 
 /** Create and persist a new main task. */
 export function createTask({ title, category, startDue, endDue, description }) {
-  const safeCat = categories.some((c) => c.name === category)
-    ? category
-    : UNCATEGORIZED_NAME;
+  const safeCat = resolveCategoryName(category);
   const task = {
     id: generateId(),
     title: normalizeSingleLine(title, NAME_MAX),
@@ -500,7 +409,7 @@ export function createTask({ title, category, startDue, endDue, description }) {
     subs: [],
     comments: [],
   };
-  insertTaskIntoCategory(task);
+  insertTaskAtCategoryIndex(task, safeCat, null);
   expandCategory(safeCat);
   const res = persistTasks();
   return { ...res, task };
@@ -512,15 +421,12 @@ export function updateTask(taskId, updates) {
   if (!task) return { ok: false, error: "Task no longer exists" };
 
   const prevCat = task.category;
-  const prevLocked = isTaskTimestampLocked(task);
 
   if (updates.title !== undefined) {
     task.title = normalizeSingleLine(updates.title, NAME_MAX);
   }
   if (updates.category !== undefined) {
-    task.category = categories.some((c) => c.name === updates.category)
-      ? updates.category
-      : UNCATEGORIZED_NAME;
+    task.category = resolveCategoryName(updates.category);
   }
   if (updates.startDue !== undefined) task.startDue = updates.startDue || "";
   if (updates.endDue !== undefined) task.endDue = updates.endDue || "";
@@ -530,10 +436,8 @@ export function updateTask(taskId, updates) {
 
   if (task.category !== prevCat) {
     tasks = tasks.filter((t) => t.id !== task.id);
-    insertTaskIntoCategory(task);
+    insertTaskAtCategoryIndex(task, task.category, null);
     expandCategory(task.category);
-  } else {
-    syncTaskOrderAfterTimestampChange(task, prevLocked);
   }
 
   return persistTasks();
@@ -557,21 +461,29 @@ export function toggleTaskDone(taskId, done) {
   return persistTasks();
 }
 
-/** Reorder tasks within a category (only permitted when layout is unlocked). */
+/** Reorder tasks within a category regardless of timestamps (when layout is unlocked). */
 export function reorderTasksInCategory(category, orderedTaskIds) {
   if (layoutLocked) return { ok: false, error: "Unlock layout to rearrange tasks" };
   const { indices, items } = getCategoryTaskSlots(category);
-  const normalizedItems = normalizeInterleavedOrder(items, effectiveTaskDueTime);
-  const check = reorderWithLockCheck(
-    normalizedItems,
-    orderedTaskIds,
-    effectiveTaskDueTime,
-  );
+  const check = reorderByIds(items, orderedTaskIds);
   if (!check.ok) return check;
 
   for (let i = 0; i < indices.length; i++) {
     tasks[indices[i]] = check.reordered[i];
   }
+  return persistTasks();
+}
+
+/** Move a task to any category at `targetIndex` (handles same-category reorder too). */
+export function moveTask(taskId, targetCategory, targetIndex = null) {
+  if (layoutLocked) return { ok: false, error: "Unlock layout to move tasks" };
+  const idx = tasks.findIndex((t) => t.id === taskId);
+  if (idx === -1) return { ok: false, error: "Task no longer exists" };
+
+  const safeCat = resolveCategoryName(targetCategory);
+  const [task] = tasks.splice(idx, 1);
+  insertTaskAtCategoryIndex(task, safeCat, targetIndex);
+  expandCategory(safeCat);
   return persistTasks();
 }
 
@@ -583,7 +495,6 @@ export function createSubtask(parentId, { title, startDue, endDue, description }
   const parent = getTaskById(parentId);
   if (!parent) return { ok: false, error: "Parent task no longer exists" };
 
-  const parentWasLocked = isTaskTimestampLocked(parent);
   const sub = {
     id: generateId(),
     title: normalizeSingleLine(title, NAME_MAX),
@@ -593,8 +504,7 @@ export function createSubtask(parentId, { title, startDue, endDue, description }
     done: false,
     comments: [],
   };
-  parent.subs = insertIntoOrderedList(parent.subs, sub, dueTime);
-  syncTaskOrderAfterTimestampChange(parent, parentWasLocked);
+  parent.subs.push(sub);
 
   const res = persistTasks();
   return { ...res, sub };
@@ -605,9 +515,6 @@ export function updateSubtask(taskId, subId, updates) {
   const { task, sub } = getSubtaskById(taskId, subId);
   if (!task || !sub) return { ok: false, error: "Subtask no longer exists" };
 
-  const prevSubLocked = isSubtaskTimestampLocked(sub);
-  const prevTaskLocked = isTaskTimestampLocked(task);
-
   if (updates.title !== undefined) {
     sub.title = normalizeSingleLine(updates.title, NAME_MAX);
   }
@@ -616,16 +523,6 @@ export function updateSubtask(taskId, subId, updates) {
   if (updates.description !== undefined) {
     sub.description = normalizeMultiline(updates.description, DESC_MAX);
   }
-
-  const nextSubLocked = isSubtaskTimestampLocked(sub);
-  if (!prevSubLocked && nextSubLocked) {
-    task.subs = task.subs.filter((s) => s.id !== sub.id);
-    task.subs = insertIntoOrderedList(task.subs, sub, dueTime);
-  } else if (nextSubLocked) {
-    task.subs = normalizeInterleavedOrder(task.subs, dueTime);
-  }
-
-  syncTaskOrderAfterTimestampChange(task, prevTaskLocked);
 
   return persistTasks();
 }
@@ -639,9 +536,6 @@ export function deleteSubtask(taskId, subId) {
   if (parent.subs.length === prevLen) {
     return { ok: false, error: "Subtask was already deleted" };
   }
-  if (isTaskTimestampLocked(parent)) {
-    normalizeCategoryTasks(parent.category);
-  }
   return persistTasks();
 }
 
@@ -653,17 +547,95 @@ export function toggleSubtaskDone(taskId, subId, done) {
   return persistTasks();
 }
 
-/** Reorder subtasks under a parent task (only permitted when layout is unlocked). */
+/** Reorder subtasks under a parent task regardless of timestamps (when layout is unlocked). */
 export function reorderSubtasks(taskId, orderedSubIds) {
   if (layoutLocked) return { ok: false, error: "Unlock layout to rearrange subtasks" };
   const parent = getTaskById(taskId);
   if (!parent) return { ok: false, error: "Parent task no longer exists" };
 
-  const normalizedSubs = normalizeInterleavedOrder(parent.subs, dueTime);
-  const check = reorderWithLockCheck(normalizedSubs, orderedSubIds, dueTime);
+  const check = reorderByIds(parent.subs, orderedSubIds);
   if (!check.ok) return check;
 
   parent.subs = check.reordered;
+  return persistTasks();
+}
+
+/** Move a subtask to any task (including tasks with zero subtasks) at `targetIndex`. */
+export function moveSubtask(sourceTaskId, subId, targetTaskId, targetIndex = null) {
+  if (layoutLocked) return { ok: false, error: "Unlock layout to move subtasks" };
+  const source = getTaskById(sourceTaskId);
+  const target = getTaskById(targetTaskId);
+  if (!source || !target) return { ok: false, error: "Task no longer exists" };
+
+  const subIdx = source.subs.findIndex((s) => s.id === subId);
+  if (subIdx === -1) return { ok: false, error: "Subtask no longer exists" };
+
+  const [sub] = source.subs.splice(subIdx, 1);
+  insertSubtaskAtIndex(target, sub, targetIndex);
+  expandCategory(target.category);
+  return persistTasks();
+}
+
+/** Convert a main task with zero subtasks into a subtask of `targetTaskId`. */
+export function convertTaskToSubtask(taskId, targetTaskId, targetIndex = null) {
+  if (layoutLocked) return { ok: false, error: "Unlock layout to move tasks" };
+  if (taskId === targetTaskId) {
+    return { ok: false, error: "Cannot move a task inside itself" };
+  }
+
+  const taskIdx = tasks.findIndex((t) => t.id === taskId);
+  const target = getTaskById(targetTaskId);
+  if (taskIdx === -1 || !target) return { ok: false, error: "Task no longer exists" };
+
+  const task = tasks[taskIdx];
+  if (Array.isArray(task.subs) && task.subs.length > 0) {
+    return { ok: false, error: "Only tasks without subtasks can become a subtask" };
+  }
+
+  tasks.splice(taskIdx, 1);
+  const sub = {
+    id: task.id,
+    title: task.title,
+    startDue: task.startDue || "",
+    endDue: task.endDue || "",
+    description: task.description || "",
+    done: Boolean(task.done),
+    comments: Array.isArray(task.comments) ? task.comments : [],
+  };
+  insertSubtaskAtIndex(target, sub, targetIndex);
+  expandCategory(target.category);
+  return persistTasks();
+}
+
+/** Convert a subtask into a main task in `targetCategory` at `targetIndex`. */
+export function promoteSubtaskToTask(
+  sourceTaskId,
+  subId,
+  targetCategory,
+  targetIndex = null,
+) {
+  if (layoutLocked) return { ok: false, error: "Unlock layout to move subtasks" };
+  const source = getTaskById(sourceTaskId);
+  if (!source) return { ok: false, error: "Parent task no longer exists" };
+
+  const subIdx = source.subs.findIndex((s) => s.id === subId);
+  if (subIdx === -1) return { ok: false, error: "Subtask no longer exists" };
+
+  const safeCat = resolveCategoryName(targetCategory || source.category);
+  const [sub] = source.subs.splice(subIdx, 1);
+  const task = {
+    id: sub.id,
+    title: sub.title,
+    category: safeCat,
+    startDue: sub.startDue || "",
+    endDue: sub.endDue || "",
+    description: sub.description || "",
+    done: Boolean(sub.done),
+    subs: [],
+    comments: Array.isArray(sub.comments) ? sub.comments : [],
+  };
+  insertTaskAtCategoryIndex(task, safeCat, targetIndex);
+  expandCategory(safeCat);
   return persistTasks();
 }
 
@@ -823,7 +795,6 @@ export function deleteCategory(name) {
   const catRes = persistCategories();
   if (!catRes.ok) return catRes;
   if (movedCount > 0) {
-    normalizeCategoryTasks(UNCATEGORIZED_NAME);
     const taskRes = persistTasks();
     if (!taskRes.ok) return taskRes;
   }

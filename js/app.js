@@ -4,6 +4,7 @@
  */
 
 import { COMMENT_MAX } from "./constants.js";
+import { initDragManager } from "./dragManager.js";
 import { renderTaskList } from "./renderer.js";
 import { initCategoryManager } from "./sheets/categorySheet.js";
 import {
@@ -37,8 +38,6 @@ import {
   getTaskById,
   isLayoutLocked,
   loadState,
-  reorderSubtasks,
-  reorderTasksInCategory,
   setLayoutLocked,
   toggleCategoryCollapsed,
   toggleCommentLike,
@@ -594,246 +593,11 @@ function bindMenus() {
   });
 }
 
-/** Resolve reorder coordinates and sibling list from a task or subtask drag handle. */
-function resolveReorderTarget(handle) {
-  const isSub = handle.classList.contains("sub-drag-handle");
-  const itemEl = handle.closest(isSub ? ".subtask" : ".task");
-  if (!itemEl || itemEl.dataset.movable !== "true") return null;
-
-  const container = itemEl.closest(isSub ? ".subtasks" : ".timeline");
-  if (!container) return null;
-
-  const itemSelector = isSub ? ":scope > .subtask" : ":scope > .task";
-  const siblings = [...container.querySelectorAll(itemSelector)];
-  if (siblings.length < 2) return null;
-
-  const idAttr = isSub ? "sub" : "id";
-  const taskId = isSub ? itemEl.closest(".task")?.dataset.id : null;
-  const category = !isSub
-    ? itemEl.closest(".section")?.dataset.category
-    : null;
-  if (isSub && !taskId) return null;
-  if (!isSub && !category) return null;
-
-  return {
-    isSub,
-    itemEl,
-    container,
-    itemSelector,
-    idAttr,
-    siblings,
-    taskId,
-    category,
-  };
-}
-
-/** Bind pointer-based drag-and-drop reordering for unscheduled tasks and subtasks. */
-function bindDragReorder(listEl) {
-  let activeDrag = null;
-
-  function stopAutoScroll() {
-    if (activeDrag?.rafId) {
-      cancelAnimationFrame(activeDrag.rafId);
-      activeDrag.rafId = null;
-    }
-  }
-
-  // Reposition the dragged element in the DOM as the pointer crosses sibling midpoints.
-  function updateDragPosition(clientY) {
-    if (!activeDrag) return;
-    const { itemEl, container, itemSelector } = activeDrag;
-
-    const others = [...container.querySelectorAll(itemSelector)].filter(
-      (el) => el !== itemEl,
-    );
-
-    let targetBefore = null;
-    for (const sib of others) {
-      const rect = sib.getBoundingClientRect();
-      if (clientY < rect.top + rect.height / 2) {
-        targetBefore = sib;
-        break;
-      }
-    }
-
-    const currentNext = itemEl.nextElementSibling;
-    const needsMove = targetBefore
-      ? currentNext !== targetBefore
-      : currentNext !== null;
-
-    if (needsMove) {
-      // Measure layout shift caused by insertBefore so the dragged card stays glued to the pointer.
-      itemEl.style.transform = "";
-      const baseBefore = itemEl.getBoundingClientRect().top;
-      container.insertBefore(itemEl, targetBefore);
-      const baseAfter = itemEl.getBoundingClientRect().top;
-      activeDrag.anchorY += baseAfter - baseBefore;
-    }
-
-    itemEl.style.transform = `translateY(${clientY - activeDrag.anchorY}px)`;
-  }
-
-  // Smoothly scroll the viewport when dragging near the top or bottom screen edge.
-  function stepAutoScroll() {
-    if (!activeDrag) return;
-    const margin = 64;
-    const y = activeDrag.lastClientY;
-    let delta = 0;
-
-    if (y < margin) {
-      delta = -Math.ceil(((margin - y) / margin) * 10);
-    } else if (y > window.innerHeight - margin) {
-      delta = Math.ceil(((y - (window.innerHeight - margin)) / margin) * 10);
-    }
-
-    if (delta !== 0) {
-      const prevScrollY = window.scrollY;
-      window.scrollBy(0, delta);
-      const scrolled = window.scrollY - prevScrollY;
-      if (scrolled !== 0) {
-        activeDrag.anchorY -= scrolled;
-        updateDragPosition(activeDrag.lastClientY);
-      }
-    }
-
-    activeDrag.rafId = requestAnimationFrame(stepAutoScroll);
-  }
-
-  function onPointerMove(e) {
-    if (!activeDrag || e.pointerId !== activeDrag.pointerId) return;
-    e.preventDefault();
-    activeDrag.lastClientY = e.clientY;
-    updateDragPosition(e.clientY);
-  }
-
-  // Tear down listeners/drag styling and either revert DOM or persist the new order.
-  function finishDrag(commit) {
-    if (!activeDrag) return;
-    const drag = activeDrag;
-    stopAutoScroll();
-    activeDrag = null;
-
-    window.removeEventListener("pointermove", onPointerMove);
-    window.removeEventListener("pointerup", onPointerUp);
-    window.removeEventListener("pointercancel", onPointerCancel);
-    window.removeEventListener("blur", onWindowBlur);
-
-    drag.itemEl.classList.remove("dragging");
-    drag.itemEl.style.transform = "";
-    document.body.classList.remove("is-dragging");
-
-    if (!commit || isLayoutLocked()) {
-      renderTaskList(listEl);
-      return;
-    }
-
-    const orderedIds = [
-      ...drag.container.querySelectorAll(drag.itemSelector),
-    ].map((el) => el.dataset[drag.idAttr]);
-
-    const changed = orderedIds.some((id, idx) => id !== drag.initialOrder[idx]);
-    if (!changed) return;
-
-    const res = drag.isSub
-      ? reorderSubtasks(drag.taskId, orderedIds)
-      : reorderTasksInCategory(drag.category, orderedIds);
-
-    if (!res.ok) toast(res.error);
-    renderTaskList(listEl);
-  }
-
-  function onPointerUp(e) {
-    if (!activeDrag || e.pointerId !== activeDrag.pointerId) return;
-    finishDrag(true);
-  }
-
-  function onPointerCancel(e) {
-    if (!activeDrag || e.pointerId !== activeDrag.pointerId) return;
-    finishDrag(false);
-  }
-
-  function onWindowBlur() {
-    finishDrag(false);
-  }
-
-  cancelActiveDrag = () => finishDrag(false);
-
-  listEl.addEventListener("pointerdown", (e) => {
-    if (isLayoutLocked()) return;
-    if (e.pointerType === "mouse" && e.button !== 0) return;
-
-    const handle = e.target.closest(".drag-handle");
-    if (!handle) return;
-
-    const ctx = resolveReorderTarget(handle);
-    if (!ctx) return;
-
-    e.preventDefault();
-    e.stopPropagation();
-
-    const initialOrder = ctx.siblings.map((el) => el.dataset[ctx.idAttr]);
-
-    try {
-      handle.setPointerCapture?.(e.pointerId);
-    } catch {
-      // Ignore synthetic events that lack active pointer capture.
-    }
-
-    ctx.itemEl.classList.add("dragging");
-    document.body.classList.add("is-dragging");
-
-    activeDrag = {
-      pointerId: e.pointerId,
-      ...ctx,
-      initialOrder,
-      anchorY: e.clientY,
-      lastClientY: e.clientY,
-      rafId: null,
-    };
-
-    window.addEventListener("pointermove", onPointerMove, { passive: false });
-    window.addEventListener("pointerup", onPointerUp);
-    window.addEventListener("pointercancel", onPointerCancel);
-    window.addEventListener("blur", onWindowBlur);
-    activeDrag.rafId = requestAnimationFrame(stepAutoScroll);
-  });
-}
-
-/** Move a movable task or subtask up/down by one slot via keyboard arrow keys. */
-function handleKeyboardReorder(listEl, handle, dir) {
-  if (isLayoutLocked()) return;
-  const ctx = resolveReorderTarget(handle);
-  if (!ctx) return;
-
-  const ids = ctx.siblings.map((el) => el.dataset[ctx.idAttr]);
-  const itemId = ctx.itemEl.dataset[ctx.idAttr];
-  const idx = ids.indexOf(itemId);
-  const nextIdx = idx + dir;
-  if (idx === -1 || nextIdx < 0 || nextIdx >= ids.length) return;
-
-  [ids[idx], ids[nextIdx]] = [ids[nextIdx], ids[idx]];
-
-  const res = ctx.isSub
-    ? reorderSubtasks(ctx.taskId, ids)
-    : reorderTasksInCategory(ctx.category, ids);
-
-  if (!res.ok) {
-    toast(res.error);
-    return;
-  }
-
-  // Re-render and restore focus to the moved handle so arrow keys keep working smoothly.
-  renderTaskList(listEl);
-  const selector = ctx.isSub
-    ? `.task[data-id="${CSS.escape(ctx.taskId)}"] .subtask[data-sub="${CSS.escape(itemId)}"] .sub-drag-handle`
-    : `.task[data-id="${CSS.escape(itemId)}"] .task-drag-handle`;
-  listEl.querySelector(selector)?.focus();
-}
-
 /** Bind delegated click, keyboard, collapse, and checkbox events on the task list. */
 function bindTaskListEvents() {
   const listEl = $("list");
-  bindDragReorder(listEl);
+  const dragManager = initDragManager(listEl, () => renderTaskList(listEl));
+  cancelActiveDrag = dragManager.cancelActiveDrag;
 
   listEl.addEventListener("click", (e) => {
     // Category collapse/expand toggle.
@@ -890,7 +654,10 @@ function bindTaskListEvents() {
     const dragHandle = e.target.closest(".drag-handle");
     if (dragHandle && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
       e.preventDefault();
-      handleKeyboardReorder(listEl, dragHandle, e.key === "ArrowUp" ? -1 : 1);
+      dragManager.handleKeyboardReorder(
+        dragHandle,
+        e.key === "ArrowUp" ? -1 : 1,
+      );
       return;
     }
 

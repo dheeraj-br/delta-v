@@ -3,20 +3,13 @@
  */
 
 import {
+  getCategories,
   getCategoryColor,
   getTasks,
   isCategoryCollapsed,
   isLayoutLocked,
 } from "./store.js";
-import {
-  dueTime,
-  effectiveTaskDueTime,
-  esc,
-  isSubtaskTimestampLocked,
-  isTaskTimestampLocked,
-  normalizeInterleavedOrder,
-  rangeLabel,
-} from "./utils.js";
+import { esc, rangeLabel } from "./utils.js";
 
 const DRAG_HANDLE_ICON =
   '<svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="3" r="1.45"/><circle cx="10.5" cy="3" r="1.45"/><circle cx="5.5" cy="8" r="1.45"/><circle cx="10.5" cy="8" r="1.45"/><circle cx="5.5" cy="13" r="1.45"/><circle cx="10.5" cy="13" r="1.45"/></svg>';
@@ -27,29 +20,16 @@ const CHEVRON_ICON =
 /**
  * Build the leading control for a task or subtask row:
  * - Locked mode: interactive completion checkbox.
- * - Unlocked (rearrange) mode: grip handle on movable items with siblings,
- *   disabled checkbox on timestamped or solo items.
+ * - Unlocked (rearrange) mode: grip handle on every item.
  */
-function leadingControlHTML({
-  kind,
-  item,
-  locked,
-  movable,
-  timestampLocked = false,
-}) {
+function leadingControlHTML({ kind, item, locked }) {
   const checkClass = kind === "task" ? "task-check" : "sub-check";
   if (locked) {
     return `<input class="check ${checkClass}" type="checkbox" ${item.done ? "checked" : ""} aria-label="Mark ${esc(item.title)} complete" />`;
   }
-  if (movable) {
-    const handleClass =
-      kind === "task" ? "task-drag-handle" : "sub-drag-handle";
-    return `<button class="drag-handle ${handleClass}" type="button" aria-label="Reorder ${esc(item.title)}">${DRAG_HANDLE_ICON}</button>`;
-  }
-  const disabledReason = timestampLocked
-    ? "locked by timestamp"
-    : "cannot reorder single item";
-  return `<input class="check ${checkClass}" type="checkbox" ${item.done ? "checked" : ""} disabled aria-label="${esc(item.title)} ${disabledReason}" />`;
+  const handleClass =
+    kind === "task" ? "task-drag-handle" : "sub-drag-handle";
+  return `<button class="drag-handle ${handleClass}" type="button" aria-label="Move or reorder ${esc(item.title)}">${DRAG_HANDLE_ICON}</button>`;
 }
 
 /** Build the footer row showing an optional blue indicator dot before the timestamp. */
@@ -70,39 +50,39 @@ function timeFooterHTML(item) {
 }
 
 /** Build the HTML markup for a single task and its subtasks. */
-function taskHTML(task, locked, categoryTaskCount) {
-  const subs = normalizeInterleavedOrder(task.subs, dueTime);
+function taskHTML(task, locked) {
+  const subs = Array.isArray(task.subs) ? task.subs : [];
   const accent = getCategoryColor(task.category);
-  const taskTimestampLocked = isTaskTimestampLocked(task);
-  // A task is draggable only when unlocked, unscheduled, and not the sole task in its category.
-  const taskMovable = !taskTimestampLocked && categoryTaskCount > 1;
+  const hasSubs = subs.length > 0;
+  const movable = !locked;
 
-  const subtasksHTML = subs.length
-    ? `<div class="subtasks">${subs
-        .map((sub) => {
-          const subTimestampLocked = isSubtaskTimestampLocked(sub);
-          // A subtask is draggable only when unlocked, unscheduled, and has sibling subtasks.
-          const subMovable = !subTimestampLocked && subs.length > 1;
-          return `<div class="subtask ${sub.done ? "done" : ""}" data-sub="${esc(sub.id)}" data-movable="${subMovable ? "true" : "false"}">
-            <div class="sub-top">
-              ${leadingControlHTML({ kind: "sub", item: sub, locked, movable: subMovable, timestampLocked: subTimestampLocked })}
-              <div class="sub-content" role="button" tabindex="0" aria-label="Open ${esc(sub.title)}">
-                <div class="sub-title">${esc(sub.title)}</div>
-                <div class="sub-time">${timeFooterHTML(sub)}</div>
-              </div>
-            </div>
-          </div>`;
-        })
-        .join("")}</div>`
-    : "";
+  const subRowsHTML = subs
+    .map(
+      (sub) => `<div class="subtask ${sub.done ? "done" : ""}" data-sub="${esc(sub.id)}" data-movable="${movable ? "true" : "false"}">
+        <div class="sub-top">
+          ${leadingControlHTML({ kind: "sub", item: sub, locked })}
+          <div class="sub-content" role="button" tabindex="0" aria-label="Open ${esc(sub.title)}">
+            <div class="sub-title">${esc(sub.title)}</div>
+            <div class="sub-time">${timeFooterHTML(sub)}</div>
+          </div>
+        </div>
+      </div>`,
+    )
+    .join("");
+
+  // When unlocked, always render .subtasks container so zero-subtask tasks can accept drops.
+  const subtasksHTML =
+    hasSubs || !locked
+      ? `<div class="subtasks" data-parent-id="${esc(task.id)}">${subRowsHTML}</div>`
+      : "";
 
   const addSubBtnHTML = locked
     ? ""
     : '<button class="add-sub" type="button">＋ Add subtask</button>';
 
-  return `<article class="task ${task.done ? "done" : ""}" style="--accent:${esc(accent)}" data-id="${esc(task.id)}" data-movable="${taskMovable ? "true" : "false"}">
+  return `<article class="task ${task.done ? "done" : ""}" style="--accent:${esc(accent)}" data-id="${esc(task.id)}" data-movable="${movable ? "true" : "false"}" data-has-subs="${hasSubs ? "true" : "false"}">
     <div class="task-main">
-      ${leadingControlHTML({ kind: "task", item: task, locked, movable: taskMovable, timestampLocked: taskTimestampLocked })}
+      ${leadingControlHTML({ kind: "task", item: task, locked })}
       <div class="task-content" role="button" tabindex="0" aria-label="Open ${esc(task.title)}">
         <div class="task-title">${esc(task.title)}</div>
         <div class="task-time">${timeFooterHTML(task)}</div>
@@ -114,12 +94,13 @@ function taskHTML(task, locked, categoryTaskCount) {
 }
 
 /**
- * Render all tasks grouped by category and sorted chronologically by earliest task.
- * Preserves collapsed states, interleaved custom order, and lock-mode controls.
+ * Render all tasks grouped by category in stable category order,
+ * preserving the user's exact manual task and subtask ordering.
  */
 export function renderTaskList(container) {
   if (!container) return;
   const tasks = getTasks();
+  const categories = getCategories();
   const locked = isLayoutLocked();
   container.classList.toggle("layout-unlocked", !locked);
 
@@ -129,50 +110,40 @@ export function renderTaskList(container) {
     return;
   }
 
-  // Group tasks by category while normalizing timestamped items chronologically.
   const byCategory = new Map();
   for (const task of tasks) {
     if (!byCategory.has(task.category)) byCategory.set(task.category, []);
     byCategory.get(task.category).push(task);
   }
 
-  // Normalize each category, find its earliest scheduled task, and sort category sections chronologically.
-  const groups = [...byCategory.entries()]
-    .map(([name, items]) => {
-      const normalized = normalizeInterleavedOrder(items, effectiveTaskDueTime);
-      let earliest = Infinity;
-      for (const item of normalized) {
-        const t = effectiveTaskDueTime(item);
-        if (t < earliest) earliest = t;
-      }
-      return {
-        name,
-        items: normalized,
-        earliest,
-      };
-    })
-    .sort((a, b) =>
-      a.earliest === b.earliest ? 0 : a.earliest < b.earliest ? -1 : 1,
-    );
+  // Keep category order stable based on defined categories (with any unexpected names appended).
+  const orderedNames = [];
+  for (const cat of categories) {
+    if (byCategory.has(cat.name)) orderedNames.push(cat.name);
+  }
+  for (const name of byCategory.keys()) {
+    if (!orderedNames.includes(name)) orderedNames.push(name);
+  }
 
-  container.innerHTML = groups
-    .map((group) => {
-      const collapsed = isCategoryCollapsed(group.name);
-      return `<section class="section ${collapsed ? "collapsed" : ""}" style="--accent:${esc(getCategoryColor(group.name))}" data-category="${esc(group.name)}">
+  container.innerHTML = orderedNames
+    .map((name) => {
+      const items = byCategory.get(name);
+      const collapsed = isCategoryCollapsed(name);
+      return `<section class="section ${collapsed ? "collapsed" : ""}" style="--accent:${esc(getCategoryColor(name))}" data-category="${esc(name)}">
         <h2 class="section-head">
           <button
             class="section-toggle"
             type="button"
             aria-expanded="${collapsed ? "false" : "true"}"
-            aria-label="${collapsed ? `Expand ${esc(group.name)}` : `Collapse ${esc(group.name)}`}"
+            aria-label="${collapsed ? `Expand ${esc(name)}` : `Collapse ${esc(name)}`}"
           >
             <span class="section-chevron" aria-hidden="true">${CHEVRON_ICON}</span>
-            <span class="section-name">${esc(group.name)}</span>
+            <span class="section-name">${esc(name)}</span>
             <span class="section-line" aria-hidden="true"></span>
-            <span class="section-count">${group.items.length}</span>
+            <span class="section-count">${items.length}</span>
           </button>
         </h2>
-        <div class="timeline ${collapsed ? "hidden" : ""}">${group.items.map((t) => taskHTML(t, locked, group.items.length)).join("")}</div>
+        <div class="timeline ${collapsed ? "hidden" : ""}" data-category="${esc(name)}">${items.map((t) => taskHTML(t, locked)).join("")}</div>
       </section>`;
     })
     .join("");
