@@ -386,6 +386,76 @@ export function loadState() {
   }
 }
 
+/** Serialize the complete persisted app state for a portable backup. */
+export function exportState() {
+  return {
+    app: "delta-v",
+    formatVersion: 1,
+    exportedAt: new Date().toISOString(),
+    tasks,
+    categories,
+    reorderMode,
+    collapsedCategories: [...collapsedCategories],
+  };
+}
+
+/** Replace all persisted app state from a previously exported backup. */
+export function importState(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw) || raw.app !== "delta-v" || raw.formatVersion !== 1) {
+    return { ok: false, error: "This is not a supported delta-v backup" };
+  }
+  if (!Array.isArray(raw.tasks) || !Array.isArray(raw.categories)) {
+    return { ok: false, error: "Backup is missing tasks or categories" };
+  }
+
+  const previous = {
+    tasks: JSON.stringify(tasks),
+    categories: JSON.stringify(categories),
+    reorderMode,
+    collapsedCategories: [...collapsedCategories],
+    stored: [TASKS_STORAGE_KEY, CATEGORIES_STORAGE_KEY, REORDER_LAYOUT_STORAGE_KEY, COLLAPSED_CATS_STORAGE_KEY]
+      .map((key) => [key, localStorage.getItem(key)]),
+  };
+
+  const taskIds = new Set();
+  tasks = raw.tasks.map((task) => normalizeTask(task, taskIds)).filter(Boolean);
+  categories = normalizeCategories(raw.categories);
+  const catNames = new Set(categories.map((category) => category.name));
+  for (const task of tasks) {
+    if (!catNames.has(task.category)) task.category = UNCATEGORIZED_NAME;
+  }
+  reorderMode = Boolean(raw.reorderMode);
+  collapsedCategories = new Set(
+    Array.isArray(raw.collapsedCategories)
+      ? raw.collapsedCategories.filter((name) => typeof name === "string" && catNames.has(name))
+      : [],
+  );
+
+  const results = [
+    persistTasks(),
+    persistCategories(),
+    persistReorderMode(),
+    persistCollapsedCategories(),
+  ];
+  const failure = results.find((result) => !result.ok);
+  if (failure) {
+    for (const [key, value] of previous.stored) {
+      try {
+        if (value === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, value);
+      } catch (err) {
+        console.error("Failed to restore storage after backup import error:", err);
+      }
+    }
+    tasks = JSON.parse(previous.tasks);
+    categories = JSON.parse(previous.categories);
+    reorderMode = previous.reorderMode;
+    collapsedCategories = new Set(previous.collapsedCategories);
+    return failure;
+  }
+  return { ok: true };
+}
+
 /** Return whether drag-reordering and subtask creation are currently enabled. */
 export function isReorderMode() {
   return reorderMode;

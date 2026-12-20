@@ -44,6 +44,8 @@ import {
   getSubtaskById,
   getTaskById,
   isReorderMode,
+  exportState,
+  importState,
   loadState,
   setReorderMode,
   toggleCategoryCollapsed,
@@ -87,6 +89,37 @@ let animateLikeId = null;
 function syncReorderMenuUI() {
   const btn = $("menuReorderBtn");
   if (btn) btn.setAttribute("aria-checked", String(isReorderMode()));
+}
+
+/** Show the approximate UTF-16 storage footprint of the app's localStorage data. */
+function syncDataUsageUI() {
+  const el = $("dataUsage");
+  if (!el) return;
+  const keys = [TASKS_STORAGE_KEY, CATEGORIES_STORAGE_KEY, REORDER_LAYOUT_STORAGE_KEY, COLLAPSED_CATS_STORAGE_KEY];
+  let bytes = 0;
+  for (const key of keys) {
+    try {
+      const value = localStorage.getItem(key) || "";
+      bytes += value.length * 2;
+    } catch {
+      el.textContent = "Local storage usage unavailable";
+      return;
+    }
+  }
+  const used = bytes < 1024 * 1024
+    ? `${(bytes / 1024).toFixed(1)} KB`
+    : `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  el.textContent = `App data: ${used} (approx. of ~5 MB localStorage limit)`;
+}
+
+function downloadBackup() {
+  const blob = new Blob([JSON.stringify(exportState(), null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `delta-v-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /** Sync the collapsible description preview toggle based on whether text exceeds 4 lines. */
@@ -492,6 +525,7 @@ function bindMenus() {
   // Main list ellipsis menu (Add task & Reorder layout toggle).
   $("menuBtn").addEventListener("click", () => {
     syncReorderMenuUI();
+    syncDataUsageUI();
     $("menuBtn").setAttribute("aria-expanded", "true");
     openTray("appMenuSheet", {
       onClose: () => $("menuBtn").setAttribute("aria-expanded", "false"),
@@ -518,6 +552,38 @@ function bindMenus() {
     }
     syncReorderMenuUI();
     renderTaskList($("list"));
+  });
+
+  $("menuExportBtn").addEventListener("click", () => {
+    downloadBackup();
+    toast("Backup exported");
+  });
+
+  const backupInput = $("backupFileInput");
+  $("menuImportBtn").addEventListener("click", () => backupInput.click());
+  backupInput.addEventListener("change", async () => {
+    const file = backupInput.files?.[0];
+    backupInput.value = "";
+    if (!file) return;
+    closeTray("appMenuSheet");
+    let backup;
+    try {
+      backup = JSON.parse(await file.text());
+    } catch {
+      toast("Could not read backup JSON");
+      return;
+    }
+    const confirmed = await askConfirm("Importing this backup will replace the current app data. Continue?", "Import");
+    if (!confirmed) return;
+    const result = importState(backup);
+    if (!result.ok) {
+      toast(result.error);
+      return;
+    }
+    cancelActiveDrag();
+    if (!isReorderMode()) closeSubtaskSheet();
+    renderApp();
+    toast("Backup imported");
   });
 
   // Inner detail page Back button and ellipsis menu.

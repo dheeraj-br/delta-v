@@ -1596,6 +1596,13 @@ body.is-dragging {
     opacity 0.15s;
 }
 
+.data-usage {
+  padding: 12px 15px 8px;
+  color: var(--muted);
+  font-size: 12px;
+  border-top: 1px solid var(--line);
+}
+
 .sheet-menu-item:first-child {
   border-top: 0;
 }

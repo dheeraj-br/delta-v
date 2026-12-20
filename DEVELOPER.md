@@ -9,7 +9,7 @@ delta-v is a zero-dependency, offline-capable Progressive Web App (PWA) for mana
 ## 1. Technology Stack & Browser Baseline
 
 - **Runtime:** Vanilla HTML5, CSS3, ES2020+ JavaScript Modules (no bundler, transpiler, or runtime dependencies).
-- **Persistence:** Browser `localStorage` (JSON-serialized state with schema normalization and rollback on storage errors).
+- **Persistence:** Browser `localStorage` (JSON-serialized state with schema normalization and rollback on storage errors), with JSON backup export/import from the home menu.
 - **PWA / Offline:** Web App Manifest (`manifest.webmanifest`) + Service Worker (`sw.js`).
 - **Required Browser Features:**
   - ES Modules (`<script type="module">`)
@@ -94,6 +94,8 @@ flowchart TD
 | `delta-v-categories` | `CATEGORIES_STORAGE_KEY` | JSON array of `Category` | `[{ name: "Uncategorized", color: "#9b9eaa" }]` |
 | `delta-v-reorder-layout` | `REORDER_LAYOUT_STORAGE_KEY` | `"true"` \| `"false"` | `"false"` |
 | `delta-v-collapsed-cats` | `COLLAPSED_CATS_STORAGE_KEY` | JSON array of category names | `[]` |
+
+The home menu displays an approximate usage total for these app keys and can export or restore a versioned JSON backup. Import replaces current data after confirmation and normalizes records through the same load-time rules.
 
 ### Limits & Reserved Tokens (`js/constants.js`)
 
