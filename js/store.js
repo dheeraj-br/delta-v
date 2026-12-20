@@ -11,8 +11,8 @@ import {
   COMMENT_MAX,
   DEFAULT_AUTHOR,
   DESC_MAX,
-  REORDER_LAYOUT_STORAGE_KEY,
   NAME_MAX,
+  REORDER_LAYOUT_STORAGE_KEY,
   TASKS_STORAGE_KEY,
   UNCATEGORIZED_COLOR,
   UNCATEGORIZED_NAME,
@@ -326,7 +326,7 @@ function reorderByIds(items, orderedIds) {
 }
 
 /** Resolve a valid category name, falling back to "Uncategorized". */
-function resolveCategoryName(category) {
+export function resolveCategoryName(category) {
   return categories.some((c) => c.name === category)
     ? category
     : UNCATEGORIZED_NAME;

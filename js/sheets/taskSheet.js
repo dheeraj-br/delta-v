@@ -13,10 +13,10 @@ import {
 import {
   createSubtask,
   createTask,
-  getCategories,
   getSubtaskById,
   getTaskById,
   isReorderMode,
+  resolveCategoryName,
   updateSubtask,
   updateTask,
 } from "../store.js";
@@ -143,10 +143,7 @@ function syncTaskCategoryChips() {
   const cfg = MODE_CONFIG[formState.mode];
   if (!isTrayOpen("itemFormSheet") || !cfg || cfg.isSub) return;
 
-  const cats = getCategories();
-  if (!cats.some((c) => c.name === formState.category)) {
-    formState.category = cats[0]?.name || UNCATEGORIZED_NAME;
-  }
+  formState.category = resolveCategoryName(formState.category);
 
   renderCategoryChips(
     $("itemFormCategoryChips"),
@@ -259,8 +256,6 @@ function bindScheduleTrigger(btnId, textId, pickerTitle, field) {
 
 /** Initialize and open the form tray to add a new main task. */
 export function openAddTaskSheet() {
-  const cats = getCategories();
-  const preferred = cats.find((c) => c.name !== UNCATEGORIZED_NAME) || cats[0];
   formState = {
     mode: "add-task",
     taskId: "",
@@ -269,7 +264,7 @@ export function openAddTaskSheet() {
     description: "",
     startDue: "",
     endDue: "",
-    category: preferred?.name || UNCATEGORIZED_NAME,
+    category: UNCATEGORIZED_NAME,
   };
   openItemForm();
 }

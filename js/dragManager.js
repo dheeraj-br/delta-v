@@ -387,11 +387,9 @@ export function initDragManager(listEl, onRender) {
         ? itemEl.dataset.sub
         : itemEl.dataset.id;
     const sourceTaskId = isSub ? itemEl.closest(".task")?.dataset.id : null;
-    const sourceCategory =
-      !isCategory && !isSub
-        ? itemEl.closest(".section")?.dataset.category
-        : null;
-    if (!itemId || (isSub && !sourceTaskId) || (!isCategory && !isSub && !sourceCategory)) {
+    const hasSourceCategory =
+      isCategory || isSub || Boolean(itemEl.closest(".section")?.dataset.category);
+    if (!itemId || (isSub && !sourceTaskId) || !hasSourceCategory) {
       return;
     }
 
@@ -413,7 +411,6 @@ export function initDragManager(listEl, onRender) {
       itemEl,
       itemId,
       sourceTaskId,
-      sourceCategory,
       hasSubs: !isCategory && !isSub && itemEl.dataset.hasSubs === "true",
       startX: e.clientX,
       startY: e.clientY,

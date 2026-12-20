@@ -6,6 +6,7 @@
 import {
   CAT_MAX,
   COLOR_PALETTE,
+  UNCATEGORIZED_COLOR,
   UNCATEGORIZED_NAME,
 } from "../constants.js";
 import {
@@ -14,6 +15,7 @@ import {
   getCategories,
   getTasks,
   isReservedCategory,
+  resolveCategoryName,
   updateCategoryColor,
 } from "../store.js";
 import { $, esc } from "../utils.js";
@@ -51,7 +53,7 @@ function paletteHTML(currentColor, mode, catName = "") {
       `<button class="cat-swatch ${hex.toLowerCase() === cur ? "active" : ""}" type="button" style="background:${hex}" data-swatch="${hex}" ${ownerAttrs} aria-label="Color ${hex}"></button>`,
   ).join("");
 
-  const custom = `<label class="cat-swatch custom ${!inPreset ? "active" : ""}" title="Custom color"><input class="cat-custom-color" type="color" value="${esc(currentColor || "#9b9eaa")}" ${ownerAttrs} aria-label="Custom color" /></label>`;
+  const custom = `<label class="cat-swatch custom ${!inPreset ? "active" : ""}" title="Custom color"><input class="cat-custom-color" type="color" value="${esc(currentColor || UNCATEGORIZED_COLOR)}" ${ownerAttrs} aria-label="Custom color" /></label>`;
   return swatches + custom;
 }
 
@@ -61,9 +63,7 @@ const chipHandlers = new WeakMap();
 export function renderCategoryChips(container, selected, onSelect, onManageOpen) {
   if (!container) return;
   const cats = getCategories();
-  const validSelected = cats.some((c) => c.name === selected)
-    ? selected
-    : cats[0]?.name || UNCATEGORIZED_NAME;
+  const validSelected = resolveCategoryName(selected);
 
   chipHandlers.set(container, { onSelect, onManageOpen });
   if (!container.dataset.chipsBound) {

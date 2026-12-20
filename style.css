@@ -919,15 +919,7 @@ body.is-dragging {
   opacity: 1;
 }
 
-/* Keep empty subtask drop zones visible during reorder mode to prevent layout jumps on drag start. */
-.reorder-mode .subtasks:empty {
-  min-height: 24px;
-  margin-top: 6px;
-  border: 1px dashed color-mix(in srgb, var(--accent) 26%, transparent);
-  border-radius: 8px;
-}
-
-.subtasks.drop-target-active {
+.subtasks.drop-target-active:not(:empty) {
   background: color-mix(in srgb, var(--accent) 10%, transparent);
   border-radius: 8px;
   outline: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent);
@@ -1060,7 +1052,7 @@ body.is-dragging {
 }
 
 .subtasks:empty {
-  margin: 0;
+  margin: 0 0 0 12px;
   gap: 0;
 }
 
