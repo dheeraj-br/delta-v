@@ -1580,14 +1580,14 @@ body.is-dragging {
 
 .sheet-menu-item {
   width: 100%;
-  min-height: 64px;
-  padding: 14px 17px;
+  min-height: 52px;
+  padding: 12px 14px;
   display: flex;
   align-items: center;
   justify-content: flex-start;
   gap: 12px;
   text-align: left;
-  font-size: 17px;
+  font-size: 15px;
   font-weight: var(--weight-semibold);
   color: var(--text);
   border-top: 1px solid var(--line);
@@ -1601,21 +1601,21 @@ body.is-dragging {
 }
 
 .menu-item-icon {
-  width: 24px;
-  height: 24px;
-  flex: 0 0 24px;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.8;
+  stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
   color: var(--text-secondary);
 }
 
 .data-usage {
-  padding: 16px 17px 18px;
+  padding: 13px 14px 14px;
   color: var(--muted);
-  font-size: 15px;
+  font-size: 13px;
   border-top: 1px solid var(--line);
 }
 
