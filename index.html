@@ -50,7 +50,7 @@
         <div class="list-wrap" id="list"></div>
       </section>
 
-      <!-- Dedicated Inner Detail View -->
+      <!-- Task details and Workspaces share the inner-page header. -->
       <section id="detailView" class="hidden">
         <div class="top detail-top">
           <div class="detail-top-left">
@@ -69,6 +69,12 @@
             </button>
           </div>
         </div>
+        <section class="detail-body hidden" id="workspacesView" aria-labelledby="workspacesTitle">
+          <div class="detail-article">
+            <h2 class="detail-title" id="workspacesTitle">Workspaces</h2>
+            <div class="list-wrap" id="workspaceList"></div>
+          </div>
+        </section>
         <div class="detail-body hidden" id="detailBody">
           <article class="detail-article">
             <h2 class="detail-title" id="detailTitle"></h2>
@@ -143,7 +149,7 @@
       </section>
     </main>
 
-    <!-- Main List Top-Down Menu Tray (Add task & Reorder layout) -->
+    <!-- Main List Top-Down Menu Tray -->
     <div class="sheet-backdrop hidden" id="appMenuSheet">
       <div class="sheet" role="dialog" aria-modal="true" aria-label="Menu">
         <div class="sheet-head">
@@ -169,64 +175,47 @@
                 <span class="menu-switch-thumb"></span>
               </span>
             </button>
-            <div class="menu-above-picker">
-              <div
-                class="workspace-select-options hidden"
-                id="workspaceSelectOptions"
-                role="listbox"
-                aria-labelledby="workspaceSelectLabel"
-              >
-                <button class="workspace-select-option" type="button" role="option" aria-selected="true" tabindex="-1">Personal</button>
-                <button class="workspace-select-option" type="button" role="option" aria-selected="false" tabindex="-1">Work</button>
-                <button class="workspace-select-option" type="button" role="option" aria-selected="false" tabindex="-1">Health</button>
-              </div>
-              <button class="sheet-menu-item" type="button" id="menuExportBtn">
-                <span>Export app data</span>
-              </button>
-              <button class="sheet-menu-item" type="button" id="menuImportBtn">
-                <span>Import backup</span>
-              </button>
-              <input class="hidden" id="backupFileInput" type="file" accept=".json,application/json" />
-              <div class="data-usage" id="dataUsage" role="status">
-                <div class="data-usage-label"><span>App data</span><span id="dataUsageValue">— / ~5 MB</span></div>
-                <div class="data-usage-track" aria-hidden="true"><div class="data-usage-fill" id="dataUsageFill"></div></div>
-              </div>
-            </div>
-            <button
-              class="sheet-menu-item workspace-select-trigger"
-              id="workspaceSelectTrigger"
-              type="button"
-              aria-labelledby="workspaceSelectLabel workspaceSelectValue"
-              aria-haspopup="listbox"
-              aria-expanded="false"
-              aria-controls="workspaceSelectOptions"
-            >
-              <span id="workspaceSelectLabel" hidden>Workspace</span>
-              <span id="workspaceSelectValue">Personal</span>
-              <span class="workspace-select-chevron" aria-hidden="true"></span>
+            <button class="sheet-menu-item" type="button" id="menuWorkspacesBtn">
+              <span>Workspaces</span>
             </button>
+            <button class="sheet-menu-item" type="button" id="menuExportBtn">
+              <span>Export app data</span>
+            </button>
+            <button class="sheet-menu-item" type="button" id="menuImportBtn">
+              <span>Import backup</span>
+            </button>
+            <input class="hidden" id="backupFileInput" type="file" accept=".json,application/json" />
+            <div class="data-usage" id="dataUsage" role="status">
+              <div class="data-usage-label"><span>App data</span><span id="dataUsageValue">— / ~5 MB</span></div>
+              <div class="data-usage-track" aria-hidden="true"><div class="data-usage-fill" id="dataUsageFill"></div></div>
+            </div>
           </div>
         </div>
         <div class="sheet-handle"></div>
       </div>
     </div>
 
-    <!-- Inner Detail Top-Down Menu Tray (Edit & Delete actions) -->
+    <!-- Inner Page Top-Down Menu Tray -->
     <div class="sheet-backdrop hidden" id="detailMenuSheet">
       <div
         class="sheet"
         role="dialog"
         aria-modal="true"
-        aria-label="Task actions"
+        aria-labelledby="detailMenuTitle"
       >
         <div class="sheet-head">
-          <span class="sheet-title">Actions</span>
+          <span class="sheet-title" id="detailMenuTitle">Actions</span>
           <button class="btn sm ghost" type="button" id="closeDetailMenuSheet">
             Close
           </button>
         </div>
         <div class="sheet-body">
-          <div class="sheet-menu-group">
+          <div class="sheet-menu-group hidden" id="workspaceActions">
+            <button class="sheet-menu-item" type="button" id="addWorkspaceBtn">
+              Add workspace
+            </button>
+          </div>
+          <div class="sheet-menu-group" id="taskActions">
             <button class="sheet-menu-item" type="button" id="detailEditBtn">
               Edit task
             </button>
@@ -243,7 +232,7 @@
       </div>
     </div>
 
-    <!-- Shared Add / Edit Task & Subtask Top-Down Tray -->
+    <!-- Shared Task, Subtask & Workspace Form Tray -->
     <div class="sheet-backdrop hidden" id="itemFormSheet">
       <div class="sheet" role="dialog" aria-modal="true" aria-label="Task form">
         <div class="sheet-head">
@@ -277,7 +266,7 @@
                 >
               </button>
             </div>
-            <div class="field-row">
+            <div class="field-row" data-task-field>
               <span class="field-label" id="itemFormStartLabel">Starts</span>
               <button
                 class="picker-trigger"
@@ -289,7 +278,7 @@
                 <span class="chev">›</span>
               </button>
             </div>
-            <div class="field-row">
+            <div class="field-row" data-task-field>
               <span class="field-label" id="itemFormEndLabel">Ends</span>
               <button
                 class="picker-trigger"
@@ -305,7 +294,7 @@
               <span class="field-label">Category</span>
               <div class="chip-row" id="itemFormCategoryChips"></div>
             </div>
-            <div class="field-row col">
+            <div class="field-row col" data-task-field>
               <div class="field-head-row">
                 <span class="field-label" id="itemFormDescLabel">Description</span>
                 <span class="char-count" id="itemFormDescCount">0 / 1000</span>

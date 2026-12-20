@@ -789,6 +789,16 @@ input[type="checkbox"]:focus-visible,
   gap: 8px;
 }
 
+.workspace-row {
+  --accent: var(--yellow);
+  padding: 14px 0;
+  cursor: pointer;
+}
+
+.workspace-row + .workspace-row {
+  border-top: 1px solid var(--line);
+}
+
 .task-time,
 .sub-time {
   display: flex;
@@ -1600,91 +1610,6 @@ body.is-dragging {
   margin-left: auto;
 }
 
-.workspace-select-trigger {
-  justify-content: space-between;
-}
-
-.workspace-select-trigger[aria-expanded="true"] {
-  background: var(--surface2);
-}
-
-.workspace-select-trigger:focus-visible,
-.workspace-select-option:focus-visible {
-  outline: 2px solid var(--yellow);
-  outline-offset: -3px;
-}
-
-.workspace-select-chevron {
-  width: 8px;
-  height: 8px;
-  margin-right: 3px;
-  border-right: 1.7px solid var(--text-secondary);
-  border-bottom: 1.7px solid var(--text-secondary);
-  transform: translateY(2px) rotate(225deg);
-  transition: transform 0.15s ease;
-}
-
-.workspace-select-trigger[aria-expanded="true"] .workspace-select-chevron {
-  transform: translateY(-2px) rotate(45deg);
-}
-
-.menu-above-picker {
-  position: relative;
-}
-
-.workspace-select-options {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  display: grid;
-  grid-auto-rows: 1fr;
-  gap: 2px;
-  padding: 6px;
-  overflow-y: auto;
-  border-top: 1px solid var(--line-strong);
-  background: var(--surface);
-}
-
-.workspace-select-option {
-  width: 100%;
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  padding: 9px 8px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-secondary);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    background 0.12s,
-    color 0.12s;
-}
-
-.workspace-select-option:hover,
-.workspace-select-option:focus-visible {
-  background: var(--surface2);
-  color: var(--text);
-}
-
-.workspace-select-option[aria-selected="true"] {
-  background: color-mix(in srgb, var(--yellow) 12%, var(--surface2));
-  color: var(--text);
-  font-weight: var(--weight-semibold);
-}
-
-.workspace-select-option[aria-selected="true"]::after {
-  content: "";
-  width: 7px;
-  height: 12px;
-  margin: -5px 5px 0 auto;
-  border-right: 2px solid var(--yellow);
-  border-bottom: 2px solid var(--yellow);
-  transform: rotate(45deg);
-}
-
 .data-usage {
   padding: 13px 14px 14px;
   color: var(--muted);
@@ -1789,6 +1714,7 @@ body.is-dragging {
 
 .confirm-msg {
   text-align: center;
+  overflow-wrap: anywhere;
   font-size: 15px;
   line-height: 1.45;
   font-weight: var(--weight-semibold);
