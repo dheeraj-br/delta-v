@@ -11,7 +11,7 @@
 import { toast } from "./sheets/modalSheets.js";
 import {
   convertTaskToSubtask,
-  isLayoutLocked,
+  isReorderMode,
   moveSubtask,
   moveTask,
   promoteSubtaskToTask,
@@ -302,7 +302,7 @@ export function initDragManager(listEl, onRender) {
     drag.itemEl.style.transform = "";
     document.body.classList.remove("is-dragging");
 
-    if (!commit || isLayoutLocked() || !drag.currentDrop) {
+    if (!commit || !isReorderMode() || !drag.currentDrop) {
       onRender();
       return;
     }
@@ -327,7 +327,7 @@ export function initDragManager(listEl, onRender) {
   }
 
   listEl.addEventListener("pointerdown", (e) => {
-    if (isLayoutLocked()) return;
+    if (!isReorderMode()) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
 
     const handle = e.target.closest(".drag-handle");
@@ -391,7 +391,7 @@ export function initDragManager(listEl, onRender) {
 
   /** Move a category, task, or subtask up/down by one slot via keyboard arrow keys. */
   function handleKeyboardReorder(handle, dir) {
-    if (isLayoutLocked()) return;
+    if (!isReorderMode()) return;
     if (handle.classList.contains("category-drag-handle")) {
       const sectionEl = handle.closest(".section");
       if (!sectionEl) return;

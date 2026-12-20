@@ -891,7 +891,7 @@ body.is-dragging {
   opacity: 1;
 }
 
-body.is-dragging .layout-unlocked .subtasks:empty {
+body.is-dragging .reorder-mode .subtasks:empty {
   min-height: 28px;
   margin-top: 8px;
   border: 1px dashed color-mix(in srgb, var(--accent) 32%, transparent);
@@ -912,7 +912,21 @@ body.is-dragging .layout-unlocked .subtasks:empty {
 .section-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  padding-left: 6px;
+}
+
+.section-head .category-drag-handle {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  margin: 0;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .section-head .section-toggle {
@@ -1002,6 +1016,11 @@ body.is-dragging .layout-unlocked .subtasks:empty {
   margin: 14px 0 0 12px;
   display: grid;
   gap: 14px;
+}
+
+.subtasks:empty {
+  margin: 0;
+  gap: 0;
 }
 
 .sub-top {

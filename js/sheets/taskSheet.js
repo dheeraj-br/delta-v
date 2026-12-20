@@ -16,7 +16,7 @@ import {
   getCategories,
   getSubtaskById,
   getTaskById,
-  isLayoutLocked,
+  isReorderMode,
   updateSubtask,
   updateTask,
 } from "../store.js";
@@ -272,8 +272,8 @@ export function openAddTaskSheet() {
 
 /** Initialize and open the form tray to add a subtask under `parentId`. */
 export function openAddSubtaskSheet(parentId) {
-  if (isLayoutLocked()) {
-    toast("Unlock layout to add subtasks");
+  if (!isReorderMode()) {
+    toast("Turn on reorder layout to add subtasks");
     return;
   }
   const parent = getTaskById(parentId);
@@ -389,8 +389,8 @@ function commitFormDraft(title, description) {
 /** Verify the target task/subtask and lock state before submitting the form. */
 function checkFormPreconditions() {
   if (formState.mode === "add-sub") {
-    if (isLayoutLocked()) {
-      return { ok: false, close: true, msg: "Unlock layout to add subtasks" };
+    if (!isReorderMode()) {
+      return { ok: false, close: true, msg: "Turn on reorder layout to add subtasks" };
     }
     if (!getTaskById(formState.taskId)) {
       return {

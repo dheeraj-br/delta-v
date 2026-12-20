@@ -7,7 +7,7 @@ import {
   getCategoryColor,
   getTasks,
   isCategoryCollapsed,
-  isLayoutLocked,
+  isReorderMode,
 } from "./store.js";
 import { esc, rangeLabel } from "./utils.js";
 
@@ -101,8 +101,8 @@ export function renderTaskList(container) {
   if (!container) return;
   const tasks = getTasks();
   const categories = getCategories();
-  const locked = isLayoutLocked();
-  container.classList.toggle("layout-unlocked", !locked);
+  const locked = !isReorderMode();
+  container.classList.toggle("reorder-mode", !locked);
 
   if (!tasks.length) {
     container.innerHTML =

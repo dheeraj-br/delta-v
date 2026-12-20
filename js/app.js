@@ -36,9 +36,9 @@ import {
   deleteTask,
   getSubtaskById,
   getTaskById,
-  isLayoutLocked,
+  isReorderMode,
   loadState,
-  setLayoutLocked,
+  setReorderMode,
   toggleCategoryCollapsed,
   toggleCommentLike,
   toggleSubtaskDone,
@@ -55,10 +55,10 @@ let commentDraft = "";
 let animateCommentId = null;
 let animateLikeId = null;
 
-/** Sync the home menu's "Lock layout" switch state with the store. */
-function syncLockMenuUI() {
-  const btn = $("menuLockBtn");
-  if (btn) btn.setAttribute("aria-checked", String(isLayoutLocked()));
+/** Sync the home menu's "Reorder layout" switch state with the store. */
+function syncReorderMenuUI() {
+  const btn = $("menuReorderBtn");
+  if (btn) btn.setAttribute("aria-checked", String(isReorderMode()));
 }
 
 /** Sync the collapsible description preview toggle based on whether text exceeds 4 lines. */
@@ -398,7 +398,7 @@ function renderDetailContent(
 
 /** Render the main list view and validate/refresh the active detail route if open. */
 function renderApp() {
-  syncLockMenuUI();
+  syncReorderMenuUI();
   renderTaskList($("list"));
 
   // If the currently viewed task/subtask was deleted, return cleanly to list;
@@ -472,15 +472,15 @@ function syncRoute() {
   renderDetailContent(null, { resetCollapse: true, resetComposer: true });
   $("detailView").classList.add("hidden");
   $("listView").classList.remove("hidden");
-  syncLockMenuUI();
+  syncReorderMenuUI();
   renderTaskList($("list"));
 }
 
 /** Bind main-list ellipsis menu and inner-page header menu handlers. */
 function bindMenus() {
-  // Main list ellipsis menu (Add task & Lock layout toggle).
+  // Main list ellipsis menu (Add task & Reorder layout toggle).
   $("menuBtn").addEventListener("click", () => {
-    syncLockMenuUI();
+    syncReorderMenuUI();
     $("menuBtn").setAttribute("aria-expanded", "true");
     openTray("appMenuSheet", {
       onClose: () => $("menuBtn").setAttribute("aria-expanded", "false"),
@@ -494,18 +494,18 @@ function bindMenus() {
     openAddTaskSheet();
   });
 
-  $("menuLockBtn").addEventListener("click", () => {
-    const nextLocked = !isLayoutLocked();
-    const res = setLayoutLocked(nextLocked);
+  $("menuReorderBtn").addEventListener("click", () => {
+    const nextEnabled = !isReorderMode();
+    const res = setReorderMode(nextEnabled);
     if (!res.ok) {
       toast(res.error);
       return;
     }
-    if (nextLocked) {
+    if (!nextEnabled) {
       cancelActiveDrag();
       closeSubtaskSheet();
     }
-    syncLockMenuUI();
+    syncReorderMenuUI();
     renderTaskList($("list"));
   });
 
@@ -621,10 +621,10 @@ function bindTaskListEvents() {
     // Ignore clicks on checkboxes and drag handles.
     if (e.target.closest(".check, .drag-handle")) return;
 
-    // "+ Add subtask" button opens the Add Subtask tray (only when unlocked).
+    // "+ Add subtask" button opens the Add Subtask tray (only when reorder layout is on).
     if (e.target.closest(".add-sub")) {
-      if (isLayoutLocked()) {
-        toast("Unlock layout to add subtasks");
+      if (!isReorderMode()) {
+        toast("Turn on reorder layout to add subtasks");
         return;
       }
       openAddSubtaskSheet(task.id);
@@ -669,9 +669,9 @@ function bindTaskListEvents() {
     target.click();
   });
 
-  // Checkbox toggle strikes through tasks & subtasks in place (locked mode only).
+  // Checkbox toggle strikes through tasks & subtasks in place (when reorder layout is off).
   listEl.addEventListener("change", (e) => {
-    if (!isLayoutLocked()) return;
+    if (isReorderMode()) return;
     const article = e.target.closest(".task");
     if (!article) return;
     const taskId = article.dataset.id;
@@ -828,7 +828,7 @@ function bindDetailComments() {
 /** Bootstrap the application once the DOM is ready. */
 export function startApp() {
   loadState();
-  syncLockMenuUI();
+  syncReorderMenuUI();
   initViewportKeyboardHandler();
   initModalSheets();
   initDateTimePicker();

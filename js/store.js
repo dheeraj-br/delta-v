@@ -10,7 +10,7 @@ import {
   COLLAPSED_CATS_STORAGE_KEY,
   COMMENT_MAX,
   DESC_MAX,
-  LAYOUT_LOCKED_STORAGE_KEY,
+  REORDER_LAYOUT_STORAGE_KEY,
   NAME_MAX,
   TASKS_STORAGE_KEY,
   UNCATEGORIZED_COLOR,
@@ -26,7 +26,7 @@ import {
 /** In-memory application state synchronized with localStorage. */
 let tasks = [];
 let categories = [];
-let layoutLocked = true;
+let reorderMode = false;
 let collapsedCategories = new Set();
 
 /** Check whether a category name matches the reserved fallback category. */
@@ -189,13 +189,13 @@ function persistCategories() {
   );
 }
 
-/** Persist layout lock state to localStorage. */
-function persistLayoutLocked() {
+/** Persist reorder layout state to localStorage. */
+function persistReorderMode() {
   return persistItem(
-    LAYOUT_LOCKED_STORAGE_KEY,
-    String(layoutLocked),
-    "layout lock setting",
-    "Could not save layout lock setting",
+    REORDER_LAYOUT_STORAGE_KEY,
+    String(reorderMode),
+    "reorder layout setting",
+    "Could not save reorder layout setting",
   );
 }
 
@@ -312,11 +312,11 @@ export function loadState() {
   }
   if (tasksChanged) persistTasks();
 
-  // Default Lock layout to ON on a fresh browser session.
+  // Default Reorder layout to OFF on a fresh browser session.
   try {
-    layoutLocked = localStorage.getItem(LAYOUT_LOCKED_STORAGE_KEY) !== "false";
+    reorderMode = localStorage.getItem(REORDER_LAYOUT_STORAGE_KEY) === "true";
   } catch {
-    layoutLocked = true;
+    reorderMode = false;
   }
 
   try {
@@ -333,15 +333,15 @@ export function loadState() {
   }
 }
 
-/** Return whether drag-reordering and subtask creation are currently locked. */
-export function isLayoutLocked() {
-  return layoutLocked;
+/** Return whether drag-reordering and subtask creation are currently enabled. */
+export function isReorderMode() {
+  return reorderMode;
 }
 
-/** Set and persist the layout lock state. */
-export function setLayoutLocked(locked) {
-  layoutLocked = Boolean(locked);
-  return persistLayoutLocked();
+/** Set and persist the reorder layout state. */
+export function setReorderMode(enabled) {
+  reorderMode = Boolean(enabled);
+  return persistReorderMode();
 }
 
 /** Return whether a category section is currently collapsed in the list view. */
@@ -461,9 +461,9 @@ export function toggleTaskDone(taskId, done) {
   return persistTasks();
 }
 
-/** Reorder tasks within a category regardless of timestamps (when layout is unlocked). */
+/** Reorder tasks within a category regardless of timestamps (when reorder layout is on). */
 export function reorderTasksInCategory(category, orderedTaskIds) {
-  if (layoutLocked) return { ok: false, error: "Unlock layout to rearrange tasks" };
+  if (!reorderMode) return { ok: false, error: "Turn on reorder layout to rearrange tasks" };
   const { indices, items } = getCategoryTaskSlots(category);
   const check = reorderByIds(items, orderedTaskIds);
   if (!check.ok) return check;
@@ -476,7 +476,7 @@ export function reorderTasksInCategory(category, orderedTaskIds) {
 
 /** Move a task to any category at `targetIndex` (handles same-category reorder too). */
 export function moveTask(taskId, targetCategory, targetIndex = null) {
-  if (layoutLocked) return { ok: false, error: "Unlock layout to move tasks" };
+  if (!reorderMode) return { ok: false, error: "Turn on reorder layout to move tasks" };
   const idx = tasks.findIndex((t) => t.id === taskId);
   if (idx === -1) return { ok: false, error: "Task no longer exists" };
 
@@ -489,8 +489,8 @@ export function moveTask(taskId, targetCategory, targetIndex = null) {
 
 /** Create and persist a subtask under a parent task (only when layout is unlocked). */
 export function createSubtask(parentId, { title, startDue, endDue, description }) {
-  if (layoutLocked) {
-    return { ok: false, error: "Unlock layout to add subtasks" };
+  if (!reorderMode) {
+    return { ok: false, error: "Turn on reorder layout to add subtasks" };
   }
   const parent = getTaskById(parentId);
   if (!parent) return { ok: false, error: "Parent task no longer exists" };
@@ -547,9 +547,9 @@ export function toggleSubtaskDone(taskId, subId, done) {
   return persistTasks();
 }
 
-/** Reorder subtasks under a parent task regardless of timestamps (when layout is unlocked). */
+/** Reorder subtasks under a parent task regardless of timestamps (when reorder layout is on). */
 export function reorderSubtasks(taskId, orderedSubIds) {
-  if (layoutLocked) return { ok: false, error: "Unlock layout to rearrange subtasks" };
+  if (!reorderMode) return { ok: false, error: "Turn on reorder layout to rearrange subtasks" };
   const parent = getTaskById(taskId);
   if (!parent) return { ok: false, error: "Parent task no longer exists" };
 
@@ -562,7 +562,7 @@ export function reorderSubtasks(taskId, orderedSubIds) {
 
 /** Move a subtask to any task (including tasks with zero subtasks) at `targetIndex`. */
 export function moveSubtask(sourceTaskId, subId, targetTaskId, targetIndex = null) {
-  if (layoutLocked) return { ok: false, error: "Unlock layout to move subtasks" };
+  if (!reorderMode) return { ok: false, error: "Turn on reorder layout to move subtasks" };
   const source = getTaskById(sourceTaskId);
   const target = getTaskById(targetTaskId);
   if (!source || !target) return { ok: false, error: "Task no longer exists" };
@@ -578,7 +578,7 @@ export function moveSubtask(sourceTaskId, subId, targetTaskId, targetIndex = nul
 
 /** Convert a main task with zero subtasks into a subtask of `targetTaskId`. */
 export function convertTaskToSubtask(taskId, targetTaskId, targetIndex = null) {
-  if (layoutLocked) return { ok: false, error: "Unlock layout to move tasks" };
+  if (!reorderMode) return { ok: false, error: "Turn on reorder layout to move tasks" };
   if (taskId === targetTaskId) {
     return { ok: false, error: "Cannot move a task inside itself" };
   }
@@ -614,7 +614,7 @@ export function promoteSubtaskToTask(
   targetCategory,
   targetIndex = null,
 ) {
-  if (layoutLocked) return { ok: false, error: "Unlock layout to move subtasks" };
+  if (!reorderMode) return { ok: false, error: "Turn on reorder layout to move subtasks" };
   const source = getTaskById(sourceTaskId);
   if (!source) return { ok: false, error: "Parent task no longer exists" };
 
@@ -771,9 +771,9 @@ export function updateCategoryColor(name, color) {
   return persistCategories();
 }
 
-/** Reorder categories in any user-defined order (when layout is unlocked). */
+/** Reorder categories in any user-defined order (when reorder layout is on). */
 export function reorderCategories(orderedNames) {
-  if (layoutLocked) return { ok: false, error: "Unlock layout to rearrange categories" };
+  if (!reorderMode) return { ok: false, error: "Turn on reorder layout to rearrange categories" };
   if (!Array.isArray(orderedNames) || orderedNames.length === 0) {
     return { ok: false, error: "Invalid category order" };
   }
