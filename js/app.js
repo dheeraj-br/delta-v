@@ -125,6 +125,84 @@ function downloadBackup() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** Bind the custom, keyboard-accessible workspace picker in the home menu. */
+function bindWorkspacePicker() {
+  const root = $("workspaceSelectTrigger")?.parentElement;
+  const trigger = $("workspaceSelectTrigger");
+  const listbox = $("workspaceSelectListbox");
+  const value = $("workspaceSelectValue");
+  if (!root || !trigger || !listbox || !value) return;
+
+  const options = [...listbox.querySelectorAll('[role="option"]')];
+  let selectedIndex = Math.max(0, options.findIndex((option) => option.getAttribute("aria-selected") === "true"));
+
+  function closePicker(restoreFocus = false) {
+    listbox.classList.add("hidden");
+    trigger.setAttribute("aria-expanded", "false");
+    if (restoreFocus) trigger.focus();
+  }
+
+  function openPicker(index = selectedIndex) {
+    listbox.classList.remove("hidden");
+    trigger.setAttribute("aria-expanded", "true");
+    options[index]?.focus();
+  }
+
+  function selectOption(index) {
+    selectedIndex = index;
+    options.forEach((option, optionIndex) => {
+      option.setAttribute("aria-selected", String(optionIndex === index));
+    });
+    value.textContent = options[index].textContent.trim();
+    closePicker(true);
+  }
+
+  trigger.addEventListener("click", () => {
+    if (trigger.getAttribute("aria-expanded") === "true") closePicker();
+    else openPicker();
+  });
+
+  trigger.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const index = event.key === "ArrowDown"
+        ? selectedIndex
+        : (selectedIndex + options.length - 1) % options.length;
+      openPicker(index);
+    }
+  });
+
+  options.forEach((option, index) => {
+    option.addEventListener("click", () => selectOption(index));
+    option.addEventListener("keydown", (event) => {
+      let nextIndex = index;
+      if (event.key === "ArrowDown") nextIndex = (index + 1) % options.length;
+      else if (event.key === "ArrowUp") nextIndex = (index + options.length - 1) % options.length;
+      else if (event.key === "Home") nextIndex = 0;
+      else if (event.key === "End") nextIndex = options.length - 1;
+      else if (event.key === "Escape") {
+        event.preventDefault();
+        closePicker(true);
+        return;
+      } else if (event.key === "Tab") {
+        closePicker();
+        return;
+      } else if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        selectOption(index);
+        return;
+      } else return;
+
+      event.preventDefault();
+      options[nextIndex].focus();
+    });
+  });
+
+  document.addEventListener("pointerdown", (event) => {
+    if (!root.contains(event.target)) closePicker();
+  });
+}
+
 /** Sync the collapsible description preview toggle based on whether text exceeds 4 lines. */
 function syncDetailDescToggle() {
   const wrapEl = $("detailDesc");
@@ -525,6 +603,8 @@ function syncRoute() {
 
 /** Bind main-list ellipsis menu and inner-page header menu handlers. */
 function bindMenus() {
+  bindWorkspacePicker();
+
   // Main list ellipsis menu (Add task & Reorder layout toggle).
   $("menuBtn").addEventListener("click", () => {
     syncReorderMenuUI();
