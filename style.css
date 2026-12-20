@@ -1600,6 +1600,25 @@ body.is-dragging {
   margin-left: auto;
 }
 
+.workspace-select-item {
+  cursor: default;
+}
+
+.workspace-select-item select {
+  max-width: 55%;
+  padding: 7px 28px 7px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--surface2);
+  color: var(--text);
+  font: inherit;
+}
+
+.workspace-select-item select:focus-visible {
+  outline: 2px solid var(--yellow);
+  outline-offset: 2px;
+}
+
 .data-usage {
   padding: 13px 14px 14px;
   color: var(--muted);
