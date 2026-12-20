@@ -32,10 +32,11 @@
   </head>
   <body>
     <main class="app">
-      <!-- Primary Task List View -->
+      <!-- Primary Task List View (Main & Open Workspace) -->
       <section id="listView">
         <div class="top list-top">
-          <h1 class="app-brand">delta-v</h1>
+          <h1 class="app-brand" id="listBrand">delta-v</h1>
+          <button class="btn hidden" type="button" id="listBackBtn">← Back</button>
           <button
             class="icon-btn"
             id="menuBtn"
@@ -165,18 +166,10 @@
 
       <!-- Workspace Actions View -->
       <section id="workspaceDetailView" class="workspace-detail-view hidden">
-        <div class="workspace-detail-top">
-          <button
-            class="workspace-close-btn"
-            type="button"
-            id="workspaceDetailBackBtn"
-            aria-label="Back to workspaces"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
-          </button>
+        <div class="top detail-top">
+          <div class="detail-top-left">
+            <button class="btn" type="button" id="workspaceDetailBackBtn">← Back</button>
+          </div>
         </div>
         <div class="workspace-detail-body">
           <button

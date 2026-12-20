@@ -56,6 +56,7 @@ import {
   importState,
   isReorderMode,
   loadState,
+  setActiveWorkspace,
   setReorderMode,
   toggleCategoryCollapsed,
   toggleCommentLike,
@@ -183,26 +184,58 @@ function toggleDetailDescription() {
   toggleBtn.textContent = nextCollapsed ? "Show more" : "Show less";
 }
 
+/** Return true when viewing a task or subtask detail route (main or workspace). */
+function isTaskDetailRoute() {
+  return (
+    activeRoute.type === "task" ||
+    activeRoute.type === "sub" ||
+    activeRoute.type === "ws-task" ||
+    activeRoute.type === "ws-sub"
+  );
+}
+
+/** Return true when viewing a subtask detail route (main or workspace). */
+function isSubDetailRoute() {
+  return activeRoute.type === "sub" || activeRoute.type === "ws-sub";
+}
+
+/** Return the list-view hash matching the active scope (main list or open workspace). */
+function getListRouteHash() {
+  return activeRoute.workspaceId
+    ? `#ws=${encodeURIComponent(activeRoute.workspaceId)}`
+    : "";
+}
+
+/** Build the detail-view hash for a task in the active scope. */
+function getTaskDetailHash(taskId) {
+  return activeRoute.workspaceId
+    ? `#ws-task=${encodeURIComponent(activeRoute.workspaceId)}/${encodeURIComponent(taskId)}`
+    : `#task=${encodeURIComponent(taskId)}`;
+}
+
+/** Build the detail-view hash for a subtask in the active scope. */
+function getSubDetailHash(taskId, subId) {
+  return activeRoute.workspaceId
+    ? `#ws-sub=${encodeURIComponent(activeRoute.workspaceId)}/${encodeURIComponent(taskId)}/${encodeURIComponent(subId)}`
+    : `#sub=${encodeURIComponent(taskId)}/${encodeURIComponent(subId)}`;
+}
+
 /** Resolve active task/subtask coordinates for detail-page mutations. */
 function getActiveDetailTarget() {
-  if (activeRoute.type === "task" && activeRoute.taskId) {
-    return { taskId: activeRoute.taskId, subId: null };
-  }
-  if (activeRoute.type === "sub" && activeRoute.taskId && activeRoute.subId) {
-    return { taskId: activeRoute.taskId, subId: activeRoute.subId };
-  }
-  return null;
+  if (!isTaskDetailRoute() || !activeRoute.taskId) return null;
+  return {
+    taskId: activeRoute.taskId,
+    subId: isSubDetailRoute() ? activeRoute.subId : null,
+  };
 }
 
 /** Resolve the currently viewed task or subtask object from the store. */
 function getActiveDetailItem() {
-  if (activeRoute.type === "task") {
-    return getTaskById(activeRoute.taskId);
-  }
-  if (activeRoute.type === "sub") {
+  if (!isTaskDetailRoute()) return null;
+  if (isSubDetailRoute()) {
     return getSubtaskById(activeRoute.taskId, activeRoute.subId).sub;
   }
-  return null;
+  return getTaskById(activeRoute.taskId);
 }
 
 /** Count top-level comments plus nested replies for an item. */
@@ -456,8 +489,19 @@ function showView(viewId) {
   }
 }
 
+/** Sync main-vs-workspace list header (logo vs Back button) and menu options. */
+function syncListScopeUI() {
+  const inWorkspace = activeRoute.type === "ws";
+  $("listBrand")?.classList.toggle("hidden", inWorkspace);
+  $("listBackBtn")?.classList.toggle("hidden", !inWorkspace);
+  $("menuWorkspacesBtn")?.classList.toggle("hidden", inWorkspace);
+  $("menuExportBtn")?.classList.toggle("hidden", inWorkspace);
+  $("menuImportBtn")?.classList.toggle("hidden", inWorkspace);
+}
+
 /** Render the active list/workspace views and validate/refresh any open detail route. */
 function renderApp() {
+  syncListScopeUI();
   syncReorderMenuUI();
   renderTaskList($("list"));
   renderWorkspaceList($("workspacesList"));
@@ -466,17 +510,18 @@ function renderApp() {
 
   // If the currently viewed task/subtask/workspace was deleted, return cleanly to its list;
   // otherwise refresh its detail view in place (e.g. after editing).
-  if (activeRoute.type === "task") {
+  if (activeRoute.workspaceId && !getWorkspaceById(activeRoute.workspaceId)) {
+    navigate("#workspaces");
+    return;
+  }
+  if (activeRoute.type === "task" || activeRoute.type === "ws-task") {
     const task = getTaskById(activeRoute.taskId);
-    if (!task) navigate("");
+    if (!task) navigate(getListRouteHash());
     else renderDetailContent(task);
-  } else if (activeRoute.type === "sub") {
+  } else if (activeRoute.type === "sub" || activeRoute.type === "ws-sub") {
     const { task, sub } = getSubtaskById(activeRoute.taskId, activeRoute.subId);
-    if (!task || !sub) navigate("");
+    if (!task || !sub) navigate(getListRouteHash());
     else renderDetailContent(sub);
-  } else if (activeRoute.type === "workspace") {
-    const workspace = getWorkspaceById(activeRoute.workspaceId);
-    if (!workspace) navigate("#workspaces");
   }
 }
 
@@ -487,6 +532,30 @@ function navigate(hash) {
   } else {
     syncRoute();
   }
+}
+
+/** Activate `#detailView` for a task or subtask in either main or workspace scope. */
+function openDetailView(item, { isSub }) {
+  showView("detailView");
+  $("detailEditBtn").textContent = isSub ? "Edit subtask" : "Edit task";
+  $("detailDeleteBtn").textContent = isSub ? "Delete subtask" : "Delete task";
+  renderDetailContent(item, { resetCollapse: true, resetComposer: true });
+  window.scrollTo(0, 0);
+}
+
+/** Activate `#workspacesView` and reset scope to main. */
+function openWorkspacesListView() {
+  setActiveWorkspace(null);
+  activeRoute = {
+    type: "workspaces",
+    taskId: null,
+    subId: null,
+    workspaceId: null,
+  };
+  renderDetailContent(null, { resetCollapse: true, resetComposer: true });
+  showView("workspacesView");
+  renderWorkspaceList($("workspacesList"));
+  window.scrollTo(0, 0);
 }
 
 /** Synchronize DOM views with `location.hash`. */
@@ -500,20 +569,12 @@ function syncRoute() {
   const hash = location.hash;
 
   if (hash === "#workspaces") {
-    activeRoute = {
-      type: "workspaces",
-      taskId: null,
-      subId: null,
-      workspaceId: null,
-    };
-    renderDetailContent(null, { resetCollapse: true, resetComposer: true });
-    showView("workspacesView");
-    renderWorkspaceList($("workspacesList"));
-    window.scrollTo(0, 0);
+    openWorkspacesListView();
     return;
   }
 
   if (hash.startsWith("#workspace=")) {
+    setActiveWorkspace(null);
     const workspaceId = safeDecodeURIComponent(hash.slice(11));
     const workspace = workspaceId != null ? getWorkspaceById(workspaceId) : null;
     if (workspace) {
@@ -529,18 +590,78 @@ function syncRoute() {
       return;
     }
     history.replaceState(null, "", "#workspaces");
-    activeRoute = {
-      type: "workspaces",
-      taskId: null,
-      subId: null,
-      workspaceId: null,
-    };
-    renderDetailContent(null, { resetCollapse: true, resetComposer: true });
-    showView("workspacesView");
-    renderWorkspaceList($("workspacesList"));
-    window.scrollTo(0, 0);
+    openWorkspacesListView();
     return;
   }
+
+  if (hash.startsWith("#ws=")) {
+    const workspaceId = safeDecodeURIComponent(hash.slice(4));
+    if (workspaceId && setActiveWorkspace(workspaceId)) {
+      activeRoute = {
+        type: "ws",
+        taskId: null,
+        subId: null,
+        workspaceId,
+      };
+      renderDetailContent(null, { resetCollapse: true, resetComposer: true });
+      showView("listView");
+      syncListScopeUI();
+      syncReorderMenuUI();
+      renderTaskList($("list"));
+      window.scrollTo(0, 0);
+      return;
+    }
+    history.replaceState(null, "", "#workspaces");
+    openWorkspacesListView();
+    return;
+  }
+
+  if (hash.startsWith("#ws-sub=")) {
+    const parts = hash.slice(8).split("/");
+    if (parts.length === 3) {
+      const workspaceId = safeDecodeURIComponent(parts[0]);
+      const taskId = safeDecodeURIComponent(parts[1]);
+      const subId = safeDecodeURIComponent(parts[2]);
+      if (workspaceId && taskId != null && subId != null && setActiveWorkspace(workspaceId)) {
+        const { task, sub } = getSubtaskById(taskId, subId);
+        if (task && sub) {
+          activeRoute = { type: "ws-sub", taskId, subId, workspaceId };
+          openDetailView(sub, { isSub: true });
+          return;
+        }
+        history.replaceState(null, "", `#ws=${encodeURIComponent(workspaceId)}`);
+        syncRoute();
+        return;
+      }
+    }
+    history.replaceState(null, "", "#workspaces");
+    openWorkspacesListView();
+    return;
+  }
+
+  if (hash.startsWith("#ws-task=")) {
+    const parts = hash.slice(9).split("/");
+    if (parts.length === 2) {
+      const workspaceId = safeDecodeURIComponent(parts[0]);
+      const taskId = safeDecodeURIComponent(parts[1]);
+      if (workspaceId && taskId != null && setActiveWorkspace(workspaceId)) {
+        const task = getTaskById(taskId);
+        if (task) {
+          activeRoute = { type: "ws-task", taskId, subId: null, workspaceId };
+          openDetailView(task, { isSub: false });
+          return;
+        }
+        history.replaceState(null, "", `#ws=${encodeURIComponent(workspaceId)}`);
+        syncRoute();
+        return;
+      }
+    }
+    history.replaceState(null, "", "#workspaces");
+    openWorkspacesListView();
+    return;
+  }
+
+  setActiveWorkspace(null);
 
   if (hash.startsWith("#sub=")) {
     const parts = hash.slice(5).split("/");
@@ -551,11 +672,7 @@ function syncRoute() {
         const { task, sub } = getSubtaskById(taskId, subId);
         if (task && sub) {
           activeRoute = { type: "sub", taskId, subId, workspaceId: null };
-          showView("detailView");
-          $("detailEditBtn").textContent = "Edit subtask";
-          $("detailDeleteBtn").textContent = "Delete subtask";
-          renderDetailContent(sub, { resetCollapse: true, resetComposer: true });
-          window.scrollTo(0, 0);
+          openDetailView(sub, { isSub: true });
           return;
         }
       }
@@ -565,11 +682,7 @@ function syncRoute() {
     const task = taskId != null ? getTaskById(taskId) : null;
     if (task) {
       activeRoute = { type: "task", taskId, subId: null, workspaceId: null };
-      showView("detailView");
-      $("detailEditBtn").textContent = "Edit task";
-      $("detailDeleteBtn").textContent = "Delete task";
-      renderDetailContent(task, { resetCollapse: true, resetComposer: true });
-      window.scrollTo(0, 0);
+      openDetailView(task, { isSub: false });
       return;
     }
   }
@@ -581,14 +694,19 @@ function syncRoute() {
   activeRoute = { type: "list", taskId: null, subId: null, workspaceId: null };
   renderDetailContent(null, { resetCollapse: true, resetComposer: true });
   showView("listView");
+  syncListScopeUI();
   syncReorderMenuUI();
   renderTaskList($("list"));
 }
 
 /** Bind main-list ellipsis menu and inner-page header menu handlers. */
 function bindMenus() {
-  // Main list ellipsis menu (Add task & Reorder layout toggle).
+  // List header Back button (when inside an open workspace) navigates all the way to main list.
+  $("listBackBtn").addEventListener("click", () => navigate(""));
+
+  // Main / workspace ellipsis menu.
   $("menuBtn").addEventListener("click", () => {
+    syncListScopeUI();
     syncReorderMenuUI();
     syncDataUsageUI();
     $("menuBtn").setAttribute("aria-expanded", "true");
@@ -666,10 +784,10 @@ function bindMenus() {
   });
 
   // Inner detail page Back button and ellipsis menu.
-  $("backBtn").addEventListener("click", () => navigate(""));
+  $("backBtn").addEventListener("click", () => navigate(getListRouteHash()));
 
   $("detailMenuBtn").addEventListener("click", () => {
-    if (activeRoute.type === "list") return;
+    if (!isTaskDetailRoute()) return;
     $("detailMenuBtn").setAttribute("aria-expanded", "true");
     openTray("detailMenuSheet", {
       onClose: () => $("detailMenuBtn").setAttribute("aria-expanded", "false"),
@@ -683,13 +801,13 @@ function bindMenus() {
     const targetRoute = { ...activeRoute };
     closeTray("detailMenuSheet");
 
-    if (targetRoute.type === "sub") {
+    if (targetRoute.type === "sub" || targetRoute.type === "ws-sub") {
       openEditSheet({
         kind: "sub",
         taskId: targetRoute.taskId,
         subId: targetRoute.subId,
       });
-    } else if (targetRoute.type === "task") {
+    } else if (targetRoute.type === "task" || targetRoute.type === "ws-task") {
       openEditSheet({
         kind: "task",
         taskId: targetRoute.taskId,
@@ -701,16 +819,19 @@ function bindMenus() {
   $("detailDeleteBtn").addEventListener("click", async () => {
     if (deletingItem) return;
     const targetRoute = { ...activeRoute };
+    const returnHash = getListRouteHash();
     closeTray("detailMenuSheet");
 
+    const isSub = targetRoute.type === "sub" || targetRoute.type === "ws-sub";
+    const isTask = targetRoute.type === "task" || targetRoute.type === "ws-task";
     let spec = null;
-    if (targetRoute.type === "sub") {
+    if (isSub) {
       const { task, sub } = getSubtaskById(
         targetRoute.taskId,
         targetRoute.subId,
       );
       if (!task || !sub) {
-        navigate("");
+        navigate(returnHash);
         return;
       }
       spec = {
@@ -719,10 +840,10 @@ function bindMenus() {
         successMsg: "Subtask deleted",
         run: () => deleteSubtask(targetRoute.taskId, targetRoute.subId),
       };
-    } else if (targetRoute.type === "task") {
+    } else if (isTask) {
       const task = getTaskById(targetRoute.taskId);
       if (!task) {
-        navigate("");
+        navigate(returnHash);
         return;
       }
       spec = {
@@ -742,6 +863,14 @@ function bindMenus() {
       deletingItem = false;
     }
     if (!confirmed) return;
+    if (
+      activeRoute.type !== targetRoute.type ||
+      activeRoute.taskId !== targetRoute.taskId ||
+      activeRoute.subId !== targetRoute.subId ||
+      activeRoute.workspaceId !== targetRoute.workspaceId
+    ) {
+      return;
+    }
 
     const res = spec.run();
     if (!res.ok) {
@@ -749,7 +878,7 @@ function bindMenus() {
       return;
     }
     toast(spec.successMsg);
-    navigate("");
+    navigate(returnHash);
   });
 }
 
@@ -792,7 +921,7 @@ function bindWorkspaceEvents() {
       navigate("#workspaces");
       return;
     }
-    toast("Workspace view coming soon");
+    navigate(`#ws=${encodeURIComponent(workspace.id)}`);
   });
 
   $("workspaceRenameBtn").addEventListener("click", () => {
@@ -879,16 +1008,14 @@ function bindTaskListEvents() {
     if (subContent) {
       const subRow = subContent.closest(".subtask");
       if (subRow) {
-        navigate(
-          `#sub=${encodeURIComponent(task.id)}/${encodeURIComponent(subRow.dataset.sub)}`,
-        );
+        navigate(getSubDetailHash(task.id, subRow.dataset.sub));
       }
       return;
     }
 
     // Tapping a task row navigates to its dedicated inner page.
     if (e.target.closest(".task-content")) {
-      navigate(`#task=${encodeURIComponent(task.id)}`);
+      navigate(getTaskDetailHash(task.id));
     }
   });
 
@@ -1033,6 +1160,7 @@ function bindDetailComments() {
         }
       }
 
+      const targetWorkspaceId = activeRoute.workspaceId;
       let confirmed = false;
       deletingItem = true;
       try {
@@ -1047,7 +1175,8 @@ function bindDetailComments() {
       if (
         !currentTarget ||
         currentTarget.taskId !== target.taskId ||
-        currentTarget.subId !== target.subId
+        currentTarget.subId !== target.subId ||
+        activeRoute.workspaceId !== targetWorkspaceId
       ) {
         return;
       }
@@ -1092,7 +1221,7 @@ export function startApp() {
     toggleDetailDescription();
   });
   window.addEventListener("resize", () => {
-    if (activeRoute.type === "task" || activeRoute.type === "sub") {
+    if (isTaskDetailRoute()) {
       syncDetailDescToggle();
     }
   });
@@ -1101,8 +1230,7 @@ export function startApp() {
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       cancelActiveDrag();
-      const isDetailRoute = activeRoute.type === "task" || activeRoute.type === "sub";
-      if (!closeTopTray() && isDetailRoute && replyToCommentId) {
+      if (!closeTopTray() && isTaskDetailRoute() && replyToCommentId) {
         cancelReply();
       }
     }
@@ -1112,6 +1240,11 @@ export function startApp() {
     if (e.key !== null && !SYNC_STORAGE_KEYS.has(e.key)) return;
     cancelActiveDrag();
     loadState();
+    if (activeRoute.workspaceId && !setActiveWorkspace(activeRoute.workspaceId)) {
+      if (!isReorderMode()) closeSubtaskSheet();
+      navigate("#workspaces");
+      return;
+    }
     if (!isReorderMode()) closeSubtaskSheet();
     renderApp();
   });

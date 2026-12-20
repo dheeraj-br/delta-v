@@ -1,7 +1,8 @@
 /**
  * State & persistence layer backed by localStorage.
- * Starts completely empty (no sample tasks); safely normalizes corrupt data
- * and handles category fallback to "Uncategorized".
+ * Starts completely empty (no sample tasks); safely normalizes corrupt data,
+ * segregates tasks/categories/reorder state per workspace, and handles category
+ * fallback to "Uncategorized".
  */
 
 import {
@@ -27,12 +28,29 @@ import {
   validateSubtaskAgainstParent,
 } from "./utils.js";
 
+/** Create a clean empty todo-list state scope (used for main list and each workspace). */
+function createDefaultScope() {
+  return {
+    tasks: [],
+    categories: normalizeCategories([]),
+    reorderMode: false,
+    collapsedCategories: new Set(),
+  };
+}
+
 /** In-memory application state synchronized with localStorage. */
-let tasks = [];
-let categories = [];
+let mainScope = createDefaultScope();
 let workspaces = [];
-let reorderMode = false;
-let collapsedCategories = new Set();
+let activeWorkspaceId = null;
+
+/** Return the active state scope (main list or currently open workspace). */
+function getActiveScope() {
+  if (activeWorkspaceId) {
+    const ws = workspaces.find((w) => w.id === activeWorkspaceId);
+    if (ws) return ws;
+  }
+  return mainScope;
+}
 
 /** Check whether a category name matches the reserved fallback category. */
 export function isReservedCategory(name) {
@@ -146,18 +164,6 @@ function normalizeTask(raw, seenTaskIds) {
   };
 }
 
-/** Normalize a raw workspace object loaded from storage. */
-function normalizeWorkspace(raw, seenWorkspaceIds) {
-  if (!raw || typeof raw !== "object") return null;
-  const name = normalizeSingleLine(raw.name, NAME_MAX);
-  if (!name) return null;
-
-  return {
-    id: ensureUniqueId(raw.id, seenWorkspaceIds),
-    name,
-  };
-}
-
 /** Ensure the reserved "Uncategorized" entry is present and deduplicated. */
 function normalizeCategories(rawList) {
   const seen = new Set();
@@ -188,6 +194,108 @@ function normalizeCategories(rawList) {
   return result;
 }
 
+/** Normalize tasks, categories, reorder mode, and collapsed sections for a single scope. */
+function normalizeScopeData({ rawTasks, rawCats, rawReorder, rawCollapsed }) {
+  let tasksList;
+  try {
+    const parsed = typeof rawTasks === "string" ? JSON.parse(rawTasks) : rawTasks;
+    const taskIds = new Set();
+    tasksList = Array.isArray(parsed)
+      ? parsed.map((t) => normalizeTask(t, taskIds)).filter(Boolean)
+      : [];
+  } catch {
+    tasksList = [];
+  }
+
+  let catsList;
+  try {
+    const parsed = typeof rawCats === "string" ? JSON.parse(rawCats) : rawCats;
+    catsList = normalizeCategories(parsed);
+  } catch {
+    catsList = normalizeCategories([]);
+  }
+
+  // Ensure any task referencing a removed category still maps cleanly.
+  const catNames = new Set(catsList.map((c) => c.name));
+  let tasksChanged = false;
+  for (const t of tasksList) {
+    if (!catNames.has(t.category)) {
+      t.category = UNCATEGORIZED_NAME;
+      tasksChanged = true;
+    }
+  }
+
+  let collapsedSet;
+  try {
+    const parsed =
+      typeof rawCollapsed === "string" ? JSON.parse(rawCollapsed) : rawCollapsed;
+    collapsedSet = new Set(
+      Array.isArray(parsed)
+        ? parsed.filter((name) => typeof name === "string" && catNames.has(name))
+        : [],
+    );
+  } catch {
+    collapsedSet = new Set();
+  }
+
+  return {
+    scope: {
+      tasks: tasksList,
+      categories: catsList,
+      reorderMode: rawReorder === true || rawReorder === "true",
+      collapsedCategories: collapsedSet,
+    },
+    tasksChanged,
+  };
+}
+
+/** Normalize a raw workspace object (with its segregated todo list) loaded from storage. */
+function normalizeWorkspace(raw, seenWorkspaceIds) {
+  if (!raw || typeof raw !== "object") return null;
+  const name = normalizeSingleLine(raw.name, NAME_MAX);
+  if (!name) return null;
+
+  const { scope } = normalizeScopeData({
+    rawTasks: raw.tasks,
+    rawCats: raw.categories,
+    rawReorder: raw.reorderMode,
+    rawCollapsed: raw.collapsedCategories,
+  });
+
+  return {
+    id: ensureUniqueId(raw.id, seenWorkspaceIds),
+    name,
+    ...scope,
+  };
+}
+
+/** Convert a workspace scope into a JSON-serializable object. */
+function serializeWorkspace(ws) {
+  return {
+    id: ws.id,
+    name: ws.name,
+    tasks: ws.tasks,
+    categories: ws.categories,
+    reorderMode: ws.reorderMode,
+    collapsedCategories: [...ws.collapsedCategories],
+  };
+}
+
+/** Restore an array of workspaces from a serialized snapshot string. */
+function restoreWorkspacesSnapshot(jsonStr) {
+  const rawList = JSON.parse(jsonStr);
+  workspaces = rawList.map((raw) => ({
+    id: raw.id,
+    name: raw.name,
+    ...normalizeScopeData({
+      rawTasks: raw.tasks,
+      rawCats: raw.categories,
+      rawReorder: raw.reorderMode,
+      rawCollapsed: raw.collapsedCategories,
+    }).scope,
+  }));
+}
+
 /** Write a serialized entry to localStorage with quota/security error protection. */
 function persistItem(key, value, label, errorMessage) {
   try {
@@ -199,68 +307,87 @@ function persistItem(key, value, label, errorMessage) {
   }
 }
 
-/** Persist tasks to localStorage. */
-function persistTasks() {
+/** Persist main tasks to localStorage. */
+function persistMainTasks() {
   return persistItem(
     TASKS_STORAGE_KEY,
-    JSON.stringify(tasks),
+    JSON.stringify(mainScope.tasks),
     "tasks",
     "Could not save changes to device storage",
   );
 }
 
-/** Persist categories to localStorage. */
-function persistCategories() {
+/** Persist main categories to localStorage. */
+function persistMainCategories() {
   return persistItem(
     CATEGORIES_STORAGE_KEY,
-    JSON.stringify(categories),
+    JSON.stringify(mainScope.categories),
     "categories",
     "Could not save categories to device storage",
   );
 }
 
-/** Persist reorder layout state to localStorage. */
-function persistReorderMode() {
+/** Persist main reorder layout state to localStorage. */
+function persistMainReorderMode() {
   return persistItem(
     REORDER_LAYOUT_STORAGE_KEY,
-    String(reorderMode),
+    String(mainScope.reorderMode),
     "reorder layout setting",
     "Could not save reorder layout setting",
   );
 }
 
-/** Persist collapsed category names to localStorage. */
-function persistCollapsedCategories() {
+/** Persist main collapsed category names to localStorage. */
+function persistMainCollapsedCategories() {
   return persistItem(
     COLLAPSED_CATS_STORAGE_KEY,
-    JSON.stringify([...collapsedCategories]),
+    JSON.stringify([...mainScope.collapsedCategories]),
     "collapsed categories",
     "Could not save category view state",
   );
 }
 
-/** Persist workspaces to localStorage. */
+/** Persist all workspaces (and their segregated todo data) to localStorage. */
 function persistWorkspaces() {
   return persistItem(
     WORKSPACES_STORAGE_KEY,
-    JSON.stringify(workspaces),
+    JSON.stringify(workspaces.map(serializeWorkspace)),
     "workspaces",
     "Could not save workspaces to device storage",
   );
 }
 
-/** Execute a task mutation atomically, rolling back in-memory state if persistence fails. */
+function persistScopeTasks(scope) {
+  return scope === mainScope ? persistMainTasks() : persistWorkspaces();
+}
+
+function persistScopeCategories(scope) {
+  return scope === mainScope ? persistMainCategories() : persistWorkspaces();
+}
+
+function persistScopeReorderMode(scope) {
+  return scope === mainScope ? persistMainReorderMode() : persistWorkspaces();
+}
+
+function persistScopeCollapsedCategories(scope) {
+  return scope === mainScope
+    ? persistMainCollapsedCategories()
+    : persistWorkspaces();
+}
+
+/** Execute a task mutation atomically on the active scope, rolling back if persistence fails. */
 function commitTasksMutation(mutate, getExpandCat = null) {
-  const prevTasksJson = JSON.stringify(tasks);
-  const outcome = mutate();
+  const scope = getActiveScope();
+  const prevTasksJson = JSON.stringify(scope.tasks);
+  const outcome = mutate(scope);
   if (!outcome.ok) {
-    tasks = JSON.parse(prevTasksJson);
+    scope.tasks = JSON.parse(prevTasksJson);
     return outcome;
   }
 
-  const res = persistTasks();
+  const res = persistScopeTasks(scope);
   if (!res.ok) {
-    tasks = JSON.parse(prevTasksJson);
+    scope.tasks = JSON.parse(prevTasksJson);
     return res;
   }
 
@@ -271,18 +398,19 @@ function commitTasksMutation(mutate, getExpandCat = null) {
   return { ...outcome, ...res };
 }
 
-/** Execute a category mutation atomically, rolling back in-memory state if persistence fails. */
+/** Execute a category mutation atomically on the active scope, rolling back if persistence fails. */
 function commitCategoriesMutation(mutate) {
-  const prevCatsJson = JSON.stringify(categories);
-  const outcome = mutate();
+  const scope = getActiveScope();
+  const prevCatsJson = JSON.stringify(scope.categories);
+  const outcome = mutate(scope);
   if (!outcome.ok) {
-    categories = JSON.parse(prevCatsJson);
+    scope.categories = JSON.parse(prevCatsJson);
     return outcome;
   }
 
-  const res = persistCategories();
+  const res = persistScopeCategories(scope);
   if (!res.ok) {
-    categories = JSON.parse(prevCatsJson);
+    scope.categories = JSON.parse(prevCatsJson);
     return res;
   }
   return { ...outcome, ...res };
@@ -290,52 +418,52 @@ function commitCategoriesMutation(mutate) {
 
 /** Execute a workspace mutation atomically, rolling back in-memory state if persistence fails. */
 function commitWorkspacesMutation(mutate) {
-  const prevWorkspacesJson = JSON.stringify(workspaces);
+  const prevWorkspacesJson = JSON.stringify(workspaces.map(serializeWorkspace));
   const outcome = mutate();
   if (!outcome.ok) {
-    workspaces = JSON.parse(prevWorkspacesJson);
+    restoreWorkspacesSnapshot(prevWorkspacesJson);
     return outcome;
   }
 
   const res = persistWorkspaces();
   if (!res.ok) {
-    workspaces = JSON.parse(prevWorkspacesJson);
+    restoreWorkspacesSnapshot(prevWorkspacesJson);
     return res;
   }
   return { ...outcome, ...res };
 }
 
-/** Return the indices and task references in `tasks` belonging to `category`. */
-function getCategoryTaskSlots(category) {
+/** Return the indices and task references in `scope.tasks` belonging to `category`. */
+function getCategoryTaskSlots(scope, category) {
   const indices = [];
   const items = [];
-  for (let i = 0; i < tasks.length; i++) {
-    if (tasks[i].category === category) {
+  for (let i = 0; i < scope.tasks.length; i++) {
+    if (scope.tasks[i].category === category) {
       indices.push(i);
-      items.push(tasks[i]);
+      items.push(scope.tasks[i]);
     }
   }
   return { indices, items };
 }
 
-/** Insert a main task into `tasks` inside `category` at `targetIndex` (or end if omitted). */
-function insertTaskAtCategoryIndex(task, category, targetIndex = null) {
+/** Insert a main task into `scope.tasks` inside `category` at `targetIndex` (or end if omitted). */
+function insertTaskAtCategoryIndex(scope, task, category, targetIndex = null) {
   task.category = resolveCategoryName(category);
-  const { indices } = getCategoryTaskSlots(task.category);
+  const { indices } = getCategoryTaskSlots(scope, task.category);
   const clamped =
     targetIndex == null
       ? indices.length
       : Math.max(0, Math.min(targetIndex, indices.length));
 
   if (indices.length === 0) {
-    tasks.push(task);
+    scope.tasks.push(task);
     return;
   }
   if (clamped >= indices.length) {
-    tasks.splice(indices[indices.length - 1] + 1, 0, task);
+    scope.tasks.splice(indices[indices.length - 1] + 1, 0, task);
     return;
   }
-  tasks.splice(indices[clamped], 0, task);
+  scope.tasks.splice(indices[clamped], 0, task);
 }
 
 /** Insert a subtask into `parent.subs` at `targetIndex` (or end if omitted). */
@@ -367,65 +495,72 @@ function reorderByIds(items, orderedIds) {
   return { ok: true, reordered };
 }
 
-/** Resolve a valid category name, falling back to "Uncategorized". */
+/** Set the active scope (`null` for main todo list, or a workspace ID). */
+export function setActiveWorkspace(workspaceId) {
+  if (!workspaceId) {
+    activeWorkspaceId = null;
+    return true;
+  }
+  const ws = getWorkspaceById(workspaceId);
+  if (!ws) {
+    activeWorkspaceId = null;
+    return false;
+  }
+  activeWorkspaceId = ws.id;
+  return true;
+}
+
+/** Return the currently active workspace ID, or `null` for the main todo list. */
+export function getActiveWorkspaceId() {
+  return activeWorkspaceId;
+}
+
+/** Resolve a valid category name in the active scope, falling back to "Uncategorized". */
 export function resolveCategoryName(category) {
-  return categories.some((c) => c.name === category)
+  return getActiveScope().categories.some((c) => c.name === category)
     ? category
     : UNCATEGORIZED_NAME;
 }
 
 /**
- * Load tasks, categories, reorder mode, and collapsed sections from localStorage.
+ * Load main state and workspaces from localStorage.
  * Recovers gracefully from malformed JSON and never injects sample tasks.
  */
 export function loadState() {
-  try {
-    const rawTasks = JSON.parse(localStorage.getItem(TASKS_STORAGE_KEY));
-    const taskIds = new Set();
-    tasks = Array.isArray(rawTasks)
-      ? rawTasks.map((t) => normalizeTask(t, taskIds)).filter(Boolean)
-      : [];
-  } catch {
-    tasks = [];
-  }
+  let rawTasks = null;
+  let rawCats = null;
+  let rawReorder = false;
+  let rawCollapsed = null;
 
   try {
-    const rawCats = JSON.parse(localStorage.getItem(CATEGORIES_STORAGE_KEY));
-    categories = normalizeCategories(rawCats);
+    rawTasks = localStorage.getItem(TASKS_STORAGE_KEY);
   } catch {
-    categories = normalizeCategories([]);
+    rawTasks = null;
   }
-
-  // Ensure any task referencing a removed category still maps cleanly.
-  const catNames = new Set(categories.map((c) => c.name));
-  let tasksChanged = false;
-  for (const t of tasks) {
-    if (!catNames.has(t.category)) {
-      t.category = UNCATEGORIZED_NAME;
-      tasksChanged = true;
-    }
-  }
-  if (tasksChanged) persistTasks();
-
-  // Default Reorder layout to OFF on a fresh browser session.
   try {
-    reorderMode = localStorage.getItem(REORDER_LAYOUT_STORAGE_KEY) === "true";
+    rawCats = localStorage.getItem(CATEGORIES_STORAGE_KEY);
   } catch {
-    reorderMode = false;
+    rawCats = null;
+  }
+  try {
+    rawReorder = localStorage.getItem(REORDER_LAYOUT_STORAGE_KEY) === "true";
+  } catch {
+    rawReorder = false;
+  }
+  try {
+    rawCollapsed = localStorage.getItem(COLLAPSED_CATS_STORAGE_KEY);
+  } catch {
+    rawCollapsed = null;
   }
 
-  try {
-    const rawCollapsed = JSON.parse(
-      localStorage.getItem(COLLAPSED_CATS_STORAGE_KEY),
-    );
-    collapsedCategories = new Set(
-      Array.isArray(rawCollapsed)
-        ? rawCollapsed.filter((name) => typeof name === "string" && catNames.has(name))
-        : [],
-    );
-  } catch {
-    collapsedCategories = new Set();
-  }
+  const normalizedMain = normalizeScopeData({
+    rawTasks,
+    rawCats,
+    rawReorder,
+    rawCollapsed,
+  });
+  mainScope = normalizedMain.scope;
+  if (normalizedMain.tasksChanged) persistMainTasks();
 
   try {
     const rawWorkspaces = JSON.parse(
@@ -439,6 +574,10 @@ export function loadState() {
       : [];
   } catch {
     workspaces = [];
+  }
+
+  if (activeWorkspaceId && !getWorkspaceById(activeWorkspaceId)) {
+    activeWorkspaceId = null;
   }
 }
 
@@ -463,11 +602,11 @@ export function exportState() {
     app: "delta-v",
     formatVersion: 1,
     exportedAt: new Date().toISOString(),
-    tasks,
-    categories,
-    workspaces,
-    reorderMode,
-    collapsedCategories: [...collapsedCategories],
+    tasks: mainScope.tasks,
+    categories: mainScope.categories,
+    workspaces: workspaces.map(serializeWorkspace),
+    reorderMode: mainScope.reorderMode,
+    collapsedCategories: [...mainScope.collapsedCategories],
   };
 }
 
@@ -489,40 +628,39 @@ export function importState(raw) {
   }
 
   const previous = {
-    tasks: JSON.stringify(tasks),
-    categories: JSON.stringify(categories),
-    workspaces: JSON.stringify(workspaces),
-    reorderMode,
-    collapsedCategories: [...collapsedCategories],
+    tasks: JSON.stringify(mainScope.tasks),
+    categories: JSON.stringify(mainScope.categories),
+    workspaces: JSON.stringify(workspaces.map(serializeWorkspace)),
+    reorderMode: mainScope.reorderMode,
+    collapsedCategories: [...mainScope.collapsedCategories],
+    activeWorkspaceId,
     stored,
   };
 
-  const taskIds = new Set();
-  tasks = raw.tasks.map((task) => normalizeTask(task, taskIds)).filter(Boolean);
-  categories = normalizeCategories(raw.categories);
+  mainScope = normalizeScopeData({
+    rawTasks: raw.tasks,
+    rawCats: raw.categories,
+    rawReorder: Boolean(raw.reorderMode),
+    rawCollapsed: raw.collapsedCategories,
+  }).scope;
+
   const workspaceIds = new Set();
   workspaces = Array.isArray(raw.workspaces)
     ? raw.workspaces
         .map((workspace) => normalizeWorkspace(workspace, workspaceIds))
         .filter(Boolean)
     : [];
-  const catNames = new Set(categories.map((category) => category.name));
-  for (const task of tasks) {
-    if (!catNames.has(task.category)) task.category = UNCATEGORIZED_NAME;
+
+  if (activeWorkspaceId && !getWorkspaceById(activeWorkspaceId)) {
+    activeWorkspaceId = null;
   }
-  reorderMode = Boolean(raw.reorderMode);
-  collapsedCategories = new Set(
-    Array.isArray(raw.collapsedCategories)
-      ? raw.collapsedCategories.filter((name) => typeof name === "string" && catNames.has(name))
-      : [],
-  );
 
   const results = [
-    persistTasks(),
-    persistCategories(),
+    persistMainTasks(),
+    persistMainCategories(),
     persistWorkspaces(),
-    persistReorderMode(),
-    persistCollapsedCategories(),
+    persistMainReorderMode(),
+    persistMainCollapsedCategories(),
   ];
   const failure = results.find((result) => !result.ok);
   if (failure) {
@@ -534,74 +672,80 @@ export function importState(raw) {
         console.error("Failed to restore storage after backup import error:", err);
       }
     }
-    tasks = JSON.parse(previous.tasks);
-    categories = JSON.parse(previous.categories);
-    workspaces = JSON.parse(previous.workspaces);
-    reorderMode = previous.reorderMode;
-    collapsedCategories = new Set(previous.collapsedCategories);
+    mainScope = {
+      tasks: JSON.parse(previous.tasks),
+      categories: JSON.parse(previous.categories),
+      reorderMode: previous.reorderMode,
+      collapsedCategories: new Set(previous.collapsedCategories),
+    };
+    restoreWorkspacesSnapshot(previous.workspaces);
+    activeWorkspaceId = previous.activeWorkspaceId;
     return failure;
   }
   return { ok: true };
 }
 
-/** Return whether drag-reordering and subtask creation are currently enabled. */
+/** Return whether drag-reordering and subtask creation are currently enabled in the active scope. */
 export function isReorderMode() {
-  return reorderMode;
+  return getActiveScope().reorderMode;
 }
 
-/** Set and persist the reorder layout state (with rollback on write failure). */
+/** Set and persist the reorder layout state for the active scope (with rollback on failure). */
 export function setReorderMode(enabled) {
-  const prev = reorderMode;
-  reorderMode = Boolean(enabled);
-  const res = persistReorderMode();
-  if (!res.ok) reorderMode = prev;
+  const scope = getActiveScope();
+  const prev = scope.reorderMode;
+  scope.reorderMode = Boolean(enabled);
+  const res = persistScopeReorderMode(scope);
+  if (!res.ok) scope.reorderMode = prev;
   return res;
 }
 
-/** Return whether a category section is currently collapsed in the list view. */
+/** Return whether a category section is currently collapsed in the active scope. */
 export function isCategoryCollapsed(categoryName) {
-  return collapsedCategories.has(categoryName);
+  return getActiveScope().collapsedCategories.has(categoryName);
 }
 
-/** Toggle and persist the collapsed state for a category section (with rollback). */
+/** Toggle and persist the collapsed state for a category section in the active scope. */
 export function toggleCategoryCollapsed(categoryName) {
-  const prev = new Set(collapsedCategories);
-  if (collapsedCategories.has(categoryName)) {
-    collapsedCategories.delete(categoryName);
+  const scope = getActiveScope();
+  const prev = new Set(scope.collapsedCategories);
+  if (scope.collapsedCategories.has(categoryName)) {
+    scope.collapsedCategories.delete(categoryName);
   } else {
-    collapsedCategories.add(categoryName);
+    scope.collapsedCategories.add(categoryName);
   }
-  const res = persistCollapsedCategories();
-  if (!res.ok) collapsedCategories = prev;
+  const res = persistScopeCollapsedCategories(scope);
+  if (!res.ok) scope.collapsedCategories = prev;
   return res;
 }
 
 /** Ensure a category section is expanded (used when adding or moving a task into it). */
 function expandCategory(categoryName) {
-  if (!collapsedCategories.has(categoryName)) return { ok: true };
-  const prev = new Set(collapsedCategories);
-  collapsedCategories.delete(categoryName);
-  const res = persistCollapsedCategories();
-  if (!res.ok) collapsedCategories = prev;
+  const scope = getActiveScope();
+  if (!scope.collapsedCategories.has(categoryName)) return { ok: true };
+  const prev = new Set(scope.collapsedCategories);
+  scope.collapsedCategories.delete(categoryName);
+  const res = persistScopeCollapsedCategories(scope);
+  if (!res.ok) scope.collapsedCategories = prev;
   return res;
 }
 
-/** Return the in-memory list of all tasks. */
+/** Return the in-memory list of all tasks in the active scope. */
 export function getTasks() {
-  return tasks;
+  return getActiveScope().tasks;
 }
 
-/** Return the in-memory list of all categories (including "Uncategorized"). */
+/** Return the in-memory list of all categories in the active scope (including "Uncategorized"). */
 export function getCategories() {
-  return categories;
+  return getActiveScope().categories;
 }
 
-/** Find a main task by ID, or return null if missing. */
+/** Find a main task by ID in the active scope, or return null if missing. */
 export function getTaskById(taskId) {
-  return tasks.find((t) => t.id === taskId) || null;
+  return getActiveScope().tasks.find((t) => t.id === taskId) || null;
 }
 
-/** Look up both a parent task and one of its subtasks by ID. */
+/** Look up both a parent task and one of its subtasks by ID in the active scope. */
 export function getSubtaskById(taskId, subId) {
   const task = getTaskById(taskId);
   if (!task) return { task: null, sub: null };
@@ -609,13 +753,13 @@ export function getSubtaskById(taskId, subId) {
   return { task, sub };
 }
 
-/** Resolve the accent hex color for a category name. */
+/** Resolve the accent hex color for a category name in the active scope. */
 export function getCategoryColor(categoryName) {
-  const found = categories.find((c) => c.name === categoryName);
+  const found = getActiveScope().categories.find((c) => c.name === categoryName);
   return found ? found.color : UNCATEGORIZED_COLOR;
 }
 
-/** Create and persist a new main task. */
+/** Create and persist a new main task in the active scope. */
 export function createTask({ title, category, startDue, endDue, description }) {
   const cleanTitle = normalizeSingleLine(title, NAME_MAX);
   if (!cleanTitle) return { ok: false, error: "Enter a task name" };
@@ -632,19 +776,19 @@ export function createTask({ title, category, startDue, endDue, description }) {
     comments: [],
   };
   return commitTasksMutation(
-    () => {
-      insertTaskAtCategoryIndex(task, safeCat, null);
+    (scope) => {
+      insertTaskAtCategoryIndex(scope, task, safeCat, null);
       return { ok: true, task };
     },
     () => safeCat,
   );
 }
 
-/** Update and persist an existing main task. */
+/** Update and persist an existing main task in the active scope. */
 export function updateTask(taskId, updates) {
   let movedToCat = null;
   return commitTasksMutation(
-    () => {
+    (scope) => {
       const task = getTaskById(taskId);
       if (!task) return { ok: false, error: "Task no longer exists" };
 
@@ -665,8 +809,8 @@ export function updateTask(taskId, updates) {
       }
 
       if (task.category !== prevCat) {
-        tasks = tasks.filter((t) => t.id !== task.id);
-        insertTaskAtCategoryIndex(task, task.category, null);
+        scope.tasks = scope.tasks.filter((t) => t.id !== task.id);
+        insertTaskAtCategoryIndex(scope, task, task.category, null);
         movedToCat = task.category;
       }
 
@@ -676,12 +820,12 @@ export function updateTask(taskId, updates) {
   );
 }
 
-/** Delete a main task (and all its nested subtasks). */
+/** Delete a main task (and all its nested subtasks) from the active scope. */
 export function deleteTask(taskId) {
-  return commitTasksMutation(() => {
-    const prevLen = tasks.length;
-    tasks = tasks.filter((t) => t.id !== taskId);
-    if (tasks.length === prevLen) {
+  return commitTasksMutation((scope) => {
+    const prevLen = scope.tasks.length;
+    scope.tasks = scope.tasks.filter((t) => t.id !== taskId);
+    if (scope.tasks.length === prevLen) {
       return { ok: false, error: "Task was already deleted" };
     }
     return { ok: true };
@@ -700,14 +844,14 @@ export function toggleTaskDone(taskId, done) {
 
 /** Reorder tasks within a category regardless of timestamps (when reorder layout is on). */
 export function reorderTasksInCategory(category, orderedTaskIds) {
-  if (!reorderMode) return { ok: false, error: "Turn on reorder layout to rearrange tasks" };
-  return commitTasksMutation(() => {
-    const { indices, items } = getCategoryTaskSlots(category);
+  if (!isReorderMode()) return { ok: false, error: "Turn on reorder layout to rearrange tasks" };
+  return commitTasksMutation((scope) => {
+    const { indices, items } = getCategoryTaskSlots(scope, category);
     const check = reorderByIds(items, orderedTaskIds);
     if (!check.ok) return check;
 
     for (let i = 0; i < indices.length; i++) {
-      tasks[indices[i]] = check.reordered[i];
+      scope.tasks[indices[i]] = check.reordered[i];
     }
     return { ok: true };
   });
@@ -715,15 +859,15 @@ export function reorderTasksInCategory(category, orderedTaskIds) {
 
 /** Move a task to any category at `targetIndex` (handles same-category reorder too). */
 export function moveTask(taskId, targetCategory, targetIndex = null) {
-  if (!reorderMode) return { ok: false, error: "Turn on reorder layout to move tasks" };
+  if (!isReorderMode()) return { ok: false, error: "Turn on reorder layout to move tasks" };
   const safeCat = resolveCategoryName(targetCategory);
   return commitTasksMutation(
-    () => {
-      const idx = tasks.findIndex((t) => t.id === taskId);
+    (scope) => {
+      const idx = scope.tasks.findIndex((t) => t.id === taskId);
       if (idx === -1) return { ok: false, error: "Task no longer exists" };
 
-      const [task] = tasks.splice(idx, 1);
-      insertTaskAtCategoryIndex(task, safeCat, targetIndex);
+      const [task] = scope.tasks.splice(idx, 1);
+      insertTaskAtCategoryIndex(scope, task, safeCat, targetIndex);
       return { ok: true };
     },
     () => safeCat,
@@ -732,7 +876,7 @@ export function moveTask(taskId, targetCategory, targetIndex = null) {
 
 /** Create and persist a subtask under a parent task (only when reorder layout is on). */
 export function createSubtask(parentId, { title, startDue, endDue, description }) {
-  if (!reorderMode) {
+  if (!isReorderMode()) {
     return { ok: false, error: "Turn on reorder layout to add subtasks" };
   }
   const cleanTitle = normalizeSingleLine(title, NAME_MAX);
@@ -801,7 +945,7 @@ export function toggleSubtaskDone(taskId, subId, done) {
 
 /** Reorder subtasks under a parent task regardless of timestamps (when reorder layout is on). */
 export function reorderSubtasks(taskId, orderedSubIds) {
-  if (!reorderMode) return { ok: false, error: "Turn on reorder layout to rearrange subtasks" };
+  if (!isReorderMode()) return { ok: false, error: "Turn on reorder layout to rearrange subtasks" };
   return commitTasksMutation(() => {
     const parent = getTaskById(taskId);
     if (!parent) return { ok: false, error: "Parent task no longer exists" };
@@ -816,7 +960,7 @@ export function reorderSubtasks(taskId, orderedSubIds) {
 
 /** Move a subtask to any task (including tasks with zero subtasks) at `targetIndex`. */
 export function moveSubtask(sourceTaskId, subId, targetTaskId, targetIndex = null) {
-  if (!reorderMode) return { ok: false, error: "Turn on reorder layout to move subtasks" };
+  if (!isReorderMode()) return { ok: false, error: "Turn on reorder layout to move subtasks" };
   let targetCat = null;
   return commitTasksMutation(
     () => {
@@ -848,19 +992,19 @@ export function moveSubtask(sourceTaskId, subId, targetTaskId, targetIndex = nul
 
 /** Convert a main task with zero subtasks into a subtask of `targetTaskId`. */
 export function convertTaskToSubtask(taskId, targetTaskId, targetIndex = null) {
-  if (!reorderMode) return { ok: false, error: "Turn on reorder layout to move tasks" };
+  if (!isReorderMode()) return { ok: false, error: "Turn on reorder layout to move tasks" };
   if (taskId === targetTaskId) {
     return { ok: false, error: "Cannot move a task inside itself" };
   }
 
   let targetCat = null;
   return commitTasksMutation(
-    () => {
-      const taskIdx = tasks.findIndex((t) => t.id === taskId);
+    (scope) => {
+      const taskIdx = scope.tasks.findIndex((t) => t.id === taskId);
       const target = getTaskById(targetTaskId);
       if (taskIdx === -1 || !target) return { ok: false, error: "Task no longer exists" };
 
-      const task = tasks[taskIdx];
+      const task = scope.tasks[taskIdx];
       if (Array.isArray(task.subs) && task.subs.length > 0) {
         return { ok: false, error: "Only tasks without subtasks can become a subtask" };
       }
@@ -868,7 +1012,7 @@ export function convertTaskToSubtask(taskId, targetTaskId, targetIndex = null) {
       const bounds = validateSubtaskAgainstParent(target, task.startDue, task.endDue);
       if (!bounds.valid) return { ok: false, error: bounds.message };
 
-      tasks.splice(taskIdx, 1);
+      scope.tasks.splice(taskIdx, 1);
       const subId = ensureUniqueId(
         task.id,
         new Set(target.subs.map((s) => s.id)),
@@ -897,10 +1041,10 @@ export function promoteSubtaskToTask(
   targetCategory,
   targetIndex = null,
 ) {
-  if (!reorderMode) return { ok: false, error: "Turn on reorder layout to move subtasks" };
+  if (!isReorderMode()) return { ok: false, error: "Turn on reorder layout to move subtasks" };
   let safeCat = null;
   return commitTasksMutation(
-    () => {
+    (scope) => {
       const source = getTaskById(sourceTaskId);
       if (!source) return { ok: false, error: "Parent task no longer exists" };
 
@@ -911,7 +1055,7 @@ export function promoteSubtaskToTask(
       const [sub] = source.subs.splice(subIdx, 1);
       const promotedId = ensureUniqueId(
         sub.id,
-        new Set(tasks.map((t) => t.id)),
+        new Set(scope.tasks.map((t) => t.id)),
       );
       const task = {
         id: promotedId,
@@ -924,7 +1068,7 @@ export function promoteSubtaskToTask(
         subs: [],
         comments: Array.isArray(sub.comments) ? sub.comments : [],
       };
-      insertTaskAtCategoryIndex(task, safeCat, targetIndex);
+      insertTaskAtCategoryIndex(scope, task, safeCat, targetIndex);
       return { ok: true };
     },
     () => safeCat,
@@ -1039,13 +1183,13 @@ export function deleteItemComment({
   });
 }
 
-/** Add a new custom category if it does not already exist (case-insensitive). */
+/** Add a new custom category in the active scope if it does not already exist (case-insensitive). */
 export function addCategory(rawName, color) {
-  return commitCategoriesMutation(() => {
+  return commitCategoriesMutation((scope) => {
     const name = normalizeSingleLine(rawName, CAT_MAX);
     if (!name) return { ok: false, error: "Enter a category name" };
 
-    const existing = categories.find(
+    const existing = scope.categories.find(
       (c) => c.name.toLowerCase() === name.toLowerCase(),
     );
     if (existing) {
@@ -1053,18 +1197,18 @@ export function addCategory(rawName, color) {
     }
 
     const category = { name, color: normalizeColor(color) };
-    categories.push(category);
+    scope.categories.push(category);
     return { ok: true, category };
   });
 }
 
-/** Update the color of an existing custom category. */
+/** Update the color of an existing custom category in the active scope. */
 export function updateCategoryColor(name, color) {
   if (isReservedCategory(name)) {
     return { ok: false, error: `"${UNCATEGORIZED_NAME}" color cannot be changed` };
   }
-  return commitCategoriesMutation(() => {
-    const cat = categories.find((c) => c.name === name);
+  return commitCategoriesMutation((scope) => {
+    const cat = scope.categories.find((c) => c.name === name);
     if (!cat) return { ok: false, error: "Category no longer exists" };
     cat.color = normalizeColor(color);
     return { ok: true };
@@ -1073,13 +1217,13 @@ export function updateCategoryColor(name, color) {
 
 /** Reorder categories in any user-defined order (when reorder layout is on). */
 export function reorderCategories(orderedNames) {
-  if (!reorderMode) return { ok: false, error: "Turn on reorder layout to rearrange categories" };
-  return commitCategoriesMutation(() => {
+  if (!isReorderMode()) return { ok: false, error: "Turn on reorder layout to rearrange categories" };
+  return commitCategoriesMutation((scope) => {
     if (!Array.isArray(orderedNames) || orderedNames.length === 0) {
       return { ok: false, error: "Invalid category order" };
     }
 
-    const byName = new Map(categories.map((c) => [c.name, c]));
+    const byName = new Map(scope.categories.map((c) => [c.name, c]));
     const seen = new Set();
     const reordered = [];
 
@@ -1089,52 +1233,65 @@ export function reorderCategories(orderedNames) {
       reordered.push(byName.get(name));
     }
     // Keep any hidden/empty categories not currently rendered in their original relative order.
-    for (const cat of categories) {
+    for (const cat of scope.categories) {
       if (!seen.has(cat.name)) reordered.push(cat);
     }
 
-    categories = reordered;
+    scope.categories = reordered;
     return { ok: true };
   });
 }
 
 /**
- * Delete a custom category and reassign any affected tasks to "Uncategorized".
- * Rolls back in-memory state and best-effort reverts storage if either write fails.
+ * Delete a custom category in the active scope and reassign affected tasks to "Uncategorized".
+ * Rolls back in-memory state and best-effort reverts storage if persistence fails.
  */
 export function deleteCategory(name) {
   if (isReservedCategory(name)) {
     return { ok: false, error: `"${UNCATEGORIZED_NAME}" cannot be deleted` };
   }
-  if (!categories.some((c) => c.name === name)) {
+
+  const scope = getActiveScope();
+  if (!scope.categories.some((c) => c.name === name)) {
     return { ok: false, error: "Category no longer exists" };
   }
 
-  const prevCatsJson = JSON.stringify(categories);
-  const prevTasksJson = JSON.stringify(tasks);
-  const prevCollapsed = new Set(collapsedCategories);
+  const prevCatsJson = JSON.stringify(scope.categories);
+  const prevTasksJson = JSON.stringify(scope.tasks);
+  const prevCollapsed = new Set(scope.collapsedCategories);
 
-  categories = categories.filter((c) => c.name !== name);
+  scope.categories = scope.categories.filter((c) => c.name !== name);
   let movedCount = 0;
-  for (const t of tasks) {
+  for (const t of scope.tasks) {
     if (t.category === name) {
       t.category = UNCATEGORIZED_NAME;
       movedCount++;
     }
   }
-  const collapsedChanged = collapsedCategories.delete(name);
+  const collapsedChanged = scope.collapsedCategories.delete(name);
+
+  if (scope !== mainScope) {
+    const wsRes = persistWorkspaces();
+    if (!wsRes.ok) {
+      scope.categories = JSON.parse(prevCatsJson);
+      scope.tasks = JSON.parse(prevTasksJson);
+      scope.collapsedCategories = prevCollapsed;
+      return wsRes;
+    }
+    return { ok: true, movedCount };
+  }
 
   if (movedCount > 0) {
-    const taskRes = persistTasks();
+    const taskRes = persistMainTasks();
     if (!taskRes.ok) {
-      categories = JSON.parse(prevCatsJson);
-      tasks = JSON.parse(prevTasksJson);
-      collapsedCategories = prevCollapsed;
+      scope.categories = JSON.parse(prevCatsJson);
+      scope.tasks = JSON.parse(prevTasksJson);
+      scope.collapsedCategories = prevCollapsed;
       return taskRes;
     }
   }
 
-  const catRes = persistCategories();
+  const catRes = persistMainCategories();
   if (!catRes.ok) {
     if (movedCount > 0) {
       persistItem(
@@ -1144,16 +1301,16 @@ export function deleteCategory(name) {
         "Could not restore tasks after failed category delete",
       );
     }
-    categories = JSON.parse(prevCatsJson);
-    tasks = JSON.parse(prevTasksJson);
-    collapsedCategories = prevCollapsed;
+    scope.categories = JSON.parse(prevCatsJson);
+    scope.tasks = JSON.parse(prevTasksJson);
+    scope.collapsedCategories = prevCollapsed;
     return catRes;
   }
 
   if (collapsedChanged) {
-    const collapseRes = persistCollapsedCategories();
+    const collapseRes = persistMainCollapsedCategories();
     if (!collapseRes.ok) {
-      collapsedCategories = prevCollapsed;
+      scope.collapsedCategories = prevCollapsed;
     }
   }
 
@@ -1170,13 +1327,14 @@ export function getWorkspaceById(workspaceId) {
   return workspaces.find((w) => w.id === workspaceId) || null;
 }
 
-/** Create and persist a new workspace. */
+/** Create and persist a new workspace with its own empty segregated todo list. */
 export function createWorkspace({ name }) {
   const cleanName = normalizeSingleLine(name, NAME_MAX);
   if (!cleanName) return { ok: false, error: "Enter a workspace name" };
   const workspace = {
     id: generateId(),
     name: cleanName,
+    ...createDefaultScope(),
   };
   return commitWorkspacesMutation(() => {
     workspaces.push(workspace);
@@ -1199,9 +1357,9 @@ export function updateWorkspace(workspaceId, updates) {
   });
 }
 
-/** Delete a workspace by ID. */
+/** Delete a workspace and all tasks, subtasks, and categories stored inside it. */
 export function deleteWorkspace(workspaceId) {
-  return commitWorkspacesMutation(() => {
+  const res = commitWorkspacesMutation(() => {
     const prevLen = workspaces.length;
     workspaces = workspaces.filter((w) => w.id !== workspaceId);
     if (workspaces.length === prevLen) {
@@ -1209,4 +1367,8 @@ export function deleteWorkspace(workspaceId) {
     }
     return { ok: true };
   });
+  if (res.ok && activeWorkspaceId === workspaceId) {
+    activeWorkspaceId = null;
+  }
+  return res;
 }

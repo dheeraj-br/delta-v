@@ -15,6 +15,7 @@ import {
   deleteCategory,
   deleteWorkspace,
   exportState,
+  getActiveWorkspaceId,
   getCategories,
   getStorageUsageBytes,
   getTaskById,
@@ -22,11 +23,14 @@ import {
   getWorkspaceById,
   getWorkspaces,
   importState,
+  isCategoryCollapsed,
   isReorderMode,
   loadState,
   moveTask,
   promoteSubtaskToTask,
+  setActiveWorkspace,
   setReorderMode,
+  toggleCategoryCollapsed,
   updateSubtask,
   updateTask,
   updateWorkspace,
@@ -60,6 +64,7 @@ function createMemoryStorage(initial = {}) {
 function resetStore(initial = {}) {
   const storage = createMemoryStorage(initial);
   globalThis.localStorage = storage;
+  setActiveWorkspace(null);
   loadState();
   return storage;
 }
@@ -230,4 +235,83 @@ test("workspaces CRUD, normalization, backup compatibility, and rollback", () =>
   assert.equal(deleteWorkspace("missing-id").ok, false);
   assert.equal(deleteWorkspace(created.workspace.id).ok, true);
   assert.equal(getWorkspaces().length, 2);
+});
+
+test("workspaces segregate tasks, subtasks, categories, and reorder mode and delete everything cleanly", () => {
+  const storage = resetStore();
+  const mainTask = createTask({ title: "Main task" });
+  assert.equal(mainTask.ok, true);
+
+  const wsA = createWorkspace({ name: "Workspace A" }).workspace;
+  const wsB = createWorkspace({ name: "Workspace B" }).workspace;
+
+  // Switching to Workspace A reveals an empty segregated todo list.
+  assert.equal(setActiveWorkspace(wsA.id), true);
+  assert.equal(getActiveWorkspaceId(), wsA.id);
+  assert.equal(getTasks().length, 0);
+  assert.equal(isReorderMode(), false);
+
+  // Add category, task, subtask, collapse state, and reorder mode in Workspace A.
+  assert.equal(addCategory("Sprint", "#58b9dc").ok, true);
+  const wsATask = createTask({ title: "WS A Task", category: "Sprint" }).task;
+  assert.equal(setReorderMode(true).ok, true);
+  const wsASub = createSubtask(wsATask.id, { title: "WS A Sub" }).sub;
+  assert.ok(wsASub);
+  assert.equal(toggleCategoryCollapsed("Sprint").ok, true);
+  assert.equal(isCategoryCollapsed("Sprint"), true);
+
+  // Workspace B and main list remain completely unaffected.
+  assert.equal(setActiveWorkspace(wsB.id), true);
+  assert.equal(getTasks().length, 0);
+  assert.equal(isReorderMode(), false);
+  assert.equal(
+    getCategories().some((c) => c.name === "Sprint"),
+    false,
+  );
+
+  assert.equal(setActiveWorkspace(null), true);
+  assert.equal(getTasks().length, 1);
+  assert.equal(getTasks()[0].title, "Main task");
+  assert.equal(isReorderMode(), false);
+
+  // Reloading from localStorage preserves segregated workspace contents.
+  loadState();
+  assert.equal(setActiveWorkspace(wsA.id), true);
+  assert.equal(getTasks().length, 1);
+  assert.equal(getTasks()[0].subs.length, 1);
+  assert.equal(isReorderMode(), true);
+  assert.equal(isCategoryCollapsed("Sprint"), true);
+
+  // Deleting a category inside a workspace rolls back atomically on storage error.
+  storage.setFailKey(WORKSPACES_STORAGE_KEY);
+  assert.equal(deleteCategory("Sprint").ok, false);
+  assert.equal(
+    getCategories().some((c) => c.name === "Sprint"),
+    true,
+  );
+  storage.setFailKey(null);
+  assert.equal(deleteCategory("Sprint").ok, true);
+  assert.equal(getTasks()[0].category, UNCATEGORIZED_NAME);
+
+  // Backup round-trip preserves segregated workspace tasks/subtasks/categories.
+  const backup = exportState();
+  const nextStorage = resetStore();
+  assert.equal(importState(backup).ok, true);
+  assert.equal(setActiveWorkspace(wsA.id), true);
+  assert.equal(getTasks()[0].title, "WS A Task");
+  assert.equal(getTasks()[0].subs[0].title, "WS A Sub");
+
+  // Deleting the workspace removes the workspace and all of its tasks/subtasks from storage.
+  assert.equal(deleteWorkspace(wsA.id).ok, true);
+  assert.equal(getActiveWorkspaceId(), null);
+  assert.equal(getWorkspaceById(wsA.id), null);
+  assert.equal(setActiveWorkspace(wsA.id), false);
+  assert.equal(getTasks().length, 1);
+  assert.equal(getTasks()[0].title, "Main task");
+
+  const persistedWorkspaces = JSON.parse(
+    nextStorage.getItem(WORKSPACES_STORAGE_KEY),
+  );
+  assert.equal(persistedWorkspaces.length, 1);
+  assert.equal(persistedWorkspaces[0].id, wsB.id);
 });

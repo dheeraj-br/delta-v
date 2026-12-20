@@ -1170,44 +1170,13 @@ body.is-dragging {
   }
 }
 
-.workspace-detail-top {
-  display: flex;
-  align-items: center;
-  padding: 14px 18px 8px;
-}
-
-.workspace-close-btn {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: var(--surface2);
-  border: 1px solid var(--line-strong);
-  color: var(--text-secondary);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition:
-    transform 0.1s,
-    background 0.15s,
-    color 0.15s;
-}
-
-.workspace-close-btn:hover {
-  color: var(--text);
-}
-
-.workspace-close-btn:active {
-  transform: scale(0.94);
-  background: var(--surface3);
-}
-
 .workspace-detail-body {
   flex: 1;
   display: flex;
   flex-direction: column;
   justify-content: center;
   gap: 20px;
-  padding: 14px 20px 24px;
+  padding: 20px 20px 24px;
 }
 
 .workspace-action-card {
