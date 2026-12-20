@@ -151,7 +151,7 @@ export function renderTaskList(container) {
     .join("");
 }
 
-/** Render the list of workspaces as full-width bordered card items with checkboxes. */
+/** Render the list of workspaces as full-width bordered cards without checkboxes. */
 export function renderWorkspaceList(container) {
   if (!container) return;
   const workspaces = getWorkspaces();
@@ -164,14 +164,9 @@ export function renderWorkspaceList(container) {
 
   container.innerHTML = workspaces
     .map(
-      (workspace) => `<article class="workspace-card ${workspace.done ? "done" : ""}" data-workspace-id="${esc(workspace.id)}">
-        <div class="task-main">
-          <input class="check workspace-check" type="checkbox" ${workspace.done ? "checked" : ""} aria-label="Mark ${esc(workspace.name)} complete" />
-          <div class="workspace-content" role="button" tabindex="0" aria-label="Open ${esc(workspace.name)}">
-            <div class="workspace-title">${esc(workspace.name)}</div>
-          </div>
-        </div>
-      </article>`,
+      (workspace) => `<button class="workspace-card" type="button" data-workspace-id="${esc(workspace.id)}">
+        <div class="workspace-title">${esc(workspace.name)}</div>
+      </button>`,
     )
     .join("");
 }

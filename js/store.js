@@ -155,7 +155,6 @@ function normalizeWorkspace(raw, seenWorkspaceIds) {
   return {
     id: ensureUniqueId(raw.id, seenWorkspaceIds),
     name,
-    done: Boolean(raw.done),
   };
 }
 
@@ -1178,7 +1177,6 @@ export function createWorkspace({ name }) {
   const workspace = {
     id: generateId(),
     name: cleanName,
-    done: false,
   };
   return commitWorkspacesMutation(() => {
     workspaces.push(workspace);
@@ -1197,16 +1195,6 @@ export function updateWorkspace(workspaceId, updates) {
       if (!cleanName) return { ok: false, error: "Enter a workspace name" };
       workspace.name = cleanName;
     }
-    return { ok: true };
-  });
-}
-
-/** Toggle a workspace's checkbox state in place. */
-export function toggleWorkspaceDone(workspaceId, done) {
-  return commitWorkspacesMutation(() => {
-    const workspace = getWorkspaceById(workspaceId);
-    if (!workspace) return { ok: false, error: "Workspace no longer exists" };
-    workspace.done = Boolean(done);
     return { ok: true };
   });
 }

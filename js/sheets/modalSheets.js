@@ -70,12 +70,14 @@ export function openTextPopoutSheet({
   multiline = false,
   required = true,
   emptyMsg = "Enter text",
+  doneLabel = "Done",
   onApply,
 }) {
   popoutState = { multiline, max, required, emptyMsg, onApply };
 
   $("textPopoutTitle").textContent = title;
   $("textPopoutLabel").textContent = label;
+  $("textPopoutDoneBtn").textContent = doneLabel;
 
   const input = $("textPopoutInput");
   input.placeholder = placeholder;

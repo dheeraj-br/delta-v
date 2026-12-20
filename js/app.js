@@ -61,7 +61,6 @@ import {
   toggleCommentLike,
   toggleSubtaskDone,
   toggleTaskDone,
-  toggleWorkspaceDone,
 } from "./store.js";
 import {
   $,
@@ -775,36 +774,25 @@ function bindWorkspaceEvents() {
   });
 
   listEl.addEventListener("click", (e) => {
-    if (e.target.closest(".check")) return;
-    const content = e.target.closest(".workspace-content");
-    if (!content) return;
-    const card = content.closest(".workspace-card");
+    const card = e.target.closest(".workspace-card");
     const workspaceId = card?.dataset.workspaceId;
     if (workspaceId) {
       navigate(`#workspace=${encodeURIComponent(workspaceId)}`);
     }
   });
 
-  listEl.addEventListener("keydown", (e) => {
-    if (e.key !== "Enter" && e.key !== " ") return;
-    const target = e.target.closest(".workspace-content");
-    if (!target) return;
-    e.preventDefault();
-    target.click();
-  });
-
-  listEl.addEventListener("change", (e) => {
-    if (!e.target.classList.contains("workspace-check")) return;
-    const card = e.target.closest(".workspace-card");
-    const workspaceId = card?.dataset.workspaceId;
-    if (!workspaceId) return;
-    const res = toggleWorkspaceDone(workspaceId, e.target.checked);
-    if (!res.ok) toast(res.error);
-    renderWorkspaceList(listEl);
-  });
-
   $("workspaceDetailBackBtn").addEventListener("click", () => {
     navigate("#workspaces");
+  });
+
+  $("workspaceOpenBtn").addEventListener("click", () => {
+    if (activeRoute.type !== "workspace" || !activeRoute.workspaceId) return;
+    const workspace = getWorkspaceById(activeRoute.workspaceId);
+    if (!workspace) {
+      navigate("#workspaces");
+      return;
+    }
+    toast("Workspace view coming soon");
   });
 
   $("workspaceRenameBtn").addEventListener("click", () => {

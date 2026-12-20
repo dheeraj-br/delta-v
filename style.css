@@ -103,7 +103,6 @@ button:focus-visible,
 input[type="checkbox"]:focus-visible,
 .task-content:focus-visible,
 .sub-content:focus-visible,
-.workspace-content:focus-visible,
 .cat-swatch.custom:focus-within {
   outline: 2px solid var(--blue);
   outline-offset: 2px;
@@ -1131,26 +1130,23 @@ body.is-dragging {
 }
 
 .workspace-card {
-  --accent: var(--blue);
+  display: block;
   width: 100%;
+  text-align: left;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 16px;
-  padding: 14px 14px;
+  padding: 15px 16px;
+  transition:
+    background 0.12s,
+    border-color 0.15s,
+    transform 0.1s;
 }
 
-.workspace-content {
-  flex: 1;
-  min-width: 0;
-  cursor: pointer;
-  border-radius: 10px;
-  padding: 2px 6px;
-  margin: -2px -6px;
-  transition: background 0.12s;
-}
-
-.workspace-content:active {
+.workspace-card:active {
   background: var(--surface2);
+  border-color: var(--line-strong);
+  transform: scale(0.99);
 }
 
 .workspace-title {
@@ -1162,18 +1158,117 @@ body.is-dragging {
   overflow-wrap: anywhere;
 }
 
-.workspace-card.done .workspace-title {
-  text-decoration: line-through;
-  color: var(--text-done);
+.workspace-detail-view {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - 32px - env(safe-area-inset-bottom));
+}
+
+@media (min-width: 520px) {
+  .workspace-detail-view {
+    min-height: calc(100dvh - 66px - env(safe-area-inset-bottom));
+  }
+}
+
+.workspace-detail-top {
+  display: flex;
+  align-items: center;
+  padding: 14px 18px 8px;
+}
+
+.workspace-close-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--surface2);
+  border: 1px solid var(--line-strong);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    transform 0.1s,
+    background 0.15s,
+    color 0.15s;
+}
+
+.workspace-close-btn:hover {
+  color: var(--text);
+}
+
+.workspace-close-btn:active {
+  transform: scale(0.94);
+  background: var(--surface3);
 }
 
 .workspace-detail-body {
-  padding: 24px 16px 36px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 20px;
+  padding: 14px 20px 24px;
 }
 
-.workspace-detail-actions {
-  display: grid;
-  gap: 12px;
+.workspace-action-card {
+  --action-color: var(--blue);
+  flex: 1;
+  min-height: 140px;
+  max-height: 196px;
+  width: 100%;
+  border-radius: 18px;
+  border: 1.5px solid color-mix(in srgb, var(--action-color) 62%, transparent);
+  background: color-mix(in srgb, var(--action-color) 3%, var(--outer));
+  color: var(--action-color);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 20px;
+  box-shadow:
+    0 0 24px color-mix(in srgb, var(--action-color) 16%, transparent),
+    inset 0 0 20px color-mix(in srgb, var(--action-color) 5%, transparent);
+  transition:
+    transform 0.12s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    background 0.15s ease;
+}
+
+.workspace-action-card.is-open {
+  --action-color: #7082ff;
+}
+
+.workspace-action-card.is-rename {
+  --action-color: #eab348;
+}
+
+.workspace-action-card.is-delete {
+  --action-color: var(--red);
+}
+
+.workspace-action-card:hover {
+  border-color: color-mix(in srgb, var(--action-color) 85%, transparent);
+  background: color-mix(in srgb, var(--action-color) 6%, var(--outer));
+  box-shadow:
+    0 0 28px color-mix(in srgb, var(--action-color) 24%, transparent),
+    inset 0 0 22px color-mix(in srgb, var(--action-color) 8%, transparent);
+}
+
+.workspace-action-card:active {
+  transform: scale(0.985);
+}
+
+.workspace-action-icon {
+  flex-shrink: 0;
+}
+
+.workspace-action-label {
+  font-size: 16px;
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 /* Mobile grouped form cards & shared input boxes */

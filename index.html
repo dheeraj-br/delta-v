@@ -164,29 +164,58 @@
       </section>
 
       <!-- Workspace Actions View -->
-      <section id="workspaceDetailView" class="hidden" aria-label="Workspace actions">
-        <div class="top detail-top">
-          <div class="detail-top-left">
-            <button class="btn" type="button" id="workspaceDetailBackBtn">← Back</button>
-          </div>
+      <section id="workspaceDetailView" class="workspace-detail-view hidden">
+        <div class="workspace-detail-top">
+          <button
+            class="workspace-close-btn"
+            type="button"
+            id="workspaceDetailBackBtn"
+            aria-label="Back to workspaces"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
         </div>
         <div class="workspace-detail-body">
-          <div class="workspace-detail-actions">
-            <button
-              class="btn sheet-danger-btn"
-              type="button"
-              id="workspaceRenameBtn"
-            >
-              Rename workspace
-            </button>
-            <button
-              class="btn danger sheet-danger-btn"
-              type="button"
-              id="workspaceDeleteBtn"
-            >
-              Delete workspace
-            </button>
-          </div>
+          <button
+            class="workspace-action-card is-open"
+            type="button"
+            id="workspaceOpenBtn"
+          >
+            <svg class="workspace-action-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" />
+              <path d="M12 16v-6" />
+              <path d="m9.5 12.5 2.5-2.5 2.5 2.5" />
+            </svg>
+            <span class="workspace-action-label">Open workspace</span>
+          </button>
+          <button
+            class="workspace-action-card is-rename"
+            type="button"
+            id="workspaceRenameBtn"
+          >
+            <svg class="workspace-action-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+              <path d="m15 5 4 4" />
+            </svg>
+            <span class="workspace-action-label">Rename workspace</span>
+          </button>
+          <button
+            class="workspace-action-card is-delete"
+            type="button"
+            id="workspaceDeleteBtn"
+          >
+            <svg class="workspace-action-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 6h18" />
+              <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+              <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+              <line x1="10" y1="11" x2="10" y2="17" />
+              <line x1="14" y1="11" x2="14" y2="17" />
+            </svg>
+            <span class="workspace-action-label">Delete workspace</span>
+          </button>
         </div>
       </section>
     </main>
@@ -288,46 +317,6 @@
             <button class="sheet-menu-item" type="button" id="workspacesAddBtn">
               <span>Add new workspace</span>
             </button>
-          </div>
-        </div>
-        <div class="sheet-handle"></div>
-      </div>
-    </div>
-
-    <!-- Shared Add / Rename Workspace Top-Down Tray -->
-    <div class="sheet-backdrop hidden" id="workspaceFormSheet">
-      <div class="sheet" role="dialog" aria-modal="true" aria-label="New workspace">
-        <div class="sheet-head">
-          <button class="btn sm ghost" type="button" id="closeWorkspaceFormSheet">
-            Cancel
-          </button>
-          <span class="sheet-title" id="workspaceFormSheetTitle">New workspace</span>
-          <button class="btn sm primary" type="button" id="saveWorkspaceFormBtn">
-            Add
-          </button>
-        </div>
-        <div class="sheet-body">
-          <div class="card-group">
-            <div class="field-row col">
-              <div class="field-head-row">
-                <span class="field-label" id="workspaceFormNameLabel"
-                  >Workspace name</span
-                >
-                <span class="char-count" id="workspaceFormNameCount">0 / 150</span>
-              </div>
-              <button
-                class="field-box field-trigger"
-                type="button"
-                id="workspaceFormNameBtn"
-                aria-labelledby="workspaceFormNameLabel workspaceFormNamePreview"
-              >
-                <span
-                  class="field-preview title-preview empty-val"
-                  id="workspaceFormNamePreview"
-                  >Tap to enter workspace name…</span
-                >
-              </button>
-            </div>
           </div>
         </div>
         <div class="sheet-handle"></div>

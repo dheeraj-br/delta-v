@@ -27,7 +27,6 @@ import {
   moveTask,
   promoteSubtaskToTask,
   setReorderMode,
-  toggleWorkspaceDone,
   updateSubtask,
   updateTask,
   updateWorkspace,
@@ -195,13 +194,13 @@ test("workspaces CRUD, normalization, backup compatibility, and rollback", () =>
 
   assert.equal(getWorkspaces().length, 2);
   assert.equal(getWorkspaces()[0].name, "Personal Main");
-  assert.equal(getWorkspaces()[0].done, true);
+  assert.equal("done" in getWorkspaces()[0], false);
   assert.notEqual(getWorkspaces()[0].id, getWorkspaces()[1].id);
 
   assert.equal(createWorkspace({ name: "  " }).ok, false);
   const created = createWorkspace({ name: "Work" });
   assert.equal(created.ok, true);
-  assert.equal(created.workspace.done, false);
+  assert.equal(created.workspace.name, "Work");
 
   assert.equal(updateWorkspace(created.workspace.id, { name: "" }).ok, false);
   assert.equal(
@@ -209,9 +208,6 @@ test("workspaces CRUD, normalization, backup compatibility, and rollback", () =>
     true,
   );
   assert.equal(getWorkspaceById(created.workspace.id).name, "Office");
-
-  assert.equal(toggleWorkspaceDone(created.workspace.id, true).ok, true);
-  assert.equal(getWorkspaceById(created.workspace.id).done, true);
 
   const backupWithWorkspaces = exportState();
   assert.equal(backupWithWorkspaces.workspaces.length, 3);
