@@ -919,11 +919,15 @@ body.is-dragging {
   opacity: 1;
 }
 
-.subtasks.drop-target-active:not(:empty) {
+.subtasks.drop-target-active {
   background: color-mix(in srgb, var(--accent) 10%, transparent);
   border-radius: 8px;
   outline: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent);
   outline-offset: 2px;
+}
+
+.add-sub.drop-target-active {
+  color: var(--text);
 }
 
 .timeline.drop-target-active {
@@ -1049,11 +1053,6 @@ body.is-dragging {
   margin: 14px 0 0 12px;
   display: grid;
   gap: 14px;
-}
-
-.subtasks:empty {
-  margin: 0 0 0 12px;
-  gap: 0;
 }
 
 .sub-top {

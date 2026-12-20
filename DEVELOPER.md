@@ -181,7 +181,7 @@ interface Category {
 - **Off (`isReorderMode() === false`, default):** Tasks and subtasks show interactive completion checkboxes; subtask creation and drag/keyboard reordering are blocked (`createSubtask`, `reorderTasksInCategory`, `moveTask`, `reorderSubtasks`, `moveSubtask`, `convertTaskToSubtask`, `promoteSubtaskToTask`, `reorderCategories` enforce this in `store.js`).
 - **On (`isReorderMode() === true`):**
   - Every category header, task, and subtask renders a `.drag-handle` button supporting pointer drag and `ArrowUp`/`ArrowDown` keyboard reordering within its container.
-  - Every task renders a `.subtasks` drop zone (even when empty) and a `＋ Add subtask` button.
+  - Every task renders a `＋ Add subtask` button (and renders `.subtasks` only when subtasks exist).
 
 ---
 

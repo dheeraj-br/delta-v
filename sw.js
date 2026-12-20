@@ -1,4 +1,4 @@
-const CACHE_NAME = "delta-v";
+const CACHE_NAME = "delta-v-2";
 const ASSETS = [
   "./",
   "./index.html",
@@ -21,10 +21,16 @@ const ASSETS = [
   "./images/icon-512.png",
 ];
 
-// Cache core app shell files on install and activate immediately.
+// Cache core app shell files on install (bypassing HTTP cache) and activate immediately.
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
+    caches
+      .open(CACHE_NAME)
+      .then((cache) =>
+        cache.addAll(
+          ASSETS.map((url) => new Request(url, { cache: "no-store" })),
+        ),
+      ),
   );
   self.skipWaiting();
 });

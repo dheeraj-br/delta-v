@@ -49,9 +49,16 @@ function placeIndicator(indicatorEl, container, siblings, index) {
   }
 
   const containerRect = anchorEl.getBoundingClientRect();
+  const isEmptyAddSub = anchorEl.classList.contains("add-sub");
+  const taskRect = isEmptyAddSub
+    ? anchorEl.closest(".task")?.getBoundingClientRect()
+    : null;
+
   let top;
   if (isHiddenTimeline) {
     top = containerRect.bottom + 2;
+  } else if (isEmptyAddSub) {
+    top = containerRect.top - 2;
   } else if (siblings.length === 0) {
     top = containerRect.top + Math.min(12, containerRect.height / 2);
   } else if (index >= siblings.length) {
@@ -61,7 +68,11 @@ function placeIndicator(indicatorEl, container, siblings, index) {
   }
 
   indicatorEl.style.left = `${containerRect.left}px`;
-  indicatorEl.style.width = `${containerRect.width}px`;
+  indicatorEl.style.width = `${
+    taskRect
+      ? Math.max(containerRect.width, taskRect.right - containerRect.left)
+      : containerRect.width
+  }px`;
   indicatorEl.style.top = `${top}px`;
   indicatorEl.classList.add("visible");
 }
@@ -143,29 +154,35 @@ function resolveDropTarget(drag, clientX, clientY, listEl) {
     if (taskCard && taskCard !== drag.itemEl) {
       const targetTaskId = taskCard.dataset.id;
       const subList = taskCard.querySelector(":scope > .subtasks");
-      if (targetTaskId && subList) {
+      const addSubBtn = taskCard.querySelector(":scope > .add-sub");
+      const dropContainer = subList || addSubBtn;
+      if (targetTaskId && dropContainer) {
         if (
           drag.kind === "sub" &&
           targetTaskId !== drag.sourceTaskId &&
           el.closest(".task-main, .add-sub")
         ) {
-          const siblings = [
-            ...subList.querySelectorAll(":scope > .subtask"),
-          ].filter((node) => node !== drag.itemEl);
+          const siblings = subList
+            ? [...subList.querySelectorAll(":scope > .subtask")].filter(
+                (node) => node !== drag.itemEl,
+              )
+            : [];
           return {
             mode: "sub",
             targetTaskId,
-            container: subList,
+            container: dropContainer,
             siblings,
             index: el.closest(".task-main") ? 0 : siblings.length,
           };
         }
         if (drag.kind === "task" && el.closest(".add-sub")) {
-          const siblings = [...subList.querySelectorAll(":scope > .subtask")];
+          const siblings = subList
+            ? [...subList.querySelectorAll(":scope > .subtask")]
+            : [];
           return {
             mode: "sub",
             targetTaskId,
-            container: subList,
+            container: dropContainer,
             siblings,
             index: siblings.length,
           };

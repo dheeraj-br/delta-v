@@ -69,11 +69,9 @@ function taskHTML(task, locked) {
     )
     .join("");
 
-  // When reorder layout is on, always render .subtasks container so zero-subtask tasks can accept drops.
-  const subtasksHTML =
-    hasSubs || !locked
-      ? `<div class="subtasks" data-parent-id="${esc(task.id)}">${subRowsHTML}</div>`
-      : "";
+  const subtasksHTML = hasSubs
+    ? `<div class="subtasks" data-parent-id="${esc(task.id)}">${subRowsHTML}</div>`
+    : "";
 
   const addSubBtnHTML = locked
     ? ""
