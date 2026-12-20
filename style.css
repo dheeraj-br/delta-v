@@ -1600,75 +1600,57 @@ body.is-dragging {
   margin-left: auto;
 }
 
-.workspace-select-item {
-  cursor: default;
-  justify-content: space-between;
-  gap: 14px;
-}
-
 .workspace-select-trigger {
-  position: relative;
-  min-width: 136px;
-  min-height: 36px;
-  display: flex;
-  align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 7px 30px 7px 11px;
-  border: 1px solid var(--line-strong);
-  border-radius: 9px;
-  background: var(--surface2);
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    background 0.12s,
-    border-color 0.12s;
 }
 
-.workspace-select-trigger:hover,
 .workspace-select-trigger[aria-expanded="true"] {
-  background: var(--surface3);
-  border-color: var(--muted);
+  background: var(--surface2);
 }
 
 .workspace-select-trigger:focus-visible,
 .workspace-select-option:focus-visible {
   outline: 2px solid var(--yellow);
-  outline-offset: 2px;
-  position: relative;
-  z-index: 1;
+  outline-offset: -3px;
 }
 
 .workspace-select-chevron {
-  position: absolute;
-  top: 50%;
-  right: 13px;
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
+  margin-right: 3px;
   border-right: 1.7px solid var(--text-secondary);
   border-bottom: 1.7px solid var(--text-secondary);
-  transform: translateY(-70%) rotate(45deg);
+  transform: translateY(-2px) rotate(45deg);
   transition: transform 0.15s ease;
 }
 
 .workspace-select-trigger[aria-expanded="true"] .workspace-select-chevron {
-  transform: translateY(-30%) rotate(225deg);
+  transform: translateY(2px) rotate(225deg);
+}
+
+.menu-below-picker {
+  position: relative;
 }
 
 .workspace-select-options {
-  padding: 5px 9px 9px;
-  border-top: 1px solid var(--line);
-  background: var(--surface-deep);
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  grid-auto-rows: 1fr;
+  gap: 2px;
+  padding: 6px;
+  overflow-y: auto;
+  border-top: 1px solid var(--line-strong);
+  background: var(--surface);
 }
 
 .workspace-select-option {
   width: 100%;
-  min-height: 42px;
+  min-height: 44px;
   display: flex;
   align-items: center;
-  padding: 9px 11px;
+  padding: 9px 8px;
   border: 0;
   border-radius: 8px;
   background: transparent;

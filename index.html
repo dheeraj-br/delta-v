@@ -169,41 +169,41 @@
                 <span class="menu-switch-thumb"></span>
               </span>
             </button>
-            <div class="sheet-menu-item workspace-select-item">
-              <span id="workspaceSelectLabel">Workspace</span>
-              <button
-                class="workspace-select-trigger"
-                id="workspaceSelectTrigger"
-                type="button"
-                aria-labelledby="workspaceSelectLabel workspaceSelectValue"
-                aria-haspopup="listbox"
-                aria-expanded="false"
-                aria-controls="workspaceSelectOptions"
-              >
-                <span id="workspaceSelectValue">Personal</span>
-                <span class="workspace-select-chevron" aria-hidden="true"></span>
-              </button>
-            </div>
-            <div
-              class="workspace-select-options hidden"
-              id="workspaceSelectOptions"
-              role="listbox"
-              aria-labelledby="workspaceSelectLabel"
+            <button
+              class="sheet-menu-item workspace-select-trigger"
+              id="workspaceSelectTrigger"
+              type="button"
+              aria-labelledby="workspaceSelectLabel workspaceSelectValue"
+              aria-haspopup="listbox"
+              aria-expanded="false"
+              aria-controls="workspaceSelectOptions"
             >
-              <button class="workspace-select-option" type="button" role="option" aria-selected="true" tabindex="-1">Personal</button>
-              <button class="workspace-select-option" type="button" role="option" aria-selected="false" tabindex="-1">Work</button>
-              <button class="workspace-select-option" type="button" role="option" aria-selected="false" tabindex="-1">Health</button>
-            </div>
-            <button class="sheet-menu-item" type="button" id="menuExportBtn">
-              <span>Export app data</span>
+              <span id="workspaceSelectLabel" hidden>Workspace</span>
+              <span id="workspaceSelectValue">Personal</span>
+              <span class="workspace-select-chevron" aria-hidden="true"></span>
             </button>
-            <button class="sheet-menu-item" type="button" id="menuImportBtn">
-              <span>Import backup</span>
-            </button>
-            <input class="hidden" id="backupFileInput" type="file" accept=".json,application/json" />
-            <div class="data-usage" id="dataUsage" role="status">
-              <div class="data-usage-label"><span>App data</span><span id="dataUsageValue">— / ~5 MB</span></div>
-              <div class="data-usage-track" aria-hidden="true"><div class="data-usage-fill" id="dataUsageFill"></div></div>
+            <div class="menu-below-picker">
+              <div
+                class="workspace-select-options hidden"
+                id="workspaceSelectOptions"
+                role="listbox"
+                aria-labelledby="workspaceSelectLabel"
+              >
+                <button class="workspace-select-option" type="button" role="option" aria-selected="true" tabindex="-1">Personal</button>
+                <button class="workspace-select-option" type="button" role="option" aria-selected="false" tabindex="-1">Work</button>
+                <button class="workspace-select-option" type="button" role="option" aria-selected="false" tabindex="-1">Health</button>
+              </div>
+              <button class="sheet-menu-item" type="button" id="menuExportBtn">
+                <span>Export app data</span>
+              </button>
+              <button class="sheet-menu-item" type="button" id="menuImportBtn">
+                <span>Import backup</span>
+              </button>
+              <input class="hidden" id="backupFileInput" type="file" accept=".json,application/json" />
+              <div class="data-usage" id="dataUsage" role="status">
+                <div class="data-usage-label"><span>App data</span><span id="dataUsageValue">— / ~5 MB</span></div>
+                <div class="data-usage-track" aria-hidden="true"><div class="data-usage-fill" id="dataUsageFill"></div></div>
+              </div>
             </div>
           </div>
         </div>
