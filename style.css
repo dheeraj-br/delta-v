@@ -913,6 +913,9 @@ body.is-dragging .reorder-mode .subtasks:empty {
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+.reorder-mode .section-head {
   padding-left: 6px;
 }
 
