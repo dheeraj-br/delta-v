@@ -1,6 +1,6 @@
 /**
  * Shared modal trays: toast feedback, confirm dialog,
- * and expandable popout text editor (shared by Title and Description inputs).
+ * and expandable popout text editor (shared by Title, Description & Comment inputs).
  */
 
 import { NAME_MAX } from "../constants.js";
@@ -13,6 +13,7 @@ import {
 import { bindTrayClose, closeTray, openTray } from "./trayManager.js";
 
 let toastTimer = null;
+let popoutFocusTimer = null;
 let confirmResolver = null;
 let confirmBusy = false;
 let popoutState = {
@@ -23,7 +24,7 @@ let popoutState = {
   onApply: null,
 };
 
-/** Display a brief floating toast message at the bottom of the screen. */
+/** Display a brief floating toast message centered in the visual viewport. */
 export function toast(message) {
   const el = $("toast");
   if (!el) return;
@@ -86,11 +87,16 @@ export function openTextPopoutSheet({
   updateCharCount($("textPopoutCount"), input.value, max);
   openTray("textPopoutSheet", {
     onClose: () => {
+      clearTimeout(popoutFocusTimer);
+      popoutFocusTimer = null;
       popoutState.onApply = null;
     },
   });
 
-  setTimeout(() => {
+  clearTimeout(popoutFocusTimer);
+  popoutFocusTimer = setTimeout(() => {
+    popoutFocusTimer = null;
+    if (input.closest(".hidden, .tray-occluded")) return;
     input.focus();
     const len = input.value.length;
     input.setSelectionRange(len, len);

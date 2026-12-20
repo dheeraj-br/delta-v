@@ -55,6 +55,8 @@ function paletteHTML(currentColor, mode, catName = "") {
   return swatches + custom;
 }
 
+const chipHandlers = new WeakMap();
+
 /** Render interactive category selection chips + "＋ Manage" button. */
 export function renderCategoryChips(container, selected, onSelect, onManageOpen) {
   if (!container) return;
@@ -63,7 +65,23 @@ export function renderCategoryChips(container, selected, onSelect, onManageOpen)
     ? selected
     : cats[0]?.name || UNCATEGORIZED_NAME;
 
-  if (validSelected !== selected) onSelect(validSelected);
+  chipHandlers.set(container, { onSelect, onManageOpen });
+  if (!container.dataset.chipsBound) {
+    container.dataset.chipsBound = "true";
+    container.addEventListener("click", (e) => {
+      const chip = e.target.closest(".chip");
+      if (!chip) return;
+      const handlers = chipHandlers.get(container);
+      if (!handlers) return;
+      const val = chip.dataset.cat;
+      if (val === "__manage") {
+        handlers.onManageOpen?.();
+        return;
+      }
+      handlers.onSelect?.(val);
+      renderCategoryChips(container, val, handlers.onSelect, handlers.onManageOpen);
+    });
+  }
 
   container.innerHTML =
     cats
@@ -73,20 +91,6 @@ export function renderCategoryChips(container, selected, onSelect, onManageOpen)
       )
       .join("") +
     '<button class="chip add" type="button" data-cat="__manage">＋ Manage</button>';
-
-  container.onclick = (e) => {
-    const chip = e.target.closest(".chip");
-    if (!chip) return;
-    const val = chip.dataset.cat;
-
-    if (val === "__manage") {
-      onManageOpen?.();
-      return;
-    }
-
-    renderCategoryChips(container, val, onSelect, onManageOpen);
-    onSelect(val);
-  };
 }
 
 /** Render the category list and color pickers inside `#catSheet`. */
@@ -100,13 +104,16 @@ function renderCatSheet() {
     $("newCatPalette").innerHTML = paletteHTML(newCatColor, "new");
   }
 
-  const tasks = getTasks();
+  const counts = new Map();
+  for (const t of getTasks()) {
+    counts.set(t.category, (counts.get(t.category) || 0) + 1);
+  }
   const selected = catCtx?.getSelected?.();
 
   $("catList").innerHTML = getCategories()
     .map((c) => {
       const reserved = isReservedCategory(c.name);
-      const count = tasks.filter((t) => t.category === c.name).length;
+      const count = counts.get(c.name) || 0;
       const isPaletteOpen = !reserved && catEditingColor === c.name;
       const isSelected = selected === c.name;
 
@@ -182,6 +189,15 @@ export function initCategoryManager() {
     if (!e.target.classList.contains("cat-custom-color")) return;
     newCatColor = e.target.value;
     $("newCatColorBtn").style.background = newCatColor;
+    const inPreset = COLOR_PALETTE.some(
+      (hex) => hex.toLowerCase() === newCatColor.toLowerCase(),
+    );
+    $("newCatPalette")
+      .querySelectorAll(".cat-swatch:not(.custom)")
+      .forEach((el) => el.classList.remove("active"));
+    $("newCatPalette")
+      .querySelector(".cat-swatch.custom")
+      ?.classList.toggle("active", !inPreset);
   });
 
   $("newCatPalette").addEventListener("change", (e) => {
@@ -237,11 +253,13 @@ export function initCategoryManager() {
     const sw = e.target.closest("[data-swatch]");
     if (sw) {
       const res = updateCategoryColor(sw.dataset.catName, sw.dataset.swatch);
-      if (res.ok) {
-        catEditingColor = null;
-        renderCatSheet();
-        catCtx?.onChanged?.();
+      if (!res.ok) {
+        toast(res.error || "Could not update category color");
+        return;
       }
+      catEditingColor = null;
+      renderCatSheet();
+      catCtx?.onChanged?.();
       return;
     }
 
@@ -254,9 +272,13 @@ export function initCategoryManager() {
           ? `Delete “${name}”? ${usedCount} ${usedCount === 1 ? "task" : "tasks"} will move to “${UNCATEGORIZED_NAME}”.`
           : `Delete category “${name}”?`;
 
+      let confirmed = false;
       busyAction = true;
-      const confirmed = await askConfirm(msg, "Delete");
-      busyAction = false;
+      try {
+        confirmed = await askConfirm(msg, "Delete");
+      } finally {
+        busyAction = false;
+      }
       if (!confirmed || !isTrayOpen("catSheet")) return;
 
       const res = deleteCategory(name);
@@ -290,21 +312,25 @@ export function initCategoryManager() {
     }
   });
 
-  // Update the swatch live during color-picker drag, then re-render rows once committed on change.
+  // Preview swatch color live during drag; defer localStorage write & full re-render until change.
   $("catList").addEventListener("input", (e) => {
-    if (!e.target.classList.contains("cat-custom-color")) return;
-    const catName = e.target.dataset.catName;
-    const res = updateCategoryColor(catName, e.target.value);
-    if (!res.ok) return;
+    if (busyAction || !e.target.classList.contains("cat-custom-color")) return;
     const btn = e.target
       .closest(".cat-row-wrap")
       ?.querySelector(".cat-color-btn");
     if (btn) btn.style.background = e.target.value;
-    catCtx?.onChanged?.();
   });
 
   $("catList").addEventListener("change", (e) => {
-    if (!e.target.classList.contains("cat-custom-color")) return;
+    if (busyAction || !e.target.classList.contains("cat-custom-color")) return;
+    const catName = e.target.dataset.catName;
+    const res = updateCategoryColor(catName, e.target.value);
+    if (!res.ok) {
+      toast(res.error || "Could not update category color");
+      renderCatSheet();
+      return;
+    }
     renderCatSheet();
+    catCtx?.onChanged?.();
   });
 }

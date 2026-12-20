@@ -6,6 +6,7 @@ const ASSETS = [
   "./script.js",
   "./js/app.js",
   "./js/constants.js",
+  "./js/dragManager.js",
   "./js/renderer.js",
   "./js/store.js",
   "./js/utils.js",
@@ -15,6 +16,7 @@ const ASSETS = [
   "./js/sheets/taskSheet.js",
   "./js/sheets/trayManager.js",
   "./manifest.webmanifest",
+  "./images/favicon.ico",
   "./images/icon-192.png",
   "./images/icon-512.png",
 ];
@@ -39,16 +41,21 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// Serve from network first (bypassing HTTP cache), update cache, fall back to cache if offline
+// Serve same-origin GET requests network first (bypassing HTTP cache), update cache, fall back to cache if offline.
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
 
   event.respondWith(
     fetch(event.request, { cache: "no-store" })
       .then((response) => {
         if (response && response.status === 200 && response.type === "basic") {
           const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          caches
+            .open(CACHE_NAME)
+            .then((cache) => cache.put(event.request, copy))
+            .catch(() => {});
         }
         return response;
       })

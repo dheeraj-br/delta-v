@@ -86,69 +86,23 @@ export function parseLocalInput(val) {
   return Number.isNaN(ms) ? null : ms;
 }
 
-/** Return sortable timestamp for an item (earliest of startDue / endDue, or Infinity). */
-export function dueTime(item) {
-  const val = item?.startDue || item?.endDue || "";
-  const ms = parseLocalInput(val);
-  return ms == null ? Infinity : ms;
-}
-
-/**
- * Return the effective sortable timestamp for a main task.
- * Considers both the task's own schedule and all of its subtasks' schedules.
- */
-export function effectiveTaskDueTime(task) {
-  let min = dueTime(task);
-  if (Array.isArray(task?.subs)) {
-    for (const sub of task.subs) {
-      const subTime = dueTime(sub);
-      if (subTime < min) min = subTime;
-    }
+/** Format a duration pill label between two epoch millisecond timestamps. */
+export function formatDurationLabel(startMs, endMs) {
+  const diffMs = Math.max(0, endMs - startMs);
+  const totalMins = Math.round(diffMs / 60000);
+  if (totalMins < 60) {
+    return `${totalMins} ${totalMins === 1 ? "min" : "mins"}`;
   }
-  return min;
-}
-
-/** Return true if a task has a timestamp itself or via any subtask. */
-export function isTaskTimestampLocked(task) {
-  return effectiveTaskDueTime(task) < Infinity;
-}
-
-/** Return true if a subtask has its own timestamp. */
-export function isSubtaskTimestampLocked(sub) {
-  return dueTime(sub) < Infinity;
-}
-
-/**
- * Preserve unscheduled items at their current slot indices while ensuring all
- * timestamped items appear in chronological order across the timestamped slots.
- */
-export function normalizeInterleavedOrder(items, getTime) {
-  const list = Array.isArray(items) ? [...items] : [];
-  const lockedIndices = [];
-  const lockedItems = [];
-
-  // Record which array positions hold scheduled items so unscheduled items keep their slots.
-  for (let i = 0; i < list.length; i++) {
-    if (getTime(list[i]) < Infinity) {
-      lockedIndices.push(i);
-      lockedItems.push(list[i]);
-    }
+  if (totalMins < 1440) {
+    const hrs = Math.floor(totalMins / 60);
+    const mins = totalMins % 60;
+    if (mins === 0) return `${hrs} ${hrs === 1 ? "hr" : "hrs"}`;
+    return `${hrs}h ${mins}m`;
   }
-
-  // Sort only the scheduled items chronologically.
-  lockedItems.sort((a, b) => {
-    const ta = getTime(a);
-    const tb = getTime(b);
-    if (ta === tb) return 0;
-    return ta < tb ? -1 : 1;
-  });
-
-  // Write the sorted scheduled items back into the original scheduled positions.
-  for (let i = 0; i < lockedIndices.length; i++) {
-    list[lockedIndices[i]] = lockedItems[i];
-  }
-
-  return list;
+  const days = Math.floor(totalMins / 1440);
+  const remHrs = Math.floor((totalMins % 1440) / 60);
+  if (remHrs === 0) return `${days} ${days === 1 ? "day" : "days"}`;
+  return `${days}d ${remHrs}h`;
 }
 
 /** Format a Date into short weekday + month + day string. */
@@ -168,7 +122,7 @@ function formatTimeShort(date) {
   });
 }
 
-/** Human-readable date + time label matching the original Delta-v formatting. */
+/** Human-readable date + time label matching the delta-v formatting. */
 export function dateLabel(val) {
   const ms = parseLocalInput(val);
   if (ms == null) return "";
@@ -203,7 +157,7 @@ export function validateStartEnd(startStr, endStr) {
   const s = parseLocalInput(startStr);
   const e = parseLocalInput(endStr);
   if (s != null && e != null && e < s) {
-    return { valid: false, message: "End must be after start" };
+    return { valid: false, message: "End cannot be before start" };
   }
   return { valid: true, message: "" };
 }
@@ -276,16 +230,28 @@ export function validateParentAgainstSubtasks(
     const sEnd = parseLocalInput(sub.endDue);
 
     if (pStart != null) {
-      if ((sStart != null && sStart < pStart) || (sEnd != null && sEnd < pStart)) {
+      if (sStart != null && sStart < pStart) {
         return {
           valid: false,
           message: `Subtask "${sub.title}" starts before this time`,
         };
       }
+      if (sEnd != null && sEnd < pStart) {
+        return {
+          valid: false,
+          message: `Subtask "${sub.title}" ends before this time`,
+        };
+      }
     }
 
     if (pEnd != null) {
-      if ((sStart != null && sStart > pEnd) || (sEnd != null && sEnd > pEnd)) {
+      if (sStart != null && sStart > pEnd) {
+        return {
+          valid: false,
+          message: `Subtask "${sub.title}" starts after this time`,
+        };
+      }
+      if (sEnd != null && sEnd > pEnd) {
         return {
           valid: false,
           message: `Subtask "${sub.title}" ends after this time`,

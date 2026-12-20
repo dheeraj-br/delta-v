@@ -3,7 +3,14 @@
  * dedicated detail-page header menu actions, and keyboard shortcuts.
  */
 
-import { COMMENT_MAX } from "./constants.js";
+import {
+  CATEGORIES_STORAGE_KEY,
+  COLLAPSED_CATS_STORAGE_KEY,
+  COMMENT_MAX,
+  DEFAULT_AUTHOR,
+  REORDER_LAYOUT_STORAGE_KEY,
+  TASKS_STORAGE_KEY,
+} from "./constants.js";
 import { initDragManager } from "./dragManager.js";
 import { renderTaskList } from "./renderer.js";
 import { initCategoryManager } from "./sheets/categorySheet.js";
@@ -44,14 +51,35 @@ import {
   toggleSubtaskDone,
   toggleTaskDone,
 } from "./store.js";
-import { $, dateLabel, esc, parseLocalInput } from "./utils.js";
+import {
+  $,
+  dateLabel,
+  esc,
+  formatDurationLabel,
+  parseLocalInput,
+} from "./utils.js";
+
+const SYNC_STORAGE_KEYS = new Set([
+  TASKS_STORAGE_KEY,
+  CATEGORIES_STORAGE_KEY,
+  REORDER_LAYOUT_STORAGE_KEY,
+  COLLAPSED_CATS_STORAGE_KEY,
+]);
+
+/** Safely decode a URL hash segment, returning null on malformed percent-encoding. */
+function safeDecodeURIComponent(segment) {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
+}
 
 /** Current active route descriptor (`list` | `task` | `sub`). */
 let activeRoute = { type: "list", taskId: null, subId: null };
 let deletingItem = false;
 let cancelActiveDrag = () => {};
 let replyToCommentId = null;
-let commentDraft = "";
 let animateCommentId = null;
 let animateLikeId = null;
 
@@ -186,7 +214,7 @@ function renderDetailComments(item) {
       const repliesHtml = (c.replies || [])
         .map(
           (r) => `<div class="comment-reply ${r.id === animateCommentId ? "comment-animate-in" : ""}" data-reply-id="${esc(r.id)}">
-            <div class="comment-reply-author">${esc(r.author || "You")}</div>
+            <div class="comment-reply-author">${esc(r.author || DEFAULT_AUTHOR)}</div>
             <p class="comment-reply-body">${esc(r.body)}</p>
             <div class="comment-reply-actions">
               ${likeButtonHTML({ id: r.id, parentId: c.id, liked: Boolean(r.liked), labelKind: "reply" })}
@@ -203,7 +231,7 @@ function renderDetailComments(item) {
         .join("");
 
       return `<article class="comment-item ${c.id === animateCommentId ? "comment-animate-in" : ""}" data-comment-id="${esc(c.id)}">
-        <div class="comment-author">${esc(c.author || "You")}</div>
+        <div class="comment-author">${esc(c.author || DEFAULT_AUTHOR)}</div>
         <p class="comment-body">${esc(c.body)}</p>
         <div class="comment-actions">
           ${likeButtonHTML({ id: c.id, liked: Boolean(c.liked), labelKind: "comment" })}
@@ -230,28 +258,21 @@ function renderDetailComments(item) {
   animateLikeId = null;
 }
 
-/** Sync the comment composer preview box and placeholder. */
+/** Sync the comment composer placeholder and accessibility label. */
 function syncComposerUI() {
   const previewEl = $("composerPreview");
   const triggerBtn = $("composerTriggerBtn");
   if (!previewEl || !triggerBtn) return;
 
   const isReply = Boolean(replyToCommentId);
-  const placeholder = isReply
-    ? "Tap to write a reply…"
-    : "Tap to add a comment…";
   triggerBtn.setAttribute(
     "aria-label",
     isReply ? "Write a reply" : "Add a comment",
   );
-
-  if (commentDraft.trim()) {
-    previewEl.textContent = commentDraft;
-    previewEl.classList.remove("empty-val");
-  } else {
-    previewEl.textContent = placeholder;
-    previewEl.classList.add("empty-val");
-  }
+  previewEl.textContent = isReply
+    ? "Tap to write a reply…"
+    : "Tap to add a comment…";
+  previewEl.classList.add("empty-val");
 }
 
 /** Enter inline reply mode targeting a specific top-level comment. */
@@ -261,7 +282,7 @@ function startReply(commentId) {
   if (!target) return;
 
   replyToCommentId = commentId;
-  $("replyContextName").textContent = target.author || "You";
+  $("replyContextName").textContent = target.author || DEFAULT_AUTHOR;
   $("replyContext").classList.remove("hidden");
   syncComposerUI();
 
@@ -277,24 +298,12 @@ function cancelReply() {
   syncComposerUI();
 }
 
-/** Clear reply mode and draft text when switching detail items or exiting to list. */
+/** Clear reply mode when switching detail items or exiting to list. */
 function resetDetailComposer() {
-  commentDraft = "";
   cancelReply();
 }
 
-/** Format a duration pill label between two epoch millisecond timestamps. */
-function formatDurationLabel(startMs, endMs) {
-  const diffMs = Math.max(0, endMs - startMs);
-  const totalDays = Math.round(diffMs / 86400000);
-  if (totalDays >= 1) return `${totalDays} ${totalDays === 1 ? "day" : "days"}`;
-  const totalHours = Math.round(diffMs / 3600000);
-  if (totalHours >= 1) return `${totalHours} ${totalHours === 1 ? "hr" : "hrs"}`;
-  const totalMins = Math.round(diffMs / 60000);
-  return `${totalMins} ${totalMins === 1 ? "min" : "mins"}`;
-}
-
-/** Render the detail page timestamp block (start+end timeline, start-only, or hidden). */
+/** Render the detail page timestamp block (start+end timeline, single start/end, or hidden). */
 function renderDetailTime(timeEl, item) {
   if (!timeEl) return;
   const s = item?.startDue || "";
@@ -435,23 +444,25 @@ function syncRoute() {
   if (hash.startsWith("#sub=")) {
     const parts = hash.slice(5).split("/");
     if (parts.length === 2) {
-      const taskId = decodeURIComponent(parts[0]);
-      const subId = decodeURIComponent(parts[1]);
-      const { task, sub } = getSubtaskById(taskId, subId);
-      if (task && sub) {
-        activeRoute = { type: "sub", taskId, subId };
-        $("listView").classList.add("hidden");
-        $("detailView").classList.remove("hidden");
-        $("detailEditBtn").textContent = "Edit subtask";
-        $("detailDeleteBtn").textContent = "Delete subtask";
-        renderDetailContent(sub, { resetCollapse: true, resetComposer: true });
-        window.scrollTo(0, 0);
-        return;
+      const taskId = safeDecodeURIComponent(parts[0]);
+      const subId = safeDecodeURIComponent(parts[1]);
+      if (taskId != null && subId != null) {
+        const { task, sub } = getSubtaskById(taskId, subId);
+        if (task && sub) {
+          activeRoute = { type: "sub", taskId, subId };
+          $("listView").classList.add("hidden");
+          $("detailView").classList.remove("hidden");
+          $("detailEditBtn").textContent = "Edit subtask";
+          $("detailDeleteBtn").textContent = "Delete subtask";
+          renderDetailContent(sub, { resetCollapse: true, resetComposer: true });
+          window.scrollTo(0, 0);
+          return;
+        }
       }
     }
   } else if (hash.startsWith("#task=")) {
-    const taskId = decodeURIComponent(hash.slice(6));
-    const task = getTaskById(taskId);
+    const taskId = safeDecodeURIComponent(hash.slice(6));
+    const task = taskId != null ? getTaskById(taskId) : null;
     if (task) {
       activeRoute = { type: "task", taskId, subId: null };
       $("listView").classList.add("hidden");
@@ -578,9 +589,13 @@ function bindMenus() {
     }
     if (!spec) return;
 
+    let confirmed = false;
     deletingItem = true;
-    const confirmed = await askConfirm(spec.prompt, spec.okLabel);
-    deletingItem = false;
+    try {
+      confirmed = await askConfirm(spec.prompt, spec.okLabel);
+    } finally {
+      deletingItem = false;
+    }
     if (!confirmed) return;
 
     const res = spec.run();
@@ -703,11 +718,11 @@ function bindDetailComments() {
 
   $("composerTriggerBtn").addEventListener("click", () => {
     const isReply = Boolean(replyToCommentId);
-    const replyTargetName = $("replyContextName")?.textContent || "You";
+    const replyTargetName = $("replyContextName")?.textContent || DEFAULT_AUTHOR;
     openTextPopoutSheet({
       title: isReply ? "Reply" : "Comment",
       label: isReply ? `Reply to ${replyTargetName}` : "Comment",
-      value: commentDraft,
+      value: "",
       placeholder: isReply ? "Write a reply…" : "Add a comment…",
       max: COMMENT_MAX,
       multiline: true,
@@ -715,7 +730,6 @@ function bindDetailComments() {
       onApply: (val) => {
         const text = val.trim();
         if (!text) {
-          commentDraft = "";
           syncComposerUI();
           return;
         }
@@ -734,10 +748,9 @@ function bindDetailComments() {
         }
 
         animateCommentId = res.comment.id;
-        commentDraft = "";
         cancelReply();
         renderDetailComments(getActiveDetailItem());
-        toast("Comment posted");
+        toast(isReply ? "Reply posted" : "Comment posted");
       },
     });
   });
@@ -792,9 +805,13 @@ function bindDetailComments() {
         }
       }
 
+      let confirmed = false;
       deletingItem = true;
-      const confirmed = await askConfirm(confirmMessage, okLabel);
-      deletingItem = false;
+      try {
+        confirmed = await askConfirm(confirmMessage, okLabel);
+      } finally {
+        deletingItem = false;
+      }
       if (!confirmed) return;
 
       // Guard against route changes while waiting on the confirmation dialog.
@@ -856,6 +873,14 @@ export function startApp() {
         cancelReply();
       }
     }
+  });
+
+  window.addEventListener("storage", (e) => {
+    if (e.key !== null && !SYNC_STORAGE_KEYS.has(e.key)) return;
+    cancelActiveDrag();
+    loadState();
+    if (!isReorderMode()) closeSubtaskSheet();
+    renderApp();
   });
 
   window.addEventListener("hashchange", syncRoute);

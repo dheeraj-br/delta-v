@@ -7,8 +7,65 @@
 
 import { $ } from "../utils.js";
 
-/** Ordered stack of open tray descriptors: `{ id, onClose }`. */
+/** Ordered stack of open tray descriptors: `{ id, onClose, triggerEl }`. */
 const trayStack = [];
+let trapBound = false;
+let focusScrollTimer = null;
+
+const FOCUSABLE_SELECTOR =
+  'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+
+/** Toggle background app interactivity and accessibility exposure while any modal tray is open. */
+function syncBackgroundInert() {
+  const appEl = document.querySelector(".app");
+  if (!appEl) return;
+  const occluded = trayStack.length > 0;
+  if ("inert" in appEl) {
+    appEl.inert = occluded;
+  }
+  if (occluded) {
+    appEl.setAttribute("aria-hidden", "true");
+  } else {
+    appEl.removeAttribute("aria-hidden");
+  }
+}
+
+/** Trap Tab navigation inside the currently active topmost tray dialog. */
+function bindFocusTrap() {
+  if (trapBound) return;
+  trapBound = true;
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab" || trayStack.length === 0) return;
+    const top = trayStack[trayStack.length - 1];
+    const sheetEl = $(top.id)?.querySelector(".sheet");
+    if (!sheetEl) return;
+
+    const focusables = [...sheetEl.querySelectorAll(FOCUSABLE_SELECTOR)].filter(
+      (el) => el.offsetParent !== null,
+    );
+    if (focusables.length === 0) {
+      e.preventDefault();
+      sheetEl.focus({ preventScroll: true });
+      return;
+    }
+
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const active = document.activeElement;
+    if (!sheetEl.contains(active)) {
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus();
+      return;
+    }
+    if (e.shiftKey && active === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && active === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  });
+}
 
 /**
  * Push and reveal a tray by backdrop element ID.
@@ -18,6 +75,12 @@ const trayStack = [];
 export function openTray(id, { onClose = null } = {}) {
   const el = $(id);
   if (!el) return;
+  bindFocusTrap();
+
+  const triggerEl =
+    document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
 
   // Avoid duplicate entries if re-opening an already stacked tray.
   const existingIdx = trayStack.findIndex((item) => item.id === id);
@@ -31,8 +94,15 @@ export function openTray(id, { onClose = null } = {}) {
     $(item.id)?.classList.add("tray-occluded");
   }
 
-  trayStack.push({ id, onClose });
+  trayStack.push({ id, onClose, triggerEl });
   el.classList.remove("hidden", "tray-occluded");
+  syncBackgroundInert();
+
+  const sheetEl = el.querySelector(".sheet");
+  if (sheetEl) {
+    if (!sheetEl.hasAttribute("tabindex")) sheetEl.setAttribute("tabindex", "-1");
+    sheetEl.focus({ preventScroll: true });
+  }
 }
 
 /**
@@ -55,6 +125,16 @@ export function closeTray(id) {
   if (trayStack.length > 0) {
     const top = trayStack[trayStack.length - 1];
     $(top.id)?.classList.remove("tray-occluded");
+  }
+  syncBackgroundInert();
+
+  const trigger = removed.triggerEl;
+  if (
+    trigger &&
+    trigger.isConnected &&
+    !trigger.closest(".hidden, .tray-occluded")
+  ) {
+    trigger.focus({ preventScroll: true });
   }
 }
 
@@ -122,7 +202,11 @@ export function initViewportKeyboardHandler() {
     if (!target.closest(".sheet")) return;
     if (!target.matches("input, textarea")) return;
 
-    setTimeout(() => {
+    clearTimeout(focusScrollTimer);
+    focusScrollTimer = setTimeout(() => {
+      if (!target.isConnected || target.closest(".hidden, .tray-occluded")) {
+        return;
+      }
       syncViewport();
       target.scrollIntoView({ block: "nearest", behavior: "smooth" });
     }, 150);

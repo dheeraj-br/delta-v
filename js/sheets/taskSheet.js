@@ -51,6 +51,7 @@ const MODE_CONFIG = {
     namePlaceholder: "Tap to enter task name…",
     namePopoutPlaceholder: "Task name",
     emptyNameMsg: "Enter a task name",
+    descPlaceholder: "Tap to add description…",
     descPopoutPlaceholder: "Optional description…",
     isSub: false,
     successMsg: "Task added",
@@ -62,6 +63,7 @@ const MODE_CONFIG = {
     namePlaceholder: "Tap to enter subtask name…",
     namePopoutPlaceholder: "Subtask name",
     emptyNameMsg: "Enter a subtask name",
+    descPlaceholder: "Tap to add description…",
     descPopoutPlaceholder: "Optional description…",
     isSub: true,
     successMsg: "Subtask added",
@@ -73,6 +75,7 @@ const MODE_CONFIG = {
     namePlaceholder: "Tap to enter task name…",
     namePopoutPlaceholder: "Task name",
     emptyNameMsg: "Enter a task name",
+    descPlaceholder: "Tap to add description…",
     descPopoutPlaceholder: "Add description…",
     isSub: false,
     successMsg: "Task updated",
@@ -84,6 +87,7 @@ const MODE_CONFIG = {
     namePlaceholder: "Tap to enter subtask name…",
     namePopoutPlaceholder: "Subtask name",
     emptyNameMsg: "Enter a subtask name",
+    descPlaceholder: "Tap to add description…",
     descPopoutPlaceholder: "Add description…",
     isSub: true,
     successMsg: "Subtask updated",
@@ -188,7 +192,7 @@ function openItemForm() {
     "itemFormDescPreview",
     "itemFormDescCount",
     formState.description,
-    "Tap to add description…",
+    cfg.descPlaceholder,
     DESC_MAX,
   );
 
@@ -296,7 +300,7 @@ export function openAddSubtaskSheet(parentId) {
   openItemForm();
 }
 
-/** Close the form tray if it is currently open in Add Subtask mode (e.g., on layout lock). */
+/** Close the form tray if it is currently open in Add Subtask mode (e.g., when reorder layout is turned off). */
 export function closeSubtaskSheet() {
   if (isTrayOpen("itemFormSheet") && formState.mode === "add-sub") {
     closeTray("itemFormSheet");
@@ -468,7 +472,7 @@ export function initTaskSheets(onDataChanged) {
           "itemFormDescPreview",
           "itemFormDescCount",
           val,
-          "Tap to add description…",
+          cfg.descPlaceholder,
           DESC_MAX,
         );
       },
@@ -503,12 +507,16 @@ export function initTaskSheets(onDataChanged) {
       return;
     }
 
+    let res;
     submitLocked = true;
-    const res = commitFormDraft(
-      title,
-      normalizeMultiline(formState.description, DESC_MAX),
-    );
-    submitLocked = false;
+    try {
+      res = commitFormDraft(
+        title,
+        normalizeMultiline(formState.description, DESC_MAX),
+      );
+    } finally {
+      submitLocked = false;
+    }
 
     if (!res.ok) {
       toast(res.error);

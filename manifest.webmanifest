@@ -1,7 +1,7 @@
 {
   "name": "delta-v",
   "short_name": "delta-v",
-  "description": "to-do app with stats",
+  "description": "Todo List with frameworks and metrics",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

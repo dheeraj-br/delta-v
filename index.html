@@ -10,6 +10,7 @@
 
     <!-- PWA Manifest -->
     <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./images/favicon.ico" sizes="any" />
     <link
       rel="icon"
       type="image/png"
@@ -23,10 +24,10 @@
       name="apple-mobile-web-app-status-bar-style"
       content="black-translucent"
     />
-    <meta name="apple-mobile-web-app-title" content="Delta-v" />
+    <meta name="apple-mobile-web-app-title" content="delta-v" />
     <link rel="apple-touch-icon" href="./images/icon-192.png" />
 
-    <title>Delta-v</title>
+    <title>delta-v</title>
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
@@ -34,7 +35,7 @@
       <!-- Primary Task List View -->
       <section id="listView">
         <div class="top list-top">
-          <span class="app-brand">Delta-V</span>
+          <h1 class="app-brand">delta-v</h1>
           <button
             class="icon-btn"
             id="menuBtn"
@@ -50,7 +51,7 @@
       </section>
 
       <!-- Dedicated Inner Detail View -->
-      <section id="detailView" class="hidden" aria-live="polite">
+      <section id="detailView" class="hidden">
         <div class="top detail-top">
           <div class="detail-top-left">
             <button class="btn" type="button" id="backBtn">← Back</button>
@@ -119,7 +120,7 @@
                 </div>
 
                 <!-- Comment Composer (opens shared popout tray) -->
-                <div class="composer-form" id="commentForm">
+                <div class="composer-form">
                   <div class="composer-row">
                     <button
                       class="field-box field-trigger align-top composer-trigger"
@@ -142,7 +143,7 @@
       </section>
     </main>
 
-    <!-- Main List Elliptical Top-Down Menu Tray (Add task & Reorder layout) -->
+    <!-- Main List Top-Down Menu Tray (Add task & Reorder layout) -->
     <div class="sheet-backdrop hidden" id="appMenuSheet">
       <div class="sheet" role="dialog" aria-modal="true" aria-label="Menu">
         <div class="sheet-head">
@@ -174,7 +175,7 @@
       </div>
     </div>
 
-    <!-- Inner Detail Elliptical Top-Down Menu Tray (Plain text Edit & Delete only) -->
+    <!-- Inner Detail Top-Down Menu Tray (Edit & Delete actions) -->
     <div class="sheet-backdrop hidden" id="detailMenuSheet">
       <div
         class="sheet"
@@ -231,6 +232,7 @@
                 class="field-box field-trigger"
                 type="button"
                 id="itemFormTitleBtn"
+                aria-labelledby="itemFormTitleLabel itemFormTitlePreview"
               >
                 <span
                   class="field-preview title-preview empty-val"
@@ -240,19 +242,25 @@
               </button>
             </div>
             <div class="field-row">
-              <span class="field-label">Starts</span>
+              <span class="field-label" id="itemFormStartLabel">Starts</span>
               <button
                 class="picker-trigger"
                 type="button"
                 id="itemFormStartBtn"
+                aria-labelledby="itemFormStartLabel itemFormStartText"
               >
                 <span id="itemFormStartText">Not set</span>
                 <span class="chev">›</span>
               </button>
             </div>
             <div class="field-row">
-              <span class="field-label">Ends</span>
-              <button class="picker-trigger" type="button" id="itemFormEndBtn">
+              <span class="field-label" id="itemFormEndLabel">Ends</span>
+              <button
+                class="picker-trigger"
+                type="button"
+                id="itemFormEndBtn"
+                aria-labelledby="itemFormEndLabel itemFormEndText"
+              >
                 <span id="itemFormEndText">Not set</span>
                 <span class="chev">›</span>
               </button>
@@ -263,13 +271,14 @@
             </div>
             <div class="field-row col">
               <div class="field-head-row">
-                <span class="field-label">Description</span>
+                <span class="field-label" id="itemFormDescLabel">Description</span>
                 <span class="char-count" id="itemFormDescCount">0 / 1000</span>
               </div>
               <button
                 class="field-box field-trigger align-top"
                 type="button"
                 id="itemFormDescBtn"
+                aria-labelledby="itemFormDescLabel itemFormDescPreview"
               >
                 <span
                   class="field-preview desc-preview empty-val"
@@ -394,6 +403,7 @@
                 id="catNameInput"
                 maxlength="40"
                 placeholder="New category name"
+                aria-label="New category name"
               />
               <button class="btn sm primary" type="button" id="catAddBtn">
                 Add
@@ -424,9 +434,13 @@
         });
 
         window.addEventListener("load", () => {
-          navigator.serviceWorker.register("./sw.js", {
-            updateViaCache: "none",
-          });
+          navigator.serviceWorker
+            .register("./sw.js", {
+              updateViaCache: "none",
+            })
+            .catch((err) => {
+              console.warn("Service worker registration failed:", err);
+            });
         });
       }
     </script>

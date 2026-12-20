@@ -2,10 +2,10 @@
  * Application-wide constants, storage keys, character limits, and palette tokens.
  */
 
-export const TASKS_STORAGE_KEY = "delta-v-tasks-v1";
-export const CATEGORIES_STORAGE_KEY = "delta-v-categories-v1";
-export const REORDER_LAYOUT_STORAGE_KEY = "delta-v-reorder-layout-v1";
-export const COLLAPSED_CATS_STORAGE_KEY = "delta-v-collapsed-cats-v1";
+export const TASKS_STORAGE_KEY = "delta-v-tasks";
+export const CATEGORIES_STORAGE_KEY = "delta-v-categories";
+export const REORDER_LAYOUT_STORAGE_KEY = "delta-v-reorder-layout";
+export const COLLAPSED_CATS_STORAGE_KEY = "delta-v-collapsed-cats";
 
 /** Maximum character lengths enforced across inputs and popout editors. */
 export const NAME_MAX = 150;
@@ -17,7 +17,10 @@ export const CAT_MAX = 40;
 export const UNCATEGORIZED_NAME = "Uncategorized";
 export const UNCATEGORIZED_COLOR = "#9b9eaa";
 
-/** Preset neon/dark-theme accent colors matching the Delta-v visual identity. */
+/** Default display author for locally created comments and replies. */
+export const DEFAULT_AUTHOR = "You";
+
+/** Preset neon/dark-theme accent colors matching the delta-v visual identity. */
 export const COLOR_PALETTE = [
   "#e7ee4a",
   "#7765ff",

@@ -1,17 +1,38 @@
 :root {
   color-scheme: dark;
+  --font-sans:
+    -apple-system,
+    BlinkMacSystemFont,
+    "SF Pro Text",
+    Inter,
+    system-ui,
+    "Segoe UI",
+    sans-serif;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --weight-heavy: 800;
   --bg: #090a0f;
   --outer: #040508;
   --surface: #12141d;
+  --surface-deep: #0b0d13;
   --surface2: #181b26;
   --surface3: #1f2330;
   --text: #f5f6fa;
+  --text-secondary: #b8bbc7;
+  --text-done: #6c7183;
   --muted: #8a8fa3;
   --line: #242836;
+  --line-sheet: #303548;
+  --line-strong: #353b4d;
   --blue: #6b8cff;
   --yellow: #e7ee4a;
+  --on-primary: #141608;
   --red: #ff6b78;
+  --pink: #fb7185;
   --green: #5ed394;
+  --toast-bg: #252a38;
 }
 
 * {
@@ -26,14 +47,7 @@ body {
   min-height: 100%;
   background: var(--bg);
   color: var(--text);
-  font:
-    15px/1.45 -apple-system,
-    BlinkMacSystemFont,
-    "SF Pro Text",
-    Inter,
-    system-ui,
-    "Segoe UI",
-    sans-serif;
+  font: var(--weight-regular) 15px/1.45 var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   scrollbar-width: thin;
@@ -77,6 +91,27 @@ textarea {
   width: 100%;
   min-width: 0;
   font-size: 16px;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  font-weight: var(--weight-regular);
+}
+
+button:focus-visible,
+input[type="checkbox"]:focus-visible,
+.task-content:focus-visible,
+.sub-content:focus-visible,
+.cat-swatch.custom:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+#catNameInput:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+  border-radius: 6px;
 }
 
 .hidden {
@@ -134,9 +169,10 @@ textarea {
 
 .app-brand {
   display: inline-block;
+  margin: 0;
   font-size: 26px;
   line-height: 1;
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
   letter-spacing: -0.03em;
   padding-left: 4px;
   background: linear-gradient(90deg, #ff5f7e 0%, #d45cff 34%, #558bff 68%, #47e5b8 100%);
@@ -180,11 +216,11 @@ textarea {
 
 .detail-title {
   margin: 0;
-  font-size: 31px;
-  font-weight: 700;
+  font-size: 28px;
+  font-weight: var(--weight-bold);
   letter-spacing: -0.025em;
-  line-height: 1.2;
-  color: #ffffff;
+  line-height: 1.22;
+  color: var(--text);
   overflow-wrap: anywhere;
 }
 
@@ -197,10 +233,10 @@ textarea {
 
 .detail-desc-text {
   width: 100%;
-  font-size: 19px;
-  line-height: 1.65;
-  font-weight: 400;
-  color: #b8bbc7;
+  font-size: 17px;
+  line-height: 1.6;
+  font-weight: var(--weight-regular);
+  color: var(--text-secondary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -220,7 +256,7 @@ textarea {
   margin-top: 6px;
   padding: 2px 0;
   font-size: 13px;
-  font-weight: 650;
+  font-weight: var(--weight-semibold);
   color: var(--blue);
   transition: opacity 0.15s;
 }
@@ -258,7 +294,7 @@ textarea {
 }
 
 .detail-time-dot.is-start {
-  background: var(--blue, #6366f1);
+  background: var(--blue);
 }
 
 .detail-time-dot.is-end {
@@ -291,17 +327,17 @@ textarea {
 
 .detail-time-label {
   font-size: 11px;
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   letter-spacing: 0.06em;
-  color: var(--muted, #8e92a4);
+  color: var(--muted);
   min-width: 34px;
 }
 
 .detail-time-value {
   font-size: 15px;
   line-height: 1.4;
-  font-weight: 600;
-  color: var(--text, #e6e8f0);
+  font-weight: var(--weight-semibold);
+  color: var(--text);
 }
 
 .detail-time-duration {
@@ -309,9 +345,10 @@ textarea {
   padding: 5px 12px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
-  color: var(--muted, #b8bbc7);
+  color: var(--text-secondary);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -334,10 +371,10 @@ textarea {
 .detail-comments-title {
   margin: 0;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--weight-bold);
   text-transform: uppercase;
-  letter-spacing: 0.12em;
-  color: #6e7385;
+  letter-spacing: 0.1em;
+  color: var(--muted);
   white-space: nowrap;
   text-align: right;
 }
@@ -360,15 +397,17 @@ textarea {
 
 .comment-author {
   font-size: 15px;
-  font-weight: 600;
-  color: #ffffff;
+  line-height: 1.35;
+  font-weight: var(--weight-semibold);
+  color: var(--text);
 }
 
 .comment-body {
   margin: 6px 0 0;
-  font-size: 17px;
+  font-size: 16px;
   line-height: 1.6;
-  color: #b8bbc7;
+  font-weight: var(--weight-regular);
+  color: var(--text-secondary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -386,16 +425,16 @@ textarea {
   justify-content: center;
   padding: 2px 0;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: var(--weight-medium);
   line-height: 1.2;
-  color: #6e7385;
+  color: var(--muted);
   transition:
     color 0.15s ease,
     transform 0.15s ease;
 }
 
 .comment-action-btn:hover {
-  color: #ffffff;
+  color: var(--text);
 }
 
 .comment-like-btn {
@@ -403,11 +442,11 @@ textarea {
 }
 
 .comment-like-btn:hover {
-  color: #fb7185;
+  color: var(--pink);
 }
 
 .comment-like-btn.is-liked {
-  color: #fb7185;
+  color: var(--pink);
 }
 
 .comment-like-btn:active {
@@ -420,7 +459,7 @@ textarea {
 
 .comment-delete-btn:hover,
 .comment-delete-btn:active {
-  color: #fb7185;
+  color: var(--red);
 }
 
 .comment-reply {
@@ -430,16 +469,18 @@ textarea {
 }
 
 .comment-reply-author {
-  font-size: 14.5px;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.95);
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: var(--weight-semibold);
+  color: var(--text);
 }
 
 .comment-reply-body {
   margin: 4px 0 0;
-  font-size: 16.5px;
-  line-height: 1.58;
-  color: #b8bbc7;
+  font-size: 15px;
+  line-height: 1.55;
+  font-weight: var(--weight-regular);
+  color: var(--text-secondary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -467,26 +508,27 @@ textarea {
   justify-content: space-between;
   gap: 12px;
   font-size: 12px;
-  color: #7a9eff;
+  font-weight: var(--weight-medium);
+  color: var(--blue);
 }
 
 .reply-context-name {
-  color: #ffffff;
-  font-weight: 600;
+  color: var(--text);
+  font-weight: var(--weight-semibold);
 }
 
 .reply-cancel-btn {
-  color: #6e7385;
+  color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  font-size: 10.5px;
-  font-weight: 500;
+  font-size: 11px;
+  font-weight: var(--weight-bold);
   transition: color 0.15s ease;
 }
 
 .reply-cancel-btn:hover,
 .reply-cancel-btn:active {
-  color: #ffffff;
+  color: var(--text);
 }
 
 .composer-form {
@@ -510,15 +552,6 @@ textarea {
 .composer-trigger:focus-visible {
   outline: 2px solid var(--blue);
   outline-offset: 2px;
-}
-
-.composer-submit-btn {
-  flex-shrink: 0;
-}
-
-.composer-submit-btn:hover:not(:disabled) {
-  border-color: #353b4d;
-  background: var(--surface3);
 }
 
 @keyframes commentFadeSlideUp {
@@ -557,7 +590,7 @@ textarea {
   padding: 8px 13px;
   min-height: 38px;
   font-size: 13px;
-  font-weight: 650;
+  font-weight: var(--weight-semibold);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -588,7 +621,7 @@ textarea {
 
 .btn.primary {
   background: var(--yellow);
-  color: #141608;
+  color: var(--on-primary);
   border-color: var(--yellow);
 }
 
@@ -618,6 +651,7 @@ textarea {
   align-items: center;
   justify-content: center;
   font-size: 18px;
+  font-weight: var(--weight-semibold);
   flex-shrink: 0;
   transition:
     transform 0.1s,
@@ -628,7 +662,7 @@ textarea {
   transform: scale(0.95);
 }
 
-/* Task list & timeline margin glow matching Delta-v logo */
+/* Task list & timeline margin glow matching delta-v logo */
 .list-wrap {
   padding: 12px 0 18px;
 }
@@ -643,6 +677,9 @@ textarea {
 
 .section-head {
   margin: 0 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .section.collapsed .section-head {
@@ -657,8 +694,9 @@ textarea {
   padding: 4px 14px;
   min-height: 32px;
   color: var(--muted);
-  font-size: 14px;
-  font-weight: 750;
+  font-size: 13px;
+  line-height: 1.3;
+  font-weight: var(--weight-bold);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   text-align: left;
@@ -696,7 +734,7 @@ textarea {
 
 .section-count {
   font-size: 12px;
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   color: var(--muted);
   letter-spacing: 0;
   font-variant-numeric: tabular-nums;
@@ -709,7 +747,7 @@ textarea {
   margin-left: 16px;
 }
 
-/* Balanced neon margin line glow matching the Delta-v accent */
+/* Balanced neon margin line glow matching the delta-v accent */
 .timeline::before {
   content: "";
   position: absolute;
@@ -759,6 +797,7 @@ textarea {
   margin-top: 3px;
   font-size: 13px;
   line-height: 1.35;
+  font-weight: var(--weight-semibold);
 }
 
 .check {
@@ -797,9 +836,9 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #10110b;
+  color: var(--on-primary);
   font-size: 11px;
-  font-weight: 900;
+  font-weight: var(--weight-bold);
   line-height: 1;
 }
 
@@ -864,23 +903,12 @@ body.is-dragging {
   -webkit-user-select: none;
 }
 
-.task.dragging,
-.subtask.dragging {
-  position: relative;
-  z-index: 15;
-  pointer-events: none;
-  background: color-mix(in srgb, var(--surface2) 94%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--line));
-  border-radius: 12px;
-  box-shadow: 0 10px 28px #000b;
-}
-
 .drop-indicator {
   position: fixed;
   height: 2px;
   border-radius: 999px;
-  background: var(--accent, #e7ee4a);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--accent, #e7ee4a) 65%, transparent);
+  background: var(--accent, var(--yellow));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent, var(--yellow)) 65%, transparent);
   pointer-events: none;
   z-index: 30;
   opacity: 0;
@@ -891,10 +919,11 @@ body.is-dragging {
   opacity: 1;
 }
 
-body.is-dragging .reorder-mode .subtasks:empty {
-  min-height: 28px;
-  margin-top: 8px;
-  border: 1px dashed color-mix(in srgb, var(--accent) 32%, transparent);
+/* Keep empty subtask drop zones visible during reorder mode to prevent layout jumps on drag start. */
+.reorder-mode .subtasks:empty {
+  min-height: 24px;
+  margin-top: 6px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 26%, transparent);
   border-radius: 8px;
 }
 
@@ -907,12 +936,6 @@ body.is-dragging .reorder-mode .subtasks:empty {
 
 .timeline.drop-target-active {
   border-radius: 10px;
-}
-
-.section-head {
-  display: flex;
-  align-items: center;
-  gap: 4px;
 }
 
 .reorder-mode .section-head {
@@ -932,17 +955,27 @@ body.is-dragging .reorder-mode .subtasks:empty {
   flex-shrink: 0;
 }
 
+/* Prevent the expanded touch halo on the larger category handle from overlapping .section-toggle. */
+.section-head .category-drag-handle::after {
+  content: none;
+}
+
 .section-head .section-toggle {
   flex: 1;
   min-width: 0;
 }
 
-.section.dragging {
+.section.dragging,
+.task.dragging,
+.subtask.dragging {
   position: relative;
   z-index: 15;
   pointer-events: none;
   background: color-mix(in srgb, var(--surface2) 94%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--line));
+}
+
+.section.dragging {
   border-radius: 14px;
   box-shadow: 0 12px 30px #000b;
   padding: 6px 8px;
@@ -950,6 +983,8 @@ body.is-dragging .reorder-mode .subtasks:empty {
 }
 
 .task.dragging {
+  border-radius: 12px;
+  box-shadow: 0 10px 28px #000b;
   padding: 14px 9px 16px;
   margin: 0 -10px;
 }
@@ -959,6 +994,8 @@ body.is-dragging .reorder-mode .subtasks:empty {
 }
 
 .subtask.dragging {
+  border-radius: 12px;
+  box-shadow: 0 10px 28px #000b;
   padding: 7px 9px;
   margin: -8px -10px;
 }
@@ -978,17 +1015,18 @@ body.is-dragging .reorder-mode .subtasks:empty {
 }
 
 .task-title {
-  font-size: 21px;
+  font-size: 20px;
   line-height: 1.35;
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   letter-spacing: -0.02em;
+  color: var(--text);
   overflow-wrap: anywhere;
 }
 
 .task.done .task-title,
 .subtask.done .sub-title {
   text-decoration: line-through;
-  color: #6c7183;
+  color: var(--text-done);
 }
 
 .task.done .task-time,
@@ -998,7 +1036,7 @@ body.is-dragging .reorder-mode .subtasks:empty {
 
 .due {
   color: var(--blue);
-  font-weight: 650;
+  font-weight: var(--weight-semibold);
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -1033,8 +1071,7 @@ body.is-dragging .reorder-mode .subtasks:empty {
 }
 
 .subtask .check,
-.subtask /* Drag-and-drop reorder handles & dragging state */
-.drag-handle {
+.subtask .drag-handle {
   margin-top: 4px;
 }
 
@@ -1053,9 +1090,11 @@ body.is-dragging .reorder-mode .subtasks:empty {
 }
 
 .sub-title {
-  font-size: 19px;
+  font-size: 18px;
   line-height: 1.35;
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.015em;
+  color: var(--text);
   overflow-wrap: anywhere;
 }
 
@@ -1063,7 +1102,7 @@ body.is-dragging .reorder-mode .subtasks:empty {
   margin: 10px 0 0 12px;
   color: var(--muted);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   padding: 6px 0;
   display: inline-flex;
   align-items: center;
@@ -1082,6 +1121,8 @@ body.is-dragging .reorder-mode .subtasks:empty {
   text-align: center;
   color: var(--muted);
   font-size: 14px;
+  line-height: 1.5;
+  font-weight: var(--weight-regular);
 }
 
 /* Mobile grouped form cards & shared input boxes */
@@ -1122,7 +1163,7 @@ body.is-dragging .reorder-mode .subtasks:empty {
 .field-label {
   font-size: 12px;
   color: var(--muted);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   letter-spacing: 0.03em;
   flex-shrink: 0;
 }
@@ -1130,7 +1171,7 @@ body.is-dragging .reorder-mode .subtasks:empty {
 .char-count {
   font-size: 11px;
   color: var(--muted);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1142,12 +1183,12 @@ body.is-dragging .reorder-mode .subtasks:empty {
   color: var(--red);
 }
 
-/* Consistent bordered box for both Title & Description inputs */
+/* Consistent bordered box for Title, Description & Comment field triggers */
 .field-box {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #0b0d13;
+  background: var(--surface-deep);
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 8px 10px 8px 12px;
@@ -1169,7 +1210,7 @@ body.is-dragging .reorder-mode .subtasks:empty {
 
 .field-trigger:active {
   background: var(--surface2);
-  border-color: #353b4d;
+  border-color: var(--line-strong);
 }
 
 .field-preview {
@@ -1179,16 +1220,18 @@ body.is-dragging .reorder-mode .subtasks:empty {
 }
 
 .field-preview.title-preview {
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-size: 16px;
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.015em;
   line-height: 1.35;
+  color: var(--text);
 }
 
 .field-preview.desc-preview {
   font-size: 15px;
-  font-weight: 450;
-  line-height: 1.45;
+  font-weight: var(--weight-regular);
+  line-height: 1.5;
+  color: var(--text-secondary);
   white-space: pre-wrap;
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -1197,9 +1240,10 @@ body.is-dragging .reorder-mode .subtasks:empty {
 }
 
 .field-preview.comment-preview {
-  font-size: 16.5px;
-  font-weight: 450;
-  line-height: 1.45;
+  font-size: 15px;
+  font-weight: var(--weight-regular);
+  line-height: 1.5;
+  color: var(--text-secondary);
   white-space: pre-wrap;
   display: -webkit-box;
   -webkit-line-clamp: 4;
@@ -1209,7 +1253,7 @@ body.is-dragging .reorder-mode .subtasks:empty {
 
 .field-preview.empty-val {
   color: var(--muted);
-  font-weight: 500;
+  font-weight: var(--weight-regular);
 }
 
 .field-box.align-top {
@@ -1217,25 +1261,30 @@ body.is-dragging .reorder-mode .subtasks:empty {
 }
 
 .title-input {
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-size: 16px;
+  line-height: 1.35;
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
+  color: var(--text);
   padding: 2px 0;
 }
 
 .popout-text-input {
-  font-size: 17px;
-  font-weight: 500;
-  line-height: 1.5;
+  font-size: 16px;
+  font-weight: var(--weight-regular);
+  line-height: 1.55;
+  color: var(--text-secondary);
   resize: none;
   min-height: 180px;
   padding: 2px 0;
 }
 
 .popout-text-input.is-title {
-  font-size: 19px;
-  font-weight: 700;
+  font-size: 18px;
+  line-height: 1.35;
+  font-weight: var(--weight-bold);
   letter-spacing: -0.02em;
+  color: var(--text);
   min-height: 110px;
 }
 
@@ -1248,13 +1297,13 @@ body.is-dragging .reorder-mode .subtasks:empty {
   gap: 8px;
   text-align: right;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--text);
 }
 
 .picker-trigger.empty-val {
   color: var(--muted);
-  font-weight: 500;
+  font-weight: var(--weight-regular);
 }
 
 .picker-trigger .chev {
@@ -1285,7 +1334,7 @@ body.is-dragging .reorder-mode .subtasks:empty {
   border-radius: 99px;
   padding: 7px 12px;
   font-size: 13px;
-  font-weight: 650;
+  font-weight: var(--weight-semibold);
   transition:
     background 0.15s,
     border-color 0.15s,
@@ -1295,7 +1344,7 @@ body.is-dragging .reorder-mode .subtasks:empty {
 .chip.active {
   background: #6b8cff24;
   border-color: var(--blue);
-  color: #dce4ff;
+  color: var(--text);
 }
 
 .chip.add {
@@ -1356,7 +1405,8 @@ body.is-dragging .reorder-mode .subtasks:empty {
 
 .cat-name-text {
   font-size: 14px;
-  font-weight: 650;
+  font-weight: var(--weight-semibold);
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1372,7 +1422,8 @@ body.is-dragging .reorder-mode .subtasks:empty {
   background: var(--surface2);
   padding: 1px 7px;
   border-radius: 99px;
-  font-weight: 700;
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
 
@@ -1382,7 +1433,7 @@ body.is-dragging .reorder-mode .subtasks:empty {
   gap: 8px;
   flex-wrap: wrap;
   padding: 10px 14px;
-  background: #0b0d13;
+  background: var(--surface-deep);
   border-top: 1px solid var(--line);
 }
 
@@ -1403,7 +1454,7 @@ body.is-dragging .reorder-mode .subtasks:empty {
 .cat-swatch.active {
   border-color: #fff;
   box-shadow:
-    0 0 0 2px #0b0d13,
+    0 0 0 2px var(--surface-deep),
     0 0 0 3.5px #fff;
 }
 
@@ -1426,8 +1477,8 @@ body.is-dragging .reorder-mode .subtasks:empty {
 .cat-swatch.custom::after {
   content: "+";
   font-size: 13px;
-  font-weight: 900;
-  color: #fff;
+  font-weight: var(--weight-bold);
+  color: var(--text);
   text-shadow: 0 1px 3px #000d;
   pointer-events: none;
 }
@@ -1466,7 +1517,7 @@ body.is-dragging .reorder-mode .subtasks:empty {
   width: 100%;
   max-width: 430px;
   background: var(--surface);
-  border-bottom: 1px solid #303548;
+  border-bottom: 1px solid var(--line-sheet);
   border-radius: 0 0 22px 22px;
   padding: calc(12px + env(safe-area-inset-top)) 14px 8px;
   max-height: calc(var(--vv-height, 100dvh) - 10px);
@@ -1477,10 +1528,14 @@ body.is-dragging .reorder-mode .subtasks:empty {
   scrollbar-color: #2f3548 transparent;
 }
 
+.sheet:focus {
+  outline: none;
+}
+
 @media (min-width: 520px) {
   .sheet {
-    border-left: 1px solid #303548;
-    border-right: 1px solid #303548;
+    border-left: 1px solid var(--line-sheet);
+    border-right: 1px solid var(--line-sheet);
   }
 }
 
@@ -1515,7 +1570,9 @@ body.is-dragging .reorder-mode .subtasks:empty {
 
 .sheet-title {
   font-size: 16px;
-  font-weight: 750;
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.01em;
+  color: var(--text);
 }
 
 .sheet-body {
@@ -1524,7 +1581,7 @@ body.is-dragging .reorder-mode .subtasks:empty {
 }
 
 .sheet-menu-group {
-  background: #0b0d13;
+  background: var(--surface-deep);
   border: 1px solid var(--line);
   border-radius: 16px;
   overflow: hidden;
@@ -1540,7 +1597,8 @@ body.is-dragging .reorder-mode .subtasks:empty {
   gap: 12px;
   text-align: left;
   font-size: 15px;
-  font-weight: 650;
+  font-weight: var(--weight-semibold);
+  color: var(--text);
   border-top: 1px solid var(--line);
   transition:
     background 0.12s,
@@ -1572,7 +1630,7 @@ body.is-dragging .reorder-mode .subtasks:empty {
   height: 26px;
   border-radius: 99px;
   background: var(--surface2);
-  border: 1px solid #353b4d;
+  border: 1px solid var(--line-strong);
   transition:
     background 0.16s,
     border-color 0.16s;
@@ -1598,7 +1656,7 @@ body.is-dragging .reorder-mode .subtasks:empty {
 
 .sheet-menu-item[aria-checked="true"] .menu-switch-thumb {
   transform: translateX(18px);
-  background: #141608;
+  background: var(--on-primary);
 }
 
 .sheet-danger-btn {
@@ -1606,6 +1664,7 @@ body.is-dragging .reorder-mode .subtasks:empty {
   min-height: 46px;
   border-radius: 13px;
   font-size: 15px;
+  font-weight: var(--weight-semibold);
 }
 
 .confirm-body {
@@ -1615,7 +1674,9 @@ body.is-dragging .reorder-mode .subtasks:empty {
 .confirm-msg {
   text-align: center;
   font-size: 15px;
-  font-weight: 600;
+  line-height: 1.45;
+  font-weight: var(--weight-semibold);
+  color: var(--text);
   padding: 4px 8px;
 }
 
@@ -1636,7 +1697,7 @@ body.is-dragging .reorder-mode .subtasks:empty {
   position: relative;
   display: flex;
   gap: 4px;
-  background: #0b0d13;
+  background: var(--surface-deep);
   border: 1px solid var(--line);
   border-radius: 16px;
   padding: 0 6px;
@@ -1652,8 +1713,8 @@ body.is-dragging .reorder-mode .subtasks:empty {
   top: 72px;
   height: 36px;
   background: #ffffff0d;
-  border-top: 1px solid #353b4d;
-  border-bottom: 1px solid #353b4d;
+  border-top: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--line-strong);
   border-radius: 8px;
   pointer-events: none;
   z-index: 1;
@@ -1685,7 +1746,8 @@ body.is-dragging .reorder-mode .subtasks:empty {
   justify-content: center;
   scroll-snap-align: center;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
   cursor: pointer;
   user-select: none;
@@ -1695,7 +1757,7 @@ body.is-dragging .reorder-mode .subtasks:empty {
 
 .wheel-item.active {
   color: var(--text);
-  font-weight: 750;
+  font-weight: var(--weight-bold);
   font-size: 15px;
 }
 
@@ -1704,13 +1766,16 @@ body.is-dragging .reorder-mode .subtasks:empty {
   position: fixed;
   top: calc(var(--vv-offset-top, 0px) + var(--vv-height, 100dvh) / 2);
   left: 50%;
+  width: max-content;
+  max-width: min(390px, calc(100vw - 32px));
+  text-align: center;
   transform: translate(-50%, calc(-50% + 20px));
-  background: #252a38;
-  color: #fff;
+  background: var(--toast-bg);
+  color: var(--text);
   padding: 10px 16px;
   border-radius: 99px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   opacity: 0;
   pointer-events: none;
   transition: 0.2s;

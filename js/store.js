@@ -9,6 +9,7 @@ import {
   CATEGORIES_STORAGE_KEY,
   COLLAPSED_CATS_STORAGE_KEY,
   COMMENT_MAX,
+  DEFAULT_AUTHOR,
   DESC_MAX,
   REORDER_LAYOUT_STORAGE_KEY,
   NAME_MAX,
@@ -21,6 +22,7 @@ import {
   normalizeMultiline,
   normalizeSingleLine,
   parseLocalInput,
+  validateSubtaskAgainstParent,
 } from "./utils.js";
 
 /** In-memory application state synchronized with localStorage. */
@@ -41,33 +43,44 @@ function normalizeColor(hex) {
     : UNCATEGORIZED_COLOR;
 }
 
+/** Ensure every loaded entity has a unique non-empty ID within `seenIds`. */
+function ensureUniqueId(rawId, seenIds) {
+  let id = typeof rawId === "string" && rawId ? rawId : generateId();
+  while (seenIds.has(id)) {
+    id = generateId();
+  }
+  seenIds.add(id);
+  return id;
+}
+
 /** Normalize a raw reply object loaded from storage. */
-function normalizeReply(raw) {
+function normalizeReply(raw, seenIds) {
   if (!raw || typeof raw !== "object") return null;
   const body = normalizeMultiline(raw.body, COMMENT_MAX);
   if (!body) return null;
 
   return {
-    id: typeof raw.id === "string" && raw.id ? raw.id : generateId(),
-    author: normalizeSingleLine(raw.author, NAME_MAX) || "You",
+    id: ensureUniqueId(raw.id, seenIds),
+    author: normalizeSingleLine(raw.author, NAME_MAX) || DEFAULT_AUTHOR,
     body,
     liked: Boolean(raw.liked),
   };
 }
 
 /** Normalize a raw comment object (with optional replies) loaded from storage. */
-function normalizeComment(raw) {
+function normalizeComment(raw, seenIds) {
   if (!raw || typeof raw !== "object") return null;
   const body = normalizeMultiline(raw.body, COMMENT_MAX);
   if (!body) return null;
 
+  const replyIds = new Set();
   const replies = Array.isArray(raw.replies)
-    ? raw.replies.map(normalizeReply).filter(Boolean)
+    ? raw.replies.map((r) => normalizeReply(r, replyIds)).filter(Boolean)
     : [];
 
   return {
-    id: typeof raw.id === "string" && raw.id ? raw.id : generateId(),
-    author: normalizeSingleLine(raw.author, NAME_MAX) || "You",
+    id: ensureUniqueId(raw.id, seenIds),
+    author: normalizeSingleLine(raw.author, NAME_MAX) || DEFAULT_AUTHOR,
     body,
     liked: Boolean(raw.liked),
     replies,
@@ -76,13 +89,14 @@ function normalizeComment(raw) {
 
 /** Normalize a comment list loaded from storage. */
 function normalizeComments(rawList) {
+  const commentIds = new Set();
   return Array.isArray(rawList)
-    ? rawList.map(normalizeComment).filter(Boolean)
+    ? rawList.map((c) => normalizeComment(c, commentIds)).filter(Boolean)
     : [];
 }
 
 /** Normalize a raw subtask object loaded from storage. */
-function normalizeSubtask(raw) {
+function normalizeSubtask(raw, seenSubIds) {
   if (!raw || typeof raw !== "object") return null;
   const title = normalizeSingleLine(raw.title, NAME_MAX);
   if (!title) return null;
@@ -91,7 +105,7 @@ function normalizeSubtask(raw) {
   const endDue = parseLocalInput(raw.endDue) != null ? raw.endDue : "";
 
   return {
-    id: typeof raw.id === "string" && raw.id ? raw.id : generateId(),
+    id: ensureUniqueId(raw.id, seenSubIds),
     title,
     startDue,
     endDue,
@@ -102,7 +116,7 @@ function normalizeSubtask(raw) {
 }
 
 /** Normalize a raw task object loaded from storage. */
-function normalizeTask(raw) {
+function normalizeTask(raw, seenTaskIds) {
   if (!raw || typeof raw !== "object") return null;
   const title = normalizeSingleLine(raw.title, NAME_MAX);
   if (!title) return null;
@@ -111,12 +125,13 @@ function normalizeTask(raw) {
   const endDue = parseLocalInput(raw.endDue) != null ? raw.endDue : "";
   const category =
     normalizeSingleLine(raw.category, CAT_MAX) || UNCATEGORIZED_NAME;
+  const subIds = new Set();
   const subs = Array.isArray(raw.subs)
-    ? raw.subs.map(normalizeSubtask).filter(Boolean)
+    ? raw.subs.map((s) => normalizeSubtask(s, subIds)).filter(Boolean)
     : [];
 
   return {
-    id: typeof raw.id === "string" && raw.id ? raw.id : generateId(),
+    id: ensureUniqueId(raw.id, seenTaskIds),
     title,
     category,
     startDue,
@@ -209,6 +224,45 @@ function persistCollapsedCategories() {
   );
 }
 
+/** Execute a task mutation atomically, rolling back in-memory state if persistence fails. */
+function commitTasksMutation(mutate, getExpandCat = null) {
+  const prevTasksJson = JSON.stringify(tasks);
+  const outcome = mutate();
+  if (!outcome.ok) {
+    tasks = JSON.parse(prevTasksJson);
+    return outcome;
+  }
+
+  const res = persistTasks();
+  if (!res.ok) {
+    tasks = JSON.parse(prevTasksJson);
+    return res;
+  }
+
+  const expandCat = getExpandCat ? getExpandCat(outcome) : null;
+  if (expandCat) {
+    expandCategory(expandCat);
+  }
+  return { ...outcome, ...res };
+}
+
+/** Execute a category mutation atomically, rolling back in-memory state if persistence fails. */
+function commitCategoriesMutation(mutate) {
+  const prevCatsJson = JSON.stringify(categories);
+  const outcome = mutate();
+  if (!outcome.ok) {
+    categories = JSON.parse(prevCatsJson);
+    return outcome;
+  }
+
+  const res = persistCategories();
+  if (!res.ok) {
+    categories = JSON.parse(prevCatsJson);
+    return res;
+  }
+  return { ...outcome, ...res };
+}
+
 /** Return the indices and task references in `tasks` belonging to `category`. */
 function getCategoryTaskSlots(category) {
   const indices = [];
@@ -224,9 +278,7 @@ function getCategoryTaskSlots(category) {
 
 /** Insert a main task into `tasks` inside `category` at `targetIndex` (or end if omitted). */
 function insertTaskAtCategoryIndex(task, category, targetIndex = null) {
-  task.category = categories.some((c) => c.name === category)
-    ? category
-    : UNCATEGORIZED_NAME;
+  task.category = resolveCategoryName(category);
   const { indices } = getCategoryTaskSlots(task.category);
   const clamped =
     targetIndex == null
@@ -281,14 +333,15 @@ function resolveCategoryName(category) {
 }
 
 /**
- * Load tasks, categories, lock state, and collapsed sections from localStorage.
+ * Load tasks, categories, reorder mode, and collapsed sections from localStorage.
  * Recovers gracefully from malformed JSON and never injects sample tasks.
  */
 export function loadState() {
   try {
     const rawTasks = JSON.parse(localStorage.getItem(TASKS_STORAGE_KEY));
+    const taskIds = new Set();
     tasks = Array.isArray(rawTasks)
-      ? rawTasks.map(normalizeTask).filter(Boolean)
+      ? rawTasks.map((t) => normalizeTask(t, taskIds)).filter(Boolean)
       : [];
   } catch {
     tasks = [];
@@ -338,10 +391,13 @@ export function isReorderMode() {
   return reorderMode;
 }
 
-/** Set and persist the reorder layout state. */
+/** Set and persist the reorder layout state (with rollback on write failure). */
 export function setReorderMode(enabled) {
+  const prev = reorderMode;
   reorderMode = Boolean(enabled);
-  return persistReorderMode();
+  const res = persistReorderMode();
+  if (!res.ok) reorderMode = prev;
+  return res;
 }
 
 /** Return whether a category section is currently collapsed in the list view. */
@@ -349,21 +405,27 @@ export function isCategoryCollapsed(categoryName) {
   return collapsedCategories.has(categoryName);
 }
 
-/** Toggle and persist the collapsed state for a category section. */
+/** Toggle and persist the collapsed state for a category section (with rollback). */
 export function toggleCategoryCollapsed(categoryName) {
+  const prev = new Set(collapsedCategories);
   if (collapsedCategories.has(categoryName)) {
     collapsedCategories.delete(categoryName);
   } else {
     collapsedCategories.add(categoryName);
   }
-  return persistCollapsedCategories();
+  const res = persistCollapsedCategories();
+  if (!res.ok) collapsedCategories = prev;
+  return res;
 }
 
 /** Ensure a category section is expanded (used when adding or moving a task into it). */
 function expandCategory(categoryName) {
   if (!collapsedCategories.has(categoryName)) return { ok: true };
+  const prev = new Set(collapsedCategories);
   collapsedCategories.delete(categoryName);
-  return persistCollapsedCategories();
+  const res = persistCollapsedCategories();
+  if (!res.ok) collapsedCategories = prev;
+  return res;
 }
 
 /** Return the in-memory list of all tasks. */
@@ -409,171 +471,213 @@ export function createTask({ title, category, startDue, endDue, description }) {
     subs: [],
     comments: [],
   };
-  insertTaskAtCategoryIndex(task, safeCat, null);
-  expandCategory(safeCat);
-  const res = persistTasks();
-  return { ...res, task };
+  return commitTasksMutation(
+    () => {
+      insertTaskAtCategoryIndex(task, safeCat, null);
+      return { ok: true, task };
+    },
+    () => safeCat,
+  );
 }
 
 /** Update and persist an existing main task. */
 export function updateTask(taskId, updates) {
-  const task = getTaskById(taskId);
-  if (!task) return { ok: false, error: "Task no longer exists" };
+  let movedToCat = null;
+  return commitTasksMutation(
+    () => {
+      const task = getTaskById(taskId);
+      if (!task) return { ok: false, error: "Task no longer exists" };
 
-  const prevCat = task.category;
+      const prevCat = task.category;
 
-  if (updates.title !== undefined) {
-    task.title = normalizeSingleLine(updates.title, NAME_MAX);
-  }
-  if (updates.category !== undefined) {
-    task.category = resolveCategoryName(updates.category);
-  }
-  if (updates.startDue !== undefined) task.startDue = updates.startDue || "";
-  if (updates.endDue !== undefined) task.endDue = updates.endDue || "";
-  if (updates.description !== undefined) {
-    task.description = normalizeMultiline(updates.description, DESC_MAX);
-  }
+      if (updates.title !== undefined) {
+        task.title = normalizeSingleLine(updates.title, NAME_MAX);
+      }
+      if (updates.category !== undefined) {
+        task.category = resolveCategoryName(updates.category);
+      }
+      if (updates.startDue !== undefined) task.startDue = updates.startDue || "";
+      if (updates.endDue !== undefined) task.endDue = updates.endDue || "";
+      if (updates.description !== undefined) {
+        task.description = normalizeMultiline(updates.description, DESC_MAX);
+      }
 
-  if (task.category !== prevCat) {
-    tasks = tasks.filter((t) => t.id !== task.id);
-    insertTaskAtCategoryIndex(task, task.category, null);
-    expandCategory(task.category);
-  }
+      if (task.category !== prevCat) {
+        tasks = tasks.filter((t) => t.id !== task.id);
+        insertTaskAtCategoryIndex(task, task.category, null);
+        movedToCat = task.category;
+      }
 
-  return persistTasks();
+      return { ok: true };
+    },
+    () => movedToCat,
+  );
 }
 
 /** Delete a main task (and all its nested subtasks). */
 export function deleteTask(taskId) {
-  const prevLen = tasks.length;
-  tasks = tasks.filter((t) => t.id !== taskId);
-  if (tasks.length === prevLen) {
-    return { ok: false, error: "Task was already deleted" };
-  }
-  return persistTasks();
+  return commitTasksMutation(() => {
+    const prevLen = tasks.length;
+    tasks = tasks.filter((t) => t.id !== taskId);
+    if (tasks.length === prevLen) {
+      return { ok: false, error: "Task was already deleted" };
+    }
+    return { ok: true };
+  });
 }
 
 /** Toggle a main task's completion checkbox in place. */
 export function toggleTaskDone(taskId, done) {
-  const task = getTaskById(taskId);
-  if (!task) return { ok: false, error: "Task not found" };
-  task.done = Boolean(done);
-  return persistTasks();
+  return commitTasksMutation(() => {
+    const task = getTaskById(taskId);
+    if (!task) return { ok: false, error: "Task no longer exists" };
+    task.done = Boolean(done);
+    return { ok: true };
+  });
 }
 
 /** Reorder tasks within a category regardless of timestamps (when reorder layout is on). */
 export function reorderTasksInCategory(category, orderedTaskIds) {
   if (!reorderMode) return { ok: false, error: "Turn on reorder layout to rearrange tasks" };
-  const { indices, items } = getCategoryTaskSlots(category);
-  const check = reorderByIds(items, orderedTaskIds);
-  if (!check.ok) return check;
+  return commitTasksMutation(() => {
+    const { indices, items } = getCategoryTaskSlots(category);
+    const check = reorderByIds(items, orderedTaskIds);
+    if (!check.ok) return check;
 
-  for (let i = 0; i < indices.length; i++) {
-    tasks[indices[i]] = check.reordered[i];
-  }
-  return persistTasks();
+    for (let i = 0; i < indices.length; i++) {
+      tasks[indices[i]] = check.reordered[i];
+    }
+    return { ok: true };
+  });
 }
 
 /** Move a task to any category at `targetIndex` (handles same-category reorder too). */
 export function moveTask(taskId, targetCategory, targetIndex = null) {
   if (!reorderMode) return { ok: false, error: "Turn on reorder layout to move tasks" };
-  const idx = tasks.findIndex((t) => t.id === taskId);
-  if (idx === -1) return { ok: false, error: "Task no longer exists" };
-
   const safeCat = resolveCategoryName(targetCategory);
-  const [task] = tasks.splice(idx, 1);
-  insertTaskAtCategoryIndex(task, safeCat, targetIndex);
-  expandCategory(safeCat);
-  return persistTasks();
+  return commitTasksMutation(
+    () => {
+      const idx = tasks.findIndex((t) => t.id === taskId);
+      if (idx === -1) return { ok: false, error: "Task no longer exists" };
+
+      const [task] = tasks.splice(idx, 1);
+      insertTaskAtCategoryIndex(task, safeCat, targetIndex);
+      return { ok: true };
+    },
+    () => safeCat,
+  );
 }
 
-/** Create and persist a subtask under a parent task (only when layout is unlocked). */
+/** Create and persist a subtask under a parent task (only when reorder layout is on). */
 export function createSubtask(parentId, { title, startDue, endDue, description }) {
   if (!reorderMode) {
     return { ok: false, error: "Turn on reorder layout to add subtasks" };
   }
-  const parent = getTaskById(parentId);
-  if (!parent) return { ok: false, error: "Parent task no longer exists" };
+  return commitTasksMutation(() => {
+    const parent = getTaskById(parentId);
+    if (!parent) return { ok: false, error: "Parent task no longer exists" };
 
-  const sub = {
-    id: generateId(),
-    title: normalizeSingleLine(title, NAME_MAX),
-    startDue: startDue || "",
-    endDue: endDue || "",
-    description: normalizeMultiline(description, DESC_MAX),
-    done: false,
-    comments: [],
-  };
-  parent.subs.push(sub);
-
-  const res = persistTasks();
-  return { ...res, sub };
+    const sub = {
+      id: generateId(),
+      title: normalizeSingleLine(title, NAME_MAX),
+      startDue: startDue || "",
+      endDue: endDue || "",
+      description: normalizeMultiline(description, DESC_MAX),
+      done: false,
+      comments: [],
+    };
+    parent.subs.push(sub);
+    return { ok: true, sub };
+  });
 }
 
 /** Update and persist an existing subtask. */
 export function updateSubtask(taskId, subId, updates) {
-  const { task, sub } = getSubtaskById(taskId, subId);
-  if (!task || !sub) return { ok: false, error: "Subtask no longer exists" };
+  return commitTasksMutation(() => {
+    const { task, sub } = getSubtaskById(taskId, subId);
+    if (!task || !sub) return { ok: false, error: "Subtask no longer exists" };
 
-  if (updates.title !== undefined) {
-    sub.title = normalizeSingleLine(updates.title, NAME_MAX);
-  }
-  if (updates.startDue !== undefined) sub.startDue = updates.startDue || "";
-  if (updates.endDue !== undefined) sub.endDue = updates.endDue || "";
-  if (updates.description !== undefined) {
-    sub.description = normalizeMultiline(updates.description, DESC_MAX);
-  }
-
-  return persistTasks();
+    if (updates.title !== undefined) {
+      sub.title = normalizeSingleLine(updates.title, NAME_MAX);
+    }
+    if (updates.startDue !== undefined) sub.startDue = updates.startDue || "";
+    if (updates.endDue !== undefined) sub.endDue = updates.endDue || "";
+    if (updates.description !== undefined) {
+      sub.description = normalizeMultiline(updates.description, DESC_MAX);
+    }
+    return { ok: true };
+  });
 }
 
 /** Delete a subtask from its parent task. */
 export function deleteSubtask(taskId, subId) {
-  const parent = getTaskById(taskId);
-  if (!parent) return { ok: false, error: "Parent task no longer exists" };
-  const prevLen = parent.subs.length;
-  parent.subs = parent.subs.filter((s) => s.id !== subId);
-  if (parent.subs.length === prevLen) {
-    return { ok: false, error: "Subtask was already deleted" };
-  }
-  return persistTasks();
+  return commitTasksMutation(() => {
+    const parent = getTaskById(taskId);
+    if (!parent) return { ok: false, error: "Parent task no longer exists" };
+    const prevLen = parent.subs.length;
+    parent.subs = parent.subs.filter((s) => s.id !== subId);
+    if (parent.subs.length === prevLen) {
+      return { ok: false, error: "Subtask was already deleted" };
+    }
+    return { ok: true };
+  });
 }
 
 /** Toggle a subtask's completion checkbox in place. */
 export function toggleSubtaskDone(taskId, subId, done) {
-  const { sub } = getSubtaskById(taskId, subId);
-  if (!sub) return { ok: false, error: "Subtask not found" };
-  sub.done = Boolean(done);
-  return persistTasks();
+  return commitTasksMutation(() => {
+    const { sub } = getSubtaskById(taskId, subId);
+    if (!sub) return { ok: false, error: "Subtask no longer exists" };
+    sub.done = Boolean(done);
+    return { ok: true };
+  });
 }
 
 /** Reorder subtasks under a parent task regardless of timestamps (when reorder layout is on). */
 export function reorderSubtasks(taskId, orderedSubIds) {
   if (!reorderMode) return { ok: false, error: "Turn on reorder layout to rearrange subtasks" };
-  const parent = getTaskById(taskId);
-  if (!parent) return { ok: false, error: "Parent task no longer exists" };
+  return commitTasksMutation(() => {
+    const parent = getTaskById(taskId);
+    if (!parent) return { ok: false, error: "Parent task no longer exists" };
 
-  const check = reorderByIds(parent.subs, orderedSubIds);
-  if (!check.ok) return check;
+    const check = reorderByIds(parent.subs, orderedSubIds);
+    if (!check.ok) return check;
 
-  parent.subs = check.reordered;
-  return persistTasks();
+    parent.subs = check.reordered;
+    return { ok: true };
+  });
 }
 
 /** Move a subtask to any task (including tasks with zero subtasks) at `targetIndex`. */
 export function moveSubtask(sourceTaskId, subId, targetTaskId, targetIndex = null) {
   if (!reorderMode) return { ok: false, error: "Turn on reorder layout to move subtasks" };
-  const source = getTaskById(sourceTaskId);
-  const target = getTaskById(targetTaskId);
-  if (!source || !target) return { ok: false, error: "Task no longer exists" };
+  let targetCat = null;
+  return commitTasksMutation(
+    () => {
+      const source = getTaskById(sourceTaskId);
+      const target = getTaskById(targetTaskId);
+      if (!source || !target) return { ok: false, error: "Task no longer exists" };
 
-  const subIdx = source.subs.findIndex((s) => s.id === subId);
-  if (subIdx === -1) return { ok: false, error: "Subtask no longer exists" };
+      const subIdx = source.subs.findIndex((s) => s.id === subId);
+      if (subIdx === -1) return { ok: false, error: "Subtask no longer exists" };
 
-  const [sub] = source.subs.splice(subIdx, 1);
-  insertSubtaskAtIndex(target, sub, targetIndex);
-  expandCategory(target.category);
-  return persistTasks();
+      const candidate = source.subs[subIdx];
+      if (sourceTaskId !== targetTaskId) {
+        const bounds = validateSubtaskAgainstParent(
+          target,
+          candidate.startDue,
+          candidate.endDue,
+        );
+        if (!bounds.valid) return { ok: false, error: bounds.message };
+      }
+
+      const [sub] = source.subs.splice(subIdx, 1);
+      insertSubtaskAtIndex(target, sub, targetIndex);
+      targetCat = target.category;
+      return { ok: true };
+    },
+    () => targetCat,
+  );
 }
 
 /** Convert a main task with zero subtasks into a subtask of `targetTaskId`. */
@@ -583,28 +687,37 @@ export function convertTaskToSubtask(taskId, targetTaskId, targetIndex = null) {
     return { ok: false, error: "Cannot move a task inside itself" };
   }
 
-  const taskIdx = tasks.findIndex((t) => t.id === taskId);
-  const target = getTaskById(targetTaskId);
-  if (taskIdx === -1 || !target) return { ok: false, error: "Task no longer exists" };
+  let targetCat = null;
+  return commitTasksMutation(
+    () => {
+      const taskIdx = tasks.findIndex((t) => t.id === taskId);
+      const target = getTaskById(targetTaskId);
+      if (taskIdx === -1 || !target) return { ok: false, error: "Task no longer exists" };
 
-  const task = tasks[taskIdx];
-  if (Array.isArray(task.subs) && task.subs.length > 0) {
-    return { ok: false, error: "Only tasks without subtasks can become a subtask" };
-  }
+      const task = tasks[taskIdx];
+      if (Array.isArray(task.subs) && task.subs.length > 0) {
+        return { ok: false, error: "Only tasks without subtasks can become a subtask" };
+      }
 
-  tasks.splice(taskIdx, 1);
-  const sub = {
-    id: task.id,
-    title: task.title,
-    startDue: task.startDue || "",
-    endDue: task.endDue || "",
-    description: task.description || "",
-    done: Boolean(task.done),
-    comments: Array.isArray(task.comments) ? task.comments : [],
-  };
-  insertSubtaskAtIndex(target, sub, targetIndex);
-  expandCategory(target.category);
-  return persistTasks();
+      const bounds = validateSubtaskAgainstParent(target, task.startDue, task.endDue);
+      if (!bounds.valid) return { ok: false, error: bounds.message };
+
+      tasks.splice(taskIdx, 1);
+      const sub = {
+        id: task.id,
+        title: task.title,
+        startDue: task.startDue || "",
+        endDue: task.endDue || "",
+        description: task.description || "",
+        done: Boolean(task.done),
+        comments: Array.isArray(task.comments) ? task.comments : [],
+      };
+      insertSubtaskAtIndex(target, sub, targetIndex);
+      targetCat = target.category;
+      return { ok: true };
+    },
+    () => targetCat,
+  );
 }
 
 /** Convert a subtask into a main task in `targetCategory` at `targetIndex`. */
@@ -615,28 +728,33 @@ export function promoteSubtaskToTask(
   targetIndex = null,
 ) {
   if (!reorderMode) return { ok: false, error: "Turn on reorder layout to move subtasks" };
-  const source = getTaskById(sourceTaskId);
-  if (!source) return { ok: false, error: "Parent task no longer exists" };
+  let safeCat = null;
+  return commitTasksMutation(
+    () => {
+      const source = getTaskById(sourceTaskId);
+      if (!source) return { ok: false, error: "Parent task no longer exists" };
 
-  const subIdx = source.subs.findIndex((s) => s.id === subId);
-  if (subIdx === -1) return { ok: false, error: "Subtask no longer exists" };
+      const subIdx = source.subs.findIndex((s) => s.id === subId);
+      if (subIdx === -1) return { ok: false, error: "Subtask no longer exists" };
 
-  const safeCat = resolveCategoryName(targetCategory || source.category);
-  const [sub] = source.subs.splice(subIdx, 1);
-  const task = {
-    id: sub.id,
-    title: sub.title,
-    category: safeCat,
-    startDue: sub.startDue || "",
-    endDue: sub.endDue || "",
-    description: sub.description || "",
-    done: Boolean(sub.done),
-    subs: [],
-    comments: Array.isArray(sub.comments) ? sub.comments : [],
-  };
-  insertTaskAtCategoryIndex(task, safeCat, targetIndex);
-  expandCategory(safeCat);
-  return persistTasks();
+      safeCat = resolveCategoryName(targetCategory || source.category);
+      const [sub] = source.subs.splice(subIdx, 1);
+      const task = {
+        id: sub.id,
+        title: sub.title,
+        category: safeCat,
+        startDue: sub.startDue || "",
+        endDue: sub.endDue || "",
+        description: sub.description || "",
+        done: Boolean(sub.done),
+        subs: [],
+        comments: Array.isArray(sub.comments) ? sub.comments : [],
+      };
+      insertTaskAtCategoryIndex(task, safeCat, targetIndex);
+      return { ok: true };
+    },
+    () => safeCat,
+  );
 }
 
 /** Resolve the owning task or subtask for comment mutations. */
@@ -660,32 +778,32 @@ export function addComment({
   body,
   parentCommentId = null,
 }) {
-  const { item, error } = resolveCommentTarget({ taskId, subId });
-  if (!item) return { ok: false, error };
+  return commitTasksMutation(() => {
+    const { item, error } = resolveCommentTarget({ taskId, subId });
+    if (!item) return { ok: false, error };
 
-  const cleanBody = normalizeMultiline(body, COMMENT_MAX);
-  if (!cleanBody) return { ok: false, error: "Enter a comment" };
+    const cleanBody = normalizeMultiline(body, COMMENT_MAX);
+    if (!cleanBody) return { ok: false, error: "Enter a comment" };
 
-  const entry = {
-    id: generateId(),
-    author: "You",
-    body: cleanBody,
-    liked: false,
-  };
+    const entry = {
+      id: generateId(),
+      author: DEFAULT_AUTHOR,
+      body: cleanBody,
+      liked: false,
+    };
 
-  if (parentCommentId) {
-    const parent = item.comments.find((c) => c.id === parentCommentId);
-    if (!parent) return { ok: false, error: "Comment no longer exists" };
-    if (!Array.isArray(parent.replies)) parent.replies = [];
-    parent.replies.push(entry);
-    const res = persistTasks();
-    return { ...res, comment: entry };
-  }
+    if (parentCommentId) {
+      const parent = item.comments.find((c) => c.id === parentCommentId);
+      if (!parent) return { ok: false, error: "Comment no longer exists" };
+      if (!Array.isArray(parent.replies)) parent.replies = [];
+      parent.replies.push(entry);
+      return { ok: true, comment: entry };
+    }
 
-  const comment = { ...entry, replies: [] };
-  item.comments.push(comment);
-  const res = persistTasks();
-  return { ...res, comment };
+    const comment = { ...entry, replies: [] };
+    item.comments.push(comment);
+    return { ok: true, comment };
+  });
 }
 
 /** Toggle the heart-like state of a comment or reply on a task or subtask. */
@@ -695,22 +813,23 @@ export function toggleCommentLike({
   commentId,
   parentCommentId = null,
 }) {
-  const { item, error } = resolveCommentTarget({ taskId, subId });
-  if (!item) return { ok: false, error };
+  return commitTasksMutation(() => {
+    const { item, error } = resolveCommentTarget({ taskId, subId });
+    if (!item) return { ok: false, error };
 
-  let target = null;
-  if (parentCommentId) {
-    const parent = item.comments.find((c) => c.id === parentCommentId);
-    target = parent?.replies?.find((r) => r.id === commentId) || null;
-  } else {
-    target = item.comments.find((c) => c.id === commentId) || null;
-  }
+    let target = null;
+    if (parentCommentId) {
+      const parent = item.comments.find((c) => c.id === parentCommentId);
+      target = parent?.replies?.find((r) => r.id === commentId) || null;
+    } else {
+      target = item.comments.find((c) => c.id === commentId) || null;
+    }
 
-  if (!target) return { ok: false, error: "Comment no longer exists" };
+    if (!target) return { ok: false, error: "Comment no longer exists" };
 
-  target.liked = !target.liked;
-  const res = persistTasks();
-  return { ...res, liked: target.liked };
+    target.liked = !target.liked;
+    return { ok: true, liked: target.liked };
+  });
 }
 
 /** Delete a top-level comment or reply from a task or subtask. */
@@ -720,89 +839,103 @@ export function deleteItemComment({
   commentId,
   parentCommentId = null,
 }) {
-  const { item, error } = resolveCommentTarget({ taskId, subId });
-  if (!item) return { ok: false, error };
+  return commitTasksMutation(() => {
+    const { item, error } = resolveCommentTarget({ taskId, subId });
+    if (!item) return { ok: false, error };
 
-  if (parentCommentId) {
-    const parent = item.comments.find((c) => c.id === parentCommentId);
-    if (!parent || !Array.isArray(parent.replies)) {
-      return { ok: false, error: "Comment was already deleted" };
+    if (parentCommentId) {
+      const parent = item.comments.find((c) => c.id === parentCommentId);
+      if (!parent || !Array.isArray(parent.replies)) {
+        return { ok: false, error: "Comment was already deleted" };
+      }
+      const prevLen = parent.replies.length;
+      parent.replies = parent.replies.filter((r) => r.id !== commentId);
+      if (parent.replies.length === prevLen) {
+        return { ok: false, error: "Reply was already deleted" };
+      }
+    } else {
+      const prevLen = item.comments.length;
+      item.comments = item.comments.filter((c) => c.id !== commentId);
+      if (item.comments.length === prevLen) {
+        return { ok: false, error: "Comment was already deleted" };
+      }
     }
-    const prevLen = parent.replies.length;
-    parent.replies = parent.replies.filter((r) => r.id !== commentId);
-    if (parent.replies.length === prevLen) {
-      return { ok: false, error: "Reply was already deleted" };
-    }
-  } else {
-    const prevLen = item.comments.length;
-    item.comments = item.comments.filter((c) => c.id !== commentId);
-    if (item.comments.length === prevLen) {
-      return { ok: false, error: "Comment was already deleted" };
-    }
-  }
 
-  return persistTasks();
+    return { ok: true };
+  });
 }
 
 /** Add a new custom category if it does not already exist (case-insensitive). */
 export function addCategory(rawName, color) {
-  const name = normalizeSingleLine(rawName, CAT_MAX);
-  if (!name) return { ok: false, error: "Enter a category name" };
+  return commitCategoriesMutation(() => {
+    const name = normalizeSingleLine(rawName, CAT_MAX);
+    if (!name) return { ok: false, error: "Enter a category name" };
 
-  const existing = categories.find(
-    (c) => c.name.toLowerCase() === name.toLowerCase(),
-  );
-  if (existing) {
-    return { ok: false, duplicate: existing, error: "Category already exists" };
-  }
+    const existing = categories.find(
+      (c) => c.name.toLowerCase() === name.toLowerCase(),
+    );
+    if (existing) {
+      return { ok: false, duplicate: existing, error: "Category already exists" };
+    }
 
-  const category = { name, color: normalizeColor(color) };
-  categories.push(category);
-  const res = persistCategories();
-  return { ...res, category };
+    const category = { name, color: normalizeColor(color) };
+    categories.push(category);
+    return { ok: true, category };
+  });
 }
 
 /** Update the color of an existing custom category. */
 export function updateCategoryColor(name, color) {
-  if (isReservedCategory(name)) return { ok: false };
-  const cat = categories.find((c) => c.name === name);
-  if (!cat) return { ok: false };
-  cat.color = normalizeColor(color);
-  return persistCategories();
+  if (isReservedCategory(name)) {
+    return { ok: false, error: `"${UNCATEGORIZED_NAME}" color cannot be changed` };
+  }
+  return commitCategoriesMutation(() => {
+    const cat = categories.find((c) => c.name === name);
+    if (!cat) return { ok: false, error: "Category no longer exists" };
+    cat.color = normalizeColor(color);
+    return { ok: true };
+  });
 }
 
 /** Reorder categories in any user-defined order (when reorder layout is on). */
 export function reorderCategories(orderedNames) {
   if (!reorderMode) return { ok: false, error: "Turn on reorder layout to rearrange categories" };
-  if (!Array.isArray(orderedNames) || orderedNames.length === 0) {
-    return { ok: false, error: "Invalid category order" };
-  }
+  return commitCategoriesMutation(() => {
+    if (!Array.isArray(orderedNames) || orderedNames.length === 0) {
+      return { ok: false, error: "Invalid category order" };
+    }
 
-  const byName = new Map(categories.map((c) => [c.name, c]));
-  const seen = new Set();
-  const reordered = [];
+    const byName = new Map(categories.map((c) => [c.name, c]));
+    const seen = new Set();
+    const reordered = [];
 
-  for (const name of orderedNames) {
-    if (seen.has(name) || !byName.has(name)) continue;
-    seen.add(name);
-    reordered.push(byName.get(name));
-  }
-  // Keep any hidden/empty categories not currently rendered in their original relative order.
-  for (const cat of categories) {
-    if (!seen.has(cat.name)) reordered.push(cat);
-  }
+    for (const name of orderedNames) {
+      if (seen.has(name) || !byName.has(name)) continue;
+      seen.add(name);
+      reordered.push(byName.get(name));
+    }
+    // Keep any hidden/empty categories not currently rendered in their original relative order.
+    for (const cat of categories) {
+      if (!seen.has(cat.name)) reordered.push(cat);
+    }
 
-  categories = reordered;
-  return persistCategories();
+    categories = reordered;
+    return { ok: true };
+  });
 }
 
 /**
  * Delete a custom category and reassign any affected tasks to "Uncategorized".
+ * Rolls back in-memory state and best-effort reverts storage if either write fails.
  */
 export function deleteCategory(name) {
   if (isReservedCategory(name)) {
     return { ok: false, error: `"${UNCATEGORIZED_NAME}" cannot be deleted` };
   }
+
+  const prevCatsJson = JSON.stringify(categories);
+  const prevTasksJson = JSON.stringify(tasks);
+  const prevCollapsed = new Set(collapsedCategories);
 
   categories = categories.filter((c) => c.name !== name);
   let movedCount = 0;
@@ -812,16 +945,40 @@ export function deleteCategory(name) {
       movedCount++;
     }
   }
+  const collapsedChanged = collapsedCategories.delete(name);
 
-  if (collapsedCategories.delete(name)) {
-    persistCollapsedCategories();
+  if (movedCount > 0) {
+    const taskRes = persistTasks();
+    if (!taskRes.ok) {
+      categories = JSON.parse(prevCatsJson);
+      tasks = JSON.parse(prevTasksJson);
+      collapsedCategories = prevCollapsed;
+      return taskRes;
+    }
   }
 
   const catRes = persistCategories();
-  if (!catRes.ok) return catRes;
-  if (movedCount > 0) {
-    const taskRes = persistTasks();
-    if (!taskRes.ok) return taskRes;
+  if (!catRes.ok) {
+    if (movedCount > 0) {
+      persistItem(
+        TASKS_STORAGE_KEY,
+        prevTasksJson,
+        "tasks rollback",
+        "Could not restore tasks after failed category delete",
+      );
+    }
+    categories = JSON.parse(prevCatsJson);
+    tasks = JSON.parse(prevTasksJson);
+    collapsedCategories = prevCollapsed;
+    return catRes;
   }
+
+  if (collapsedChanged) {
+    const collapseRes = persistCollapsedCategories();
+    if (!collapseRes.ok) {
+      collapsedCategories = prevCollapsed;
+    }
+  }
+
   return { ok: true, movedCount };
 }

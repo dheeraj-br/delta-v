@@ -1,6 +1,7 @@
 /**
  * Unified pointer-based drag-and-drop and keyboard reordering manager.
  * Supports:
+ * - Reordering category sections
  * - Free reordering of tasks and subtasks regardless of timestamps
  * - Moving tasks across categories
  * - Moving subtasks across tasks in any category (including empty-subtask tasks)
@@ -35,9 +36,23 @@ function placeIndicator(indicatorEl, container, siblings, index) {
     indicatorEl.classList.remove("visible");
     return;
   }
-  const containerRect = container.getBoundingClientRect();
+
+  // Collapsed timelines are display:none; anchor the indicator under the section header instead.
+  const isHiddenTimeline = container.classList.contains("hidden");
+  const anchorEl = isHiddenTimeline
+    ? container.closest(".section")?.querySelector(".section-head") ||
+      container.closest(".section")
+    : container;
+  if (!anchorEl) {
+    indicatorEl.classList.remove("visible");
+    return;
+  }
+
+  const containerRect = anchorEl.getBoundingClientRect();
   let top;
-  if (siblings.length === 0) {
+  if (isHiddenTimeline) {
+    top = containerRect.bottom + 2;
+  } else if (siblings.length === 0) {
     top = containerRect.top + Math.min(12, containerRect.height / 2);
   } else if (index >= siblings.length) {
     top = siblings[siblings.length - 1].getBoundingClientRect().bottom + 2;
@@ -51,9 +66,31 @@ function placeIndicator(indicatorEl, container, siblings, index) {
   indicatorEl.classList.add("visible");
 }
 
+/** Resolve the nearest category section when the pointer rests in the vertical margin between sections. */
+function findNearestSection(listEl, clientY) {
+  const sections = [...listEl.querySelectorAll(":scope > .section")];
+  let best = null;
+  let bestDist = 28;
+  for (const sec of sections) {
+    const rect = sec.getBoundingClientRect();
+    const dist =
+      clientY < rect.top
+        ? rect.top - clientY
+        : clientY > rect.bottom
+          ? clientY - rect.bottom
+          : 0;
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = sec;
+    }
+  }
+  return best;
+}
+
 /**
  * Determine the drop intent from the current pointer coordinates.
  * Returns one of:
+ * - `{ mode: "category", container, siblings, index }`
  * - `{ mode: "sub", targetTaskId, container, index, siblings }`
  * - `{ mode: "task", targetCategory, container, index, siblings }`
  * - `null` (no valid target)
@@ -98,54 +135,47 @@ function resolveDropTarget(drag, clientX, clientY, listEl) {
     }
   }
 
-  // 2) Check if hovering over a task's main card area when dragging a subtask
-  //    or a zero-subtask task (makes dropping onto an empty task effortless).
+  // 2) Check adjacent task drop zones:
+  //    - Subtasks hovering over another task's header insert at the top of its subtasks.
+  //    - Zero-subtask tasks hovering over a task's .add-sub area append to its subtasks.
   if (canBecomeSub) {
     const taskCard = el.closest(".task");
     if (taskCard && taskCard !== drag.itemEl) {
       const targetTaskId = taskCard.dataset.id;
       const subList = taskCard.querySelector(":scope > .subtasks");
       if (targetTaskId && subList) {
-        const rect = taskCard.getBoundingClientRect();
-        // Inside the lower/inner half of the card (or right inside a zero-subtask card)
-        // targets its subtasks list.
-        const isTaskDrag = drag.kind === "task";
-        const inNestZone =
-          !isTaskDrag || (clientX > rect.left + 28 && clientY > rect.top + 10);
-        if (inNestZone && el.closest(".task-main, .subtasks, .add-sub")) {
+        if (
+          drag.kind === "sub" &&
+          targetTaskId !== drag.sourceTaskId &&
+          el.closest(".task-main, .add-sub")
+        ) {
           const siblings = [
             ...subList.querySelectorAll(":scope > .subtask"),
-          ].filter((node) => !(drag.kind === "sub" && node === drag.itemEl));
-          const subIdx = isTaskDrag
-            ? siblings.length
-            : computeInsertIndex(siblings, clientY);
-          // For subtasks hovering over another task's header, drop at top of its subtasks.
-          if (drag.kind === "sub" && targetTaskId !== drag.sourceTaskId) {
-            return {
-              mode: "sub",
-              targetTaskId,
-              container: subList,
-              siblings,
-              index: el.closest(".task-main") ? 0 : subIdx,
-            };
-          }
-          // For zero-subtask tasks hovering the right/inner area of another task, nest it.
-          if (drag.kind === "task" && el.closest(".subtasks, .add-sub")) {
-            return {
-              mode: "sub",
-              targetTaskId,
-              container: subList,
-              siblings,
-              index: siblings.length,
-            };
-          }
+          ].filter((node) => node !== drag.itemEl);
+          return {
+            mode: "sub",
+            targetTaskId,
+            container: subList,
+            siblings,
+            index: el.closest(".task-main") ? 0 : siblings.length,
+          };
+        }
+        if (drag.kind === "task" && el.closest(".add-sub")) {
+          const siblings = [...subList.querySelectorAll(":scope > .subtask")];
+          return {
+            mode: "sub",
+            targetTaskId,
+            container: subList,
+            siblings,
+            index: siblings.length,
+          };
         }
       }
     }
   }
 
-  // 3) Otherwise, target the enclosing category section / timeline.
-  const section = el.closest(".section");
+  // 3) Otherwise, target the enclosing category section (or nearest section across margins).
+  const section = el.closest(".section") || findNearestSection(listEl, clientY);
   if (!section) return null;
   const targetCategory = section.dataset.category;
   const timeline = section.querySelector(":scope > .timeline");
@@ -229,6 +259,24 @@ export function initDragManager(listEl, onRender) {
     }
   }
 
+  function autoScrollDelta(clientY) {
+    const margin = 64;
+    if (clientY < margin) {
+      return -Math.ceil(((margin - clientY) / margin) * 10);
+    }
+    if (clientY > window.innerHeight - margin) {
+      return Math.ceil(((clientY - (window.innerHeight - margin)) / margin) * 10);
+    }
+    return 0;
+  }
+
+  function ensureAutoScroll() {
+    if (!activeDrag || activeDrag.rafId != null) return;
+    if (autoScrollDelta(activeDrag.lastClientY) !== 0) {
+      activeDrag.rafId = requestAnimationFrame(stepAutoScroll);
+    }
+  }
+
   function updateDrag(clientX, clientY) {
     if (!activeDrag) return;
     activeDrag.lastClientX = clientX;
@@ -253,31 +301,23 @@ export function initDragManager(listEl, onRender) {
     } else {
       indicatorEl.classList.remove("visible");
     }
+
+    ensureAutoScroll();
   }
 
   function stepAutoScroll() {
     if (!activeDrag) return;
-    const margin = 64;
-    const y = activeDrag.lastClientY;
-    let delta = 0;
+    activeDrag.rafId = null;
+    const delta = autoScrollDelta(activeDrag.lastClientY);
+    if (delta === 0) return;
 
-    if (y < margin) {
-      delta = -Math.ceil(((margin - y) / margin) * 10);
-    } else if (y > window.innerHeight - margin) {
-      delta = Math.ceil(((y - (window.innerHeight - margin)) / margin) * 10);
+    const prevScrollY = window.scrollY;
+    window.scrollBy(0, delta);
+    const scrolled = window.scrollY - prevScrollY;
+    if (scrolled !== 0) {
+      activeDrag.startY -= scrolled;
+      updateDrag(activeDrag.lastClientX, activeDrag.lastClientY);
     }
-
-    if (delta !== 0) {
-      const prevScrollY = window.scrollY;
-      window.scrollBy(0, delta);
-      const scrolled = window.scrollY - prevScrollY;
-      if (scrolled !== 0) {
-        activeDrag.startY -= scrolled;
-        updateDrag(activeDrag.lastClientX, activeDrag.lastClientY);
-      }
-    }
-
-    activeDrag.rafId = requestAnimationFrame(stepAutoScroll);
   }
 
   function onPointerMove(e) {
@@ -327,8 +367,9 @@ export function initDragManager(listEl, onRender) {
   }
 
   listEl.addEventListener("pointerdown", (e) => {
-    if (!isReorderMode()) return;
+    if (activeDrag || !isReorderMode()) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (!(e.target instanceof Element)) return;
 
     const handle = e.target.closest(".drag-handle");
     if (!handle) return;
@@ -386,7 +427,7 @@ export function initDragManager(listEl, onRender) {
     window.addEventListener("pointerup", onPointerUp);
     window.addEventListener("pointercancel", onPointerCancel);
     window.addEventListener("blur", onWindowBlur);
-    activeDrag.rafId = requestAnimationFrame(stepAutoScroll);
+    ensureAutoScroll();
   });
 
   /** Move a category, task, or subtask up/down by one slot via keyboard arrow keys. */
