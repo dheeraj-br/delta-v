@@ -12,6 +12,9 @@ import {
   COMMENT_MAX,
   DEFAULT_AUTHOR,
   DESC_MAX,
+  MEMENTO_BOUNDS,
+  MEMENTO_CONFIG_STORAGE_KEY,
+  MEMENTO_DEFAULTS,
   NAME_MAX,
   REORDER_LAYOUT_STORAGE_KEY,
   STORAGE_KEYS,
@@ -42,6 +45,7 @@ function createDefaultScope() {
 let mainScope = createDefaultScope();
 let workspaces = [];
 let activeWorkspaceId = null;
+let mementoConfig = { ...MEMENTO_DEFAULTS };
 
 /** Return the active state scope (main list or currently open workspace). */
 function getActiveScope() {
@@ -347,6 +351,49 @@ function persistMainCollapsedCategories() {
   );
 }
 
+/** Normalize Memento mori birth year and expectancy loaded from storage or backups. */
+function normalizeMementoConfig(raw) {
+  let parsed = raw;
+  if (typeof raw === "string") {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      parsed = null;
+    }
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ...MEMENTO_DEFAULTS };
+  }
+
+  const normalizeBoundedInt = (value, bounds, fallback) => {
+    if (!Number.isFinite(value)) return fallback;
+    return Math.min(bounds.max, Math.max(bounds.min, Math.round(value)));
+  };
+
+  return {
+    birthYear: normalizeBoundedInt(
+      parsed.birthYear,
+      MEMENTO_BOUNDS.birthYear,
+      MEMENTO_DEFAULTS.birthYear,
+    ),
+    lifeExpectancy: normalizeBoundedInt(
+      parsed.lifeExpectancy,
+      MEMENTO_BOUNDS.lifeExpectancy,
+      MEMENTO_DEFAULTS.lifeExpectancy,
+    ),
+  };
+}
+
+/** Persist Memento mori configuration to localStorage. */
+function persistMementoConfig() {
+  return persistItem(
+    MEMENTO_CONFIG_STORAGE_KEY,
+    JSON.stringify(mementoConfig),
+    "memento mori settings",
+    "Could not save Memento mori settings to device storage",
+  );
+}
+
 /** Persist all workspaces (and their segregated todo data) to localStorage. */
 function persistWorkspaces() {
   return persistItem(
@@ -579,6 +626,14 @@ export function loadState() {
   if (activeWorkspaceId && !getWorkspaceById(activeWorkspaceId)) {
     activeWorkspaceId = null;
   }
+
+  try {
+    mementoConfig = normalizeMementoConfig(
+      localStorage.getItem(MEMENTO_CONFIG_STORAGE_KEY),
+    );
+  } catch {
+    mementoConfig = { ...MEMENTO_DEFAULTS };
+  }
 }
 
 /** Return the approximate UTF-16 storage footprint of all delta-v localStorage keys. */
@@ -607,6 +662,7 @@ export function exportState() {
     workspaces: workspaces.map(serializeWorkspace),
     reorderMode: mainScope.reorderMode,
     collapsedCategories: [...mainScope.collapsedCategories],
+    mementoConfig: { ...mementoConfig },
   };
 }
 
@@ -634,6 +690,7 @@ export function importState(raw) {
     reorderMode: mainScope.reorderMode,
     collapsedCategories: [...mainScope.collapsedCategories],
     activeWorkspaceId,
+    mementoConfig: { ...mementoConfig },
     stored,
   };
 
@@ -651,6 +708,10 @@ export function importState(raw) {
         .filter(Boolean)
     : [];
 
+  if (raw.mementoConfig !== undefined) {
+    mementoConfig = normalizeMementoConfig(raw.mementoConfig);
+  }
+
   if (activeWorkspaceId && !getWorkspaceById(activeWorkspaceId)) {
     activeWorkspaceId = null;
   }
@@ -661,6 +722,7 @@ export function importState(raw) {
     persistWorkspaces(),
     persistMainReorderMode(),
     persistMainCollapsedCategories(),
+    persistMementoConfig(),
   ];
   const failure = results.find((result) => !result.ok);
   if (failure) {
@@ -680,6 +742,7 @@ export function importState(raw) {
     };
     restoreWorkspacesSnapshot(previous.workspaces);
     activeWorkspaceId = previous.activeWorkspaceId;
+    mementoConfig = previous.mementoConfig;
     return failure;
   }
   return { ok: true };
@@ -1371,4 +1434,53 @@ export function deleteWorkspace(workspaceId) {
     activeWorkspaceId = null;
   }
   return res;
+}
+
+/** Return a copy of the persisted Memento mori life parameters. */
+export function getMementoConfig() {
+  return { ...mementoConfig };
+}
+
+/** Validate, update, and persist Memento mori parameters with rollback on failure. */
+export function updateMementoConfig(updates = {}) {
+  const next = { ...mementoConfig };
+
+  if (updates.birthYear !== undefined) {
+    const { min, max } = MEMENTO_BOUNDS.birthYear;
+    if (
+      !Number.isInteger(updates.birthYear) ||
+      updates.birthYear < min ||
+      updates.birthYear > max
+    ) {
+      return {
+        ok: false,
+        error: `Birth year must be between ${min} and ${max}`,
+      };
+    }
+    next.birthYear = updates.birthYear;
+  }
+
+  if (updates.lifeExpectancy !== undefined) {
+    const { min, max } = MEMENTO_BOUNDS.lifeExpectancy;
+    if (
+      !Number.isInteger(updates.lifeExpectancy) ||
+      updates.lifeExpectancy < min ||
+      updates.lifeExpectancy > max
+    ) {
+      return {
+        ok: false,
+        error: `Life expectancy must be between ${min} and ${max}`,
+      };
+    }
+    next.lifeExpectancy = updates.lifeExpectancy;
+  }
+
+  const prev = mementoConfig;
+  mementoConfig = next;
+  const res = persistMementoConfig();
+  if (!res.ok) {
+    mementoConfig = prev;
+    return res;
+  }
+  return { ok: true, config: { ...mementoConfig } };
 }

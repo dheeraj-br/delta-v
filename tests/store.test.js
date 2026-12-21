@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   CATEGORIES_STORAGE_KEY,
+  MEMENTO_CONFIG_STORAGE_KEY,
+  MEMENTO_DEFAULTS,
   TASKS_STORAGE_KEY,
   UNCATEGORIZED_NAME,
   WORKSPACES_STORAGE_KEY,
@@ -17,6 +19,7 @@ import {
   exportState,
   getActiveWorkspaceId,
   getCategories,
+  getMementoConfig,
   getStorageUsageBytes,
   getTaskById,
   getTasks,
@@ -31,6 +34,7 @@ import {
   setActiveWorkspace,
   setReorderMode,
   toggleCategoryCollapsed,
+  updateMementoConfig,
   updateSubtask,
   updateTask,
   updateWorkspace,
@@ -314,4 +318,64 @@ test("workspaces segregate tasks, subtasks, categories, and reorder mode and del
   );
   assert.equal(persistedWorkspaces.length, 1);
   assert.equal(persistedWorkspaces[0].id, wsB.id);
+});
+
+test("mementoConfig normalizes, validates, rolls back on write error, and round-trips backups", () => {
+  resetStore({
+    [MEMENTO_CONFIG_STORAGE_KEY]: "{bad json",
+  });
+  assert.deepEqual(getMementoConfig(), MEMENTO_DEFAULTS);
+
+  resetStore({
+    [MEMENTO_CONFIG_STORAGE_KEY]: JSON.stringify({
+      birthYear: 1850,
+      lifeExpectancy: 150,
+    }),
+  });
+  assert.deepEqual(getMementoConfig(), {
+    birthYear: 1900,
+    lifeExpectancy: 120,
+  });
+
+  const nextStorage = resetStore();
+  assert.equal(updateMementoConfig({ birthYear: 1800 }).ok, false);
+  assert.equal(updateMementoConfig({ lifeExpectancy: 9 }).ok, false);
+  assert.equal(updateMementoConfig({ birthYear: 1992.5 }).ok, false);
+  assert.deepEqual(getMementoConfig(), MEMENTO_DEFAULTS);
+
+  assert.equal(updateMementoConfig({ birthYear: 1992 }).ok, true);
+  assert.deepEqual(getMementoConfig(), {
+    birthYear: 1992,
+    lifeExpectancy: 80,
+  });
+
+  nextStorage.setFailKey(MEMENTO_CONFIG_STORAGE_KEY);
+  assert.equal(updateMementoConfig({ lifeExpectancy: 90 }).ok, false);
+  assert.deepEqual(getMementoConfig(), {
+    birthYear: 1992,
+    lifeExpectancy: 80,
+  });
+  nextStorage.setFailKey(null);
+
+  const backup = exportState();
+  assert.deepEqual(backup.mementoConfig, {
+    birthYear: 1992,
+    lifeExpectancy: 80,
+  });
+
+  // Legacy backup omitting mementoConfig preserves the current user's setting.
+  const { mementoConfig: _omitted, ...legacyBackup } = backup;
+  assert.equal(importState(legacyBackup).ok, true);
+  assert.deepEqual(getMementoConfig(), {
+    birthYear: 1992,
+    lifeExpectancy: 80,
+  });
+
+  resetStore();
+  assert.deepEqual(getMementoConfig(), MEMENTO_DEFAULTS);
+  assert.equal(importState(backup).ok, true);
+  assert.deepEqual(getMementoConfig(), {
+    birthYear: 1992,
+    lifeExpectancy: 80,
+  });
 });

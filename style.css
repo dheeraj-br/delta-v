@@ -1240,6 +1240,406 @@ body.is-dragging {
   text-transform: uppercase;
 }
 
+/* Memento mori timeline view & cards */
+.mori-view {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - 32px - env(safe-area-inset-bottom));
+}
+
+@media (min-width: 520px) {
+  .mori-view {
+    min-height: calc(100dvh - 66px - env(safe-area-inset-bottom));
+  }
+}
+
+.mori-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding-left: 4px;
+  color: var(--pink);
+  font-size: clamp(11px, 3vw, 12.5px);
+  font-weight: var(--weight-semibold);
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+}
+
+.mori-brand-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mori-skull {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  color: #47e5b8;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, #47e5b8 55%, transparent));
+}
+
+.mori-timelines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px;
+}
+
+@keyframes moriCardRise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.mori-card {
+  --mori-ribbon-gradient: linear-gradient(
+    90deg,
+    #47e5b8 0%,
+    #558bff 34%,
+    #d45cff 68%,
+    #ff5f7e 100%
+  );
+  flex-shrink: 0;
+  width: 100%;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 20px #0000004d;
+  transition:
+    border-color 0.3s ease,
+    box-shadow 0.3s ease;
+  animation: moriCardRise 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--mori-card-index, 0) * 45ms);
+}
+
+.mori-card[data-scale="life"][data-omen="true"] {
+  border-color: color-mix(in srgb, var(--pink) 62%, transparent);
+  box-shadow:
+    0 10px 24px #00000066,
+    0 0 24px color-mix(in srgb, var(--pink) 24%, transparent);
+}
+
+.mori-card[data-scale="life"][data-critical="true"] {
+  border-color: color-mix(in srgb, var(--red) 72%, transparent);
+  box-shadow:
+    0 10px 24px #00000066,
+    0 0 26px color-mix(in srgb, var(--red) 28%, transparent);
+}
+
+.mori-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mori-card-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mori-card-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: var(--weight-heavy);
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text);
+}
+
+.mori-card-pct {
+  font-size: 11.5px;
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--pink) 60%, var(--text));
+  background: color-mix(in srgb, var(--pink) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--pink) 42%, transparent);
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.mori-period-label {
+  font-size: 11.5px;
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.mori-ribbon-stage {
+  position: relative;
+}
+
+.mori-ribbon-track {
+  position: relative;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--surface3);
+  border: 1px solid var(--line-strong);
+  overflow: hidden;
+}
+
+.mori-ribbon-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--mori-ribbon-gradient);
+  clip-path: inset(0 calc(100% - var(--progress, 0%)) 0 0);
+  pointer-events: none;
+  transition: clip-path var(--slide-duration, 0.6s)
+    var(--slide-ease, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.mori-ribbon-grid {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--slots, 1), minmax(0, 1fr));
+  pointer-events: none;
+}
+
+.mori-ribbon-slot {
+  border-right: 1px solid var(--mori-slot-border, #090a0fad);
+}
+
+.mori-ribbon-slot:last-child {
+  border-right: none;
+}
+
+.mori-ribbon-slot.is-major {
+  border-left: 1px solid var(--mori-major-border, #f5f6fa33);
+}
+
+.mori-ribbon-needle {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  left: var(--progress, 0%);
+  width: 2px;
+  border-radius: 999px;
+  background: var(--text);
+  box-shadow:
+    0 0 8px color-mix(in srgb, var(--pink) 85%, transparent),
+    0 0 0 1px var(--bg);
+  z-index: 4;
+  pointer-events: none;
+  transform: translateX(-50%);
+  transition:
+    left var(--slide-duration, 0.6s)
+      var(--slide-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+    box-shadow 0.25s ease;
+}
+
+.mori-card[data-scale="life"][data-omen="true"] .mori-ribbon-needle {
+  box-shadow:
+    0 0 14px var(--pink),
+    0 0 24px color-mix(in srgb, var(--pink) 65%, transparent),
+    0 0 0 1px var(--bg);
+}
+
+.mori-ribbon-milestones {
+  position: relative;
+  height: 16px;
+  margin-top: 5px;
+  font-size: 10.5px;
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  user-select: none;
+}
+
+.mori-ribbon-milestone {
+  position: absolute;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.mori-ribbon-milestone::before {
+  content: "";
+  width: 1px;
+  height: 3px;
+  background: var(--line-strong);
+}
+
+.mori-ribbon-milestone[data-align="start"] {
+  transform: translateX(0);
+  align-items: flex-start;
+}
+
+.mori-ribbon-milestone[data-align="center"] {
+  transform: translateX(-50%);
+  align-items: center;
+}
+
+.mori-ribbon-milestone[data-align="end"] {
+  transform: translateX(-100%);
+  align-items: flex-end;
+}
+
+.mori-card[data-scale="month"] {
+  --mori-slot-border: #090a0f7a;
+  --mori-major-border: color-mix(in srgb, #47e5b8 32%, transparent);
+}
+
+.mori-card[data-scale="life"] {
+  --mori-slot-border: #090a0f66;
+  --mori-major-border: color-mix(in srgb, var(--pink) 30%, transparent);
+}
+
+.mori-card-metrics {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.mori-metric-item {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.mori-metric-item.is-left {
+  margin-left: auto;
+}
+
+.mori-metric-copy {
+  font-size: 12.5px;
+  font-weight: var(--weight-medium);
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.mori-metric-num {
+  font-weight: var(--weight-bold);
+  color: var(--text);
+}
+
+.mori-metric-item.is-left .mori-metric-num {
+  color: #47e5b8;
+}
+
+.mori-life-presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.mori-preset-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-deep);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.1s ease;
+}
+
+.mori-preset-btn.is-wide {
+  grid-column: span 2;
+  padding: 7px 6px;
+  font-size: clamp(9.5px, 2.6vw, 11px);
+}
+
+.mori-preset-btn:hover {
+  color: var(--text);
+  background: var(--surface2);
+  border-color: var(--line-strong);
+}
+
+.mori-preset-btn:active {
+  transform: scale(0.97);
+}
+
+.mori-preset-btn.is-active {
+  color: color-mix(in srgb, var(--pink) 42%, var(--text));
+  background: color-mix(in srgb, var(--pink) 20%, transparent);
+  border-color: color-mix(in srgb, var(--pink) 72%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--pink) 24%, transparent);
+}
+
+.mori-param-input {
+  width: 96px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-deep);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  transition: border-color 0.15s ease;
+}
+
+.mori-param-input:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+  border-color: var(--blue);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mori-card {
+    animation: none;
+    transition: none;
+  }
+
+  .mori-ribbon-fill,
+  .mori-ribbon-needle,
+  .mori-preset-btn,
+  .mori-param-input {
+    transition: none;
+  }
+
+  .mori-preset-btn:active {
+    transform: none;
+  }
+}
+
 /* Mobile grouped form cards & shared input boxes */
 .card-group {
   background: var(--surface);

@@ -7,6 +7,7 @@ export const CATEGORIES_STORAGE_KEY = "delta-v-categories";
 export const REORDER_LAYOUT_STORAGE_KEY = "delta-v-reorder-layout";
 export const COLLAPSED_CATS_STORAGE_KEY = "delta-v-collapsed-cats";
 export const WORKSPACES_STORAGE_KEY = "delta-v-workspaces";
+export const MEMENTO_CONFIG_STORAGE_KEY = "delta-v-memento-config";
 
 /** All localStorage keys owned by delta-v. */
 export const STORAGE_KEYS = [
@@ -15,7 +16,18 @@ export const STORAGE_KEYS = [
   REORDER_LAYOUT_STORAGE_KEY,
   COLLAPSED_CATS_STORAGE_KEY,
   WORKSPACES_STORAGE_KEY,
+  MEMENTO_CONFIG_STORAGE_KEY,
 ];
+
+/** Default Memento mori life parameters and accepted integer bounds. */
+export const MEMENTO_DEFAULTS = Object.freeze({
+  birthYear: 1996,
+  lifeExpectancy: 80,
+});
+export const MEMENTO_BOUNDS = Object.freeze({
+  birthYear: Object.freeze({ min: 1900, max: 2100 }),
+  lifeExpectancy: Object.freeze({ min: 10, max: 120 }),
+});
 
 /** Maximum character lengths enforced across inputs and popout editors. */
 export const NAME_MAX = 150;
