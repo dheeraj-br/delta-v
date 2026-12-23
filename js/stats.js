@@ -109,6 +109,34 @@ export function classifyCompletion(done, planned) {
   return { band: "critical", deltaPct };
 }
 
+function summarizeSeries(items, isDoneEligible = () => true) {
+  let totalPlanned = 0;
+  let plannedDays = 0;
+  let totalDone = 0;
+  let doneDays = 0;
+  let maxVal = 1;
+
+  for (const item of items) {
+    if (item.planned > maxVal) maxVal = item.planned;
+    if (item.done > maxVal) maxVal = item.done;
+
+    if (item.planned > 0) {
+      totalPlanned += item.planned;
+      plannedDays += 1;
+      if (isDoneEligible(item)) {
+        totalDone += item.done;
+        doneDays += 1;
+      }
+    }
+  }
+
+  return {
+    avgPlanned: plannedDays > 0 ? totalPlanned / plannedDays : 0,
+    avgDone: doneDays > 0 ? totalDone / doneDays : 0,
+    maxVal,
+  };
+}
+
 /** Build the rolling 7-day (weekly) completion series ending on `now`'s local calendar day. */
 export function buildDailyStats(tasks, now = new Date()) {
   const todayStr = toDayStr(now.getTime());
@@ -129,18 +157,9 @@ export function buildDailyStats(tasks, now = new Date()) {
     };
   });
 
-  const totalDone = items.reduce((sum, item) => sum + item.done, 0);
-  const totalPlanned = items.reduce((sum, item) => sum + item.planned, 0);
-  const maxVal = Math.max(
-    ...items.flatMap((item) => [item.done, item.planned]),
-    1,
-  );
-
   return {
     items,
-    avgDone: totalDone / items.length,
-    avgPlanned: totalPlanned / items.length,
-    maxVal,
+    ...summarizeSeries(items),
   };
 }
 
@@ -172,19 +191,13 @@ export function buildMonthlyStats(tasks, now = new Date()) {
     };
   });
 
-  const totalDone = items.reduce((sum, item) => sum + item.done, 0);
-  const totalPlanned = items.reduce((sum, item) => sum + item.planned, 0);
-  const maxVal = Math.max(
-    ...items.flatMap((item) => [item.done, item.planned]),
-    1,
-  );
-
   return {
     items,
     todayDay,
-    avgDone: totalDone / items.length,
-    avgPlanned: totalPlanned / items.length,
-    maxVal,
+    ...summarizeSeries(
+      items,
+      (item) => item.dayNum <= todayDay || item.done > 0,
+    ),
   };
 }
 
@@ -245,14 +258,26 @@ function renderDaily(tasks, now) {
     })
     .join("");
 
-  const overlayHtml = `
+  const planLineHtml =
+    avgPlanned > 0
+      ? `<div class="stats-avg-line is-plan" style="left:${avgPlanPct}%"></div>`
+      : "";
+  const doneLineHtml =
+    avgDone > 0
+      ? `<div class="stats-avg-line is-done" style="left:${avgDonePct}%"></div>`
+      : "";
+
+  const overlayHtml =
+    planLineHtml || doneLineHtml
+      ? `
     <div class="stats-daily-overlay" aria-hidden="true">
       <div class="stats-daily-overlay-inner">
-        <div class="stats-avg-line is-plan" style="left:${avgPlanPct}%"></div>
-        <div class="stats-avg-line is-done" style="left:${avgDonePct}%"></div>
+        ${planLineHtml}
+        ${doneLineHtml}
       </div>
     </div>
-  `;
+  `
+      : "";
 
   listEl.innerHTML = rowsHtml + overlayHtml;
 }
@@ -314,10 +339,15 @@ function renderMonthlySvg(stats) {
     })
     .join("");
 
-  const baselineSvg = `
-    <line class="stats-svg-avg-plan" x1="${pad.left}" y1="${avgPlanY}" x2="${width - pad.right}" y2="${avgPlanY}" />
-    <line class="stats-svg-avg-done" x1="${pad.left}" y1="${avgY}" x2="${width - pad.right}" y2="${avgY}" />
-  `;
+  const planBaselineSvg =
+    avgPlanned > 0
+      ? `<line class="stats-svg-avg-plan" x1="${pad.left}" y1="${avgPlanY}" x2="${width - pad.right}" y2="${avgPlanY}" />`
+      : "";
+  const doneBaselineSvg =
+    avgDone > 0
+      ? `<line class="stats-svg-avg-done" x1="${pad.left}" y1="${avgY}" x2="${width - pad.right}" y2="${avgY}" />`
+      : "";
+  const baselineSvg = planBaselineSvg + doneBaselineSvg;
 
   let barsSvg = "";
   let labelsSvg = "";

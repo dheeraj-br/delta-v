@@ -158,12 +158,13 @@ test("buildDailyStats produces 7-day rolling series newest-first and accurate we
   assert.equal(stats.items[2].planned, 1);
   assert.equal(stats.items[2].done, 1);
   assert.equal(stats.items[3].planned, 0);
-  assert.equal(stats.avgPlanned, 4 / 7);
-  assert.equal(stats.avgDone, 3 / 7);
+  // 3 scheduled days in the 7-day window: (2 + 1 + 1) / 3 planned, (1 + 1 + 1) / 3 done
+  assert.equal(stats.avgPlanned, 4 / 3);
+  assert.equal(stats.avgDone, 1);
   assert.equal(stats.maxVal, 2);
 });
 
-test("buildMonthlyStats covers exact month lengths including leap years and monthly averages", () => {
+test("buildMonthlyStats covers exact month lengths including leap years and active-day monthly averages", () => {
   const febLeap = buildMonthlyStats([], new Date(2024, 1, 15, 12, 0, 0, 0));
   assert.equal(febLeap.items.length, 29);
   assert.equal(febLeap.items[14].isToday, true);
@@ -188,6 +189,20 @@ test("buildMonthlyStats covers exact month lengths including leap years and mont
         endDue: "",
         subs: [],
       },
+      {
+        id: "m3-future-planned",
+        done: false,
+        startDue: "2026-12-28T09:00",
+        endDue: "",
+        subs: [],
+      },
+      {
+        id: "m4-future-done-early",
+        done: true,
+        startDue: "2026-12-30T09:00",
+        endDue: "",
+        subs: [],
+      },
     ],
     decNow,
   );
@@ -201,8 +216,10 @@ test("buildMonthlyStats covers exact month lengths including leap years and mont
   assert.equal(decStats.items[22].isToday, true);
   assert.equal(decStats.items[22].planned, 1);
   assert.equal(decStats.items[22].done, 0);
-  assert.equal(decStats.avgPlanned, 4 / 31);
-  assert.equal(decStats.avgDone, 3 / 31);
+  // Planned across 6 scheduled days (Dec 1, 2, 3, 23, 28, 30): 6 / 6 = 1
+  assert.equal(decStats.avgPlanned, 1);
+  // Done across 5 elapsed/early-completed scheduled days (Dec 1, 2, 3, 23, 30): 4 / 5
+  assert.equal(decStats.avgDone, 4 / 5);
 });
 
 test("classifyCompletion maps completion ratios to accurate bands and deltas", () => {
@@ -330,11 +347,16 @@ test("stats view renders daily/monthly DOM, excludes undated tasks, and toggles 
       0,
     ).getTime();
     const todayStamp = toLocalInput(todayNoon);
-    const daysInMonth = new Date(
-      now.getFullYear(),
-      now.getMonth() + 1,
-      0,
-    ).getDate();
+
+    initStatsView();
+    activateStatsView();
+
+    // When there are zero scheduled or done tasks, reference lines stay hidden.
+    assert.equal(elements.get("statsDailyDoneLegend").textContent, "done 0.0");
+    assert.equal(elements.get("statsDailyPlanLegend").textContent, "plan 0.0");
+    assert.doesNotMatch(elements.get("statsDailyList").innerHTML, /stats-avg-line/);
+    assert.doesNotMatch(elements.get("statsMonthlySvg").innerHTML, /stats-svg-avg-done/);
+    assert.doesNotMatch(elements.get("statsMonthlySvg").innerHTML, /stats-svg-avg-plan/);
 
     const dated = createTask({
       title: "Scheduled task",
@@ -356,33 +378,24 @@ test("stats view renders daily/monthly DOM, excludes undated tasks, and toggles 
     assert.equal(undated.ok, true);
     toggleTaskDone(undated.task.id, true);
 
-    initStatsView();
     activateStatsView();
 
-    assert.equal(
-      elements.get("statsDailyDoneLegend").textContent,
-      `done ${(1 / 7).toFixed(1)}`,
-    );
-    assert.equal(
-      elements.get("statsDailyPlanLegend").textContent,
-      `plan ${(1 / 7).toFixed(1)}`,
-    );
-    assert.equal(
-      elements.get("statsMonthlyDoneLegend").textContent,
-      `done ${(1 / daysInMonth).toFixed(1)}`,
-    );
-    assert.equal(
-      elements.get("statsMonthlyPlanLegend").textContent,
-      `plan ${(1 / daysInMonth).toFixed(1)}`,
-    );
+    assert.equal(elements.get("statsDailyDoneLegend").textContent, "done 1.0");
+    assert.equal(elements.get("statsDailyPlanLegend").textContent, "plan 1.0");
+    assert.equal(elements.get("statsMonthlyDoneLegend").textContent, "done 1.0");
+    assert.equal(elements.get("statsMonthlyPlanLegend").textContent, "plan 1.0");
 
     const dailyHtml = elements.get("statsDailyList").innerHTML;
     assert.match(dailyHtml, /plan 1 · act 1/);
     assert.doesNotMatch(dailyHtml, /plan 2/);
+    assert.match(dailyHtml, /stats-avg-line is-plan/);
+    assert.match(dailyHtml, /stats-avg-line is-done/);
 
     const svgEl = elements.get("statsMonthlySvg");
     const todayIdx = now.getDate() - 1;
     assert.match(svgEl.innerHTML, new RegExp(`data-m-idx="${todayIdx}"`));
+    assert.match(svgEl.innerHTML, /stats-svg-avg-plan/);
+    assert.match(svgEl.innerHTML, /stats-svg-avg-done/);
 
     // Simulate tapping today's bar group in Monthly SVG.
     svgEl.dispatch("click", {
@@ -418,10 +431,15 @@ test("stats view renders daily/monthly DOM, excludes undated tasks, and toggles 
       true,
     );
 
-    // Updating a task refreshes stats cleanly when active.
+    // Updating a task to not done hides only the done average line while keeping the plan line.
     toggleTaskDone(dated.task.id, false);
     refreshStatsView();
     assert.equal(elements.get("statsDailyDoneLegend").textContent, "done 0.0");
+    assert.equal(elements.get("statsDailyPlanLegend").textContent, "plan 1.0");
+    assert.match(elements.get("statsDailyList").innerHTML, /stats-avg-line is-plan/);
+    assert.doesNotMatch(elements.get("statsDailyList").innerHTML, /stats-avg-line is-done/);
+    assert.match(svgEl.innerHTML, /stats-svg-avg-plan/);
+    assert.doesNotMatch(svgEl.innerHTML, /stats-svg-avg-done/);
 
     deactivateStatsView();
     assert.equal(storageMap.has(TASKS_STORAGE_KEY), true);
