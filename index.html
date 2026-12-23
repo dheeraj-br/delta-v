@@ -35,8 +35,10 @@
       <!-- Primary Task List View (Main & Open Workspace) -->
       <section id="listView" class="hidden">
         <div class="top list-top">
-          <h1 class="app-brand" id="listBrand">delta-v</h1>
-          <button class="btn hidden" type="button" id="listBackBtn">← Back</button>
+          <h1 class="app-brand" id="listBrand">Delta-V</h1>
+          <button class="btn hidden" type="button" id="listBackBtn">
+            ← Back
+          </button>
           <div class="detail-top-actions list-top-actions">
             <button
               class="icon-btn"
@@ -241,7 +243,9 @@
       <section id="workspacesView" class="hidden">
         <div class="top detail-top">
           <div class="detail-top-left">
-            <button class="btn" type="button" id="workspacesBackBtn">← Back</button>
+            <button class="btn" type="button" id="workspacesBackBtn">
+              ← Back
+            </button>
           </div>
           <div class="detail-top-actions">
             <button
@@ -285,7 +289,9 @@
       <section id="habitDetailView" class="hidden">
         <div class="top detail-top">
           <div class="detail-top-left">
-            <button class="btn" type="button" id="habitDetailBackBtn">← Back</button>
+            <button class="btn" type="button" id="habitDetailBackBtn">
+              ← Back
+            </button>
           </div>
           <div class="detail-top-actions">
             <button
@@ -307,7 +313,9 @@
       <section id="countdownsView" class="hidden">
         <div class="top detail-top">
           <div class="detail-top-left">
-            <button class="btn" type="button" id="countdownsBackBtn">← Back</button>
+            <button class="btn" type="button" id="countdownsBackBtn">
+              ← Back
+            </button>
           </div>
           <div class="detail-top-actions">
             <button
@@ -348,7 +356,9 @@
               <circle cx="14.8" cy="11.5" r="1.4" fill="currentColor" />
               <path d="M10 17v4M14 17v4" />
             </svg>
-            <span class="mori-brand-text">You'll never know when the timer ends</span>
+            <span class="mori-brand-text"
+              >You'll never know when the timer ends</span
+            >
           </div>
           <div class="detail-top-actions">
             <button
@@ -382,17 +392,26 @@
           <section class="stats-card" aria-labelledby="statsDailyHeading">
             <div class="stats-card-head">
               <div class="stats-card-title-group">
-                <span class="stats-status-dot is-daily" aria-hidden="true"></span>
+                <span
+                  class="stats-status-dot is-daily"
+                  aria-hidden="true"
+                ></span>
                 <h2 class="stats-card-title" id="statsDailyHeading">Daily</h2>
               </div>
               <div class="stats-head-right">
                 <div class="stats-legend-pill" id="statsDailyLegend">
                   <span class="stats-legend-item">
-                    <span class="stats-legend-line is-done" aria-hidden="true"></span>
+                    <span
+                      class="stats-legend-line is-done"
+                      aria-hidden="true"
+                    ></span>
                     <span id="statsDailyDoneLegend">done 0.0</span>
                   </span>
                   <span class="stats-legend-item">
-                    <span class="stats-legend-line is-plan" aria-hidden="true"></span>
+                    <span
+                      class="stats-legend-line is-plan"
+                      aria-hidden="true"
+                    ></span>
                     <span id="statsDailyPlanLegend">plan 0.0</span>
                   </span>
                 </div>
@@ -405,17 +424,28 @@
           <section class="stats-card" aria-labelledby="statsMonthlyHeading">
             <div class="stats-card-head">
               <div class="stats-card-title-group">
-                <span class="stats-status-dot is-monthly" aria-hidden="true"></span>
-                <h2 class="stats-card-title" id="statsMonthlyHeading">Monthly</h2>
+                <span
+                  class="stats-status-dot is-monthly"
+                  aria-hidden="true"
+                ></span>
+                <h2 class="stats-card-title" id="statsMonthlyHeading">
+                  Monthly
+                </h2>
               </div>
               <div class="stats-head-right">
                 <div class="stats-legend-pill" id="statsMonthlyLegend">
                   <span class="stats-legend-item">
-                    <span class="stats-legend-line is-done" aria-hidden="true"></span>
+                    <span
+                      class="stats-legend-line is-done"
+                      aria-hidden="true"
+                    ></span>
                     <span id="statsMonthlyDoneLegend">done 0.0</span>
                   </span>
                   <span class="stats-legend-item">
-                    <span class="stats-legend-line is-plan" aria-hidden="true"></span>
+                    <span
+                      class="stats-legend-line is-plan"
+                      aria-hidden="true"
+                    ></span>
                     <span id="statsMonthlyPlanLegend">plan 0.0</span>
                   </span>
                 </div>
@@ -464,10 +494,19 @@
             <button class="sheet-menu-item" type="button" id="menuImportBtn">
               <span>Import backup</span>
             </button>
-            <input class="hidden" id="backupFileInput" type="file" accept=".json,application/json" />
+            <input
+              class="hidden"
+              id="backupFileInput"
+              type="file"
+              accept=".json,application/json"
+            />
             <div class="data-usage" id="dataUsage" role="status">
-              <div class="data-usage-label"><span>App data</span><span id="dataUsageValue">— / ~5 MB</span></div>
-              <div class="data-usage-track" aria-hidden="true"><div class="data-usage-fill" id="dataUsageFill"></div></div>
+              <div class="data-usage-label">
+                <span>App data</span><span id="dataUsageValue">— / ~5 MB</span>
+              </div>
+              <div class="data-usage-track" aria-hidden="true">
+                <div class="data-usage-fill" id="dataUsageFill"></div>
+              </div>
             </div>
           </div>
         </div>
@@ -480,22 +519,38 @@
       <div class="sheet" role="dialog" aria-modal="true" aria-label="Utilities">
         <div class="sheet-head">
           <span class="sheet-title">Utilities</span>
-          <button class="btn sm ghost" type="button" id="closeUtilitiesMenuSheet">
+          <button
+            class="btn sm ghost"
+            type="button"
+            id="closeUtilitiesMenuSheet"
+          >
             Close
           </button>
         </div>
         <div class="sheet-body">
           <div class="sheet-menu-group">
-            <button class="sheet-menu-item" type="button" id="menuHabitChainsBtn">
+            <button
+              class="sheet-menu-item"
+              type="button"
+              id="menuHabitChainsBtn"
+            >
               <span>Habit chains</span>
             </button>
-            <button class="sheet-menu-item" type="button" id="menuCountdownsBtn">
+            <button
+              class="sheet-menu-item"
+              type="button"
+              id="menuCountdownsBtn"
+            >
               <span>Countdowns</span>
             </button>
             <button class="sheet-menu-item" type="button" id="menuStatsBtn">
               <span>Todo list stats</span>
             </button>
-            <button class="sheet-menu-item" type="button" id="menuWorkspacesBtn">
+            <button
+              class="sheet-menu-item"
+              type="button"
+              id="menuWorkspacesBtn"
+            >
               <span>Workspaces</span>
             </button>
             <button class="sheet-menu-item" type="button" id="menuMementoBtn">
@@ -549,7 +604,11 @@
       >
         <div class="sheet-head">
           <span class="sheet-title">Workspaces</span>
-          <button class="btn sm ghost" type="button" id="closeWorkspacesMenuSheet">
+          <button
+            class="btn sm ghost"
+            type="button"
+            id="closeWorkspacesMenuSheet"
+          >
             Close
           </button>
         </div>
@@ -872,7 +931,9 @@
             </div>
             <div class="field-row col">
               <div class="field-head-row">
-                <span class="field-label" id="itemFormDescLabel">Description</span>
+                <span class="field-label" id="itemFormDescLabel"
+                  >Description</span
+                >
                 <span class="char-count" id="itemFormDescCount">0 / 1000</span>
               </div>
               <button
