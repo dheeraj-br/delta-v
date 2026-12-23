@@ -321,7 +321,7 @@ function renderMonthlySvg(stats) {
   const rect = svg.getBoundingClientRect();
   const width = Math.max(260, Math.round(rect.width || 380));
   const height = Math.max(180, Math.round(rect.height || 224));
-  const pad = { top: 14, right: 12, bottom: 26, left: 12 };
+  const pad = { top: 16, right: 14, bottom: 26, left: 14 };
   const plotW = Math.max(1, width - pad.left - pad.right);
   const plotH = Math.max(1, height - pad.top - pad.bottom);
 
@@ -381,6 +381,7 @@ function renderMonthlySvg(stats) {
           y="${pad.top}"
           width="${step}"
           height="${plotH}"
+          rx="3"
         />
         ${selectedGuide}
         <rect

@@ -268,6 +268,11 @@ test("index.html places 'Todo list stats' directly under reorder layout and defi
   ]) {
     assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
   }
+
+  const statsViewStart = html.indexOf('id="statsView"');
+  const statsBodyStart = html.indexOf('class="stats-body"', statsViewStart);
+  const statsHeaderHtml = html.slice(statsViewStart, statsBodyStart);
+  assert.doesNotMatch(statsHeaderHtml, /Todo list stats/i);
 });
 
 test("stats view renders daily/monthly DOM, excludes undated tasks, and toggles monthly readout on tap", () => {

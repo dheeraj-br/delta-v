@@ -1657,16 +1657,6 @@ body.is-dragging {
   }
 }
 
-.stats-page-title {
-  font-size: 13px;
-  font-weight: var(--weight-bold);
-  letter-spacing: 0.03em;
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .stats-body {
   padding: 12px;
   display: flex;
@@ -1689,6 +1679,7 @@ body.is-dragging {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-height: 44px;
   padding: 10px 14px;
   background: rgba(255, 255, 255, 0.015);
   border-bottom: 1px solid var(--line);
@@ -1739,11 +1730,13 @@ body.is-dragging {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  padding: 3px 9px;
+  min-height: 24px;
+  padding: 4px 9px;
   border-radius: 999px;
   background: var(--surface-deep);
   border: 1px solid var(--line);
   font-size: 10.5px;
+  line-height: 1;
   font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
@@ -1771,11 +1764,15 @@ body.is-dragging {
 }
 
 .stats-readout-pill {
-  padding: 3px 10px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 4px 10px;
   border-radius: 999px;
   background: var(--surface2);
   border: 1px solid var(--line-strong);
-  font-size: 11px;
+  font-size: 10.5px;
+  line-height: 1;
   font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
   color: var(--text);
