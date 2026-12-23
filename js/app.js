@@ -17,6 +17,12 @@ import {
 } from "./memento.js";
 import { renderTaskList, renderWorkspaceList } from "./renderer.js";
 import {
+  activateStatsView,
+  deactivateStatsView,
+  initStatsView,
+  refreshStatsView,
+} from "./stats.js";
+import {
   initCategoryManager,
   refreshCategoryManager,
 } from "./sheets/categorySheet.js";
@@ -88,7 +94,7 @@ function safeDecodeURIComponent(segment) {
   }
 }
 
-/** Current active route descriptor (`list` | `task` | `sub` | `workspaces` | `workspace` | `memento`). */
+/** Current active route descriptor (`list` | `task` | `sub` | `stats` | `workspaces` | `workspace` | `ws` | `ws-task` | `ws-sub` | `ws-stats` | `memento`). */
 let activeRoute = { type: "list", taskId: null, subId: null, workspaceId: null };
 let deletingItem = false;
 let importingBackup = false;
@@ -496,6 +502,7 @@ function showView(viewId) {
     "workspacesView",
     "workspaceDetailView",
     "mementoView",
+    "statsView",
   ]) {
     $(id)?.classList.toggle("hidden", id !== viewId);
   }
@@ -519,6 +526,7 @@ function renderApp() {
   renderTaskList($("list"));
   renderWorkspaceList($("workspacesList"));
   refreshMementoView();
+  refreshStatsView();
   refreshTaskForm();
   refreshCategoryManager();
 
@@ -585,6 +593,44 @@ function syncRoute() {
 
   if (hash !== "#memento-mori") {
     deactivateMementoView();
+  }
+  if (hash !== "#stats" && !hash.startsWith("#ws-stats=")) {
+    deactivateStatsView();
+  }
+
+  if (hash === "#stats") {
+    setActiveWorkspace(null);
+    activeRoute = {
+      type: "stats",
+      taskId: null,
+      subId: null,
+      workspaceId: null,
+    };
+    renderDetailContent(null, { resetCollapse: true, resetComposer: true });
+    showView("statsView");
+    activateStatsView();
+    window.scrollTo(0, 0);
+    return;
+  }
+
+  if (hash.startsWith("#ws-stats=")) {
+    const workspaceId = safeDecodeURIComponent(hash.slice(10));
+    if (workspaceId && setActiveWorkspace(workspaceId)) {
+      activeRoute = {
+        type: "ws-stats",
+        taskId: null,
+        subId: null,
+        workspaceId,
+      };
+      renderDetailContent(null, { resetCollapse: true, resetComposer: true });
+      showView("statsView");
+      activateStatsView();
+      window.scrollTo(0, 0);
+      return;
+    }
+    history.replaceState(null, "", "#workspaces");
+    openWorkspacesListView();
+    return;
   }
 
   if (hash === "#memento-mori") {
@@ -769,6 +815,16 @@ function bindMenus() {
     }
     syncReorderMenuUI();
     renderTaskList($("list"));
+  });
+
+  $("menuStatsBtn").addEventListener("click", () => {
+    const wsId = activeRoute.workspaceId;
+    closeTray("appMenuSheet");
+    navigate(wsId ? `#ws-stats=${encodeURIComponent(wsId)}` : "#stats");
+  });
+
+  $("statsBackBtn").addEventListener("click", () => {
+    navigate(getListRouteHash());
   });
 
   $("menuWorkspacesBtn").addEventListener("click", () => {
@@ -1249,6 +1305,7 @@ export function startApp() {
   initTaskSheets(renderApp);
   initWorkspaceSheet(renderApp);
   initMementoView({ onBackHome: () => navigate("") });
+  initStatsView();
   bindMenus();
   bindWorkspaceEvents();
   bindTaskListEvents();

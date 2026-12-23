@@ -254,6 +254,73 @@
           aria-label="Elapsed time scales"
         ></div>
       </section>
+
+      <!-- Todo List Stats View -->
+      <section id="statsView" class="stats-view hidden">
+        <div class="top detail-top">
+          <div class="detail-top-left">
+            <button class="btn" type="button" id="statsBackBtn">← Back</button>
+          </div>
+          <span class="stats-page-title">Todo list stats</span>
+        </div>
+        <div class="stats-body">
+          <!-- Daily Horizontal Graph -->
+          <section class="stats-card" aria-labelledby="statsDailyHeading">
+            <div class="stats-card-head">
+              <div class="stats-card-title-group">
+                <span class="stats-status-dot is-daily" aria-hidden="true"></span>
+                <h2 class="stats-card-title" id="statsDailyHeading">Daily</h2>
+              </div>
+              <div class="stats-head-right">
+                <div class="stats-legend-pill" id="statsDailyLegend">
+                  <span class="stats-legend-item">
+                    <span class="stats-legend-line is-done" aria-hidden="true"></span>
+                    <span id="statsDailyDoneLegend">done 0.0</span>
+                  </span>
+                  <span class="stats-legend-item">
+                    <span class="stats-legend-line is-plan" aria-hidden="true"></span>
+                    <span id="statsDailyPlanLegend">plan 0.0</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div class="stats-daily-list" id="statsDailyList"></div>
+          </section>
+
+          <!-- Monthly Vertical Graph -->
+          <section class="stats-card" aria-labelledby="statsMonthlyHeading">
+            <div class="stats-card-head">
+              <div class="stats-card-title-group">
+                <span class="stats-status-dot is-monthly" aria-hidden="true"></span>
+                <h2 class="stats-card-title" id="statsMonthlyHeading">Monthly</h2>
+              </div>
+              <div class="stats-head-right">
+                <div class="stats-legend-pill" id="statsMonthlyLegend">
+                  <span class="stats-legend-item">
+                    <span class="stats-legend-line is-done" aria-hidden="true"></span>
+                    <span id="statsMonthlyDoneLegend">done 0.0</span>
+                  </span>
+                  <span class="stats-legend-item">
+                    <span class="stats-legend-line is-plan" aria-hidden="true"></span>
+                    <span id="statsMonthlyPlanLegend">plan 0.0</span>
+                  </span>
+                </div>
+                <div
+                  class="stats-readout-pill hidden"
+                  id="statsMonthlyReadout"
+                  aria-live="polite"
+                ></div>
+              </div>
+            </div>
+            <svg
+              id="statsMonthlySvg"
+              class="stats-monthly-svg"
+              role="img"
+              aria-label="Monthly daily task trend graph"
+            ></svg>
+          </section>
+        </div>
+      </section>
     </main>
 
     <!-- Main List Top-Down Menu Tray (Add task & Reorder layout) -->
@@ -281,6 +348,9 @@
               <span class="menu-switch" aria-hidden="true">
                 <span class="menu-switch-thumb"></span>
               </span>
+            </button>
+            <button class="sheet-menu-item" type="button" id="menuStatsBtn">
+              <span>Todo list stats</span>
             </button>
             <button class="sheet-menu-item" type="button" id="menuWorkspacesBtn">
               <span>Workspaces</span>
