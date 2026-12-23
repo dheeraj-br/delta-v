@@ -313,3 +313,35 @@ test("buildDetailCommentsHTML renders top-level comments and replies newest-firs
   const composerPos = html.indexOf('class="comment-composer"');
   assert.ok(listPos !== -1 && composerPos !== -1 && listPos < composerPos);
 });
+
+test("all top-level view sections start hidden and .app avoids redundant bottom padding", () => {
+  const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
+  const css = fs.readFileSync(path.join(rootDir, "style.css"), "utf8");
+
+  for (const viewId of [
+    "listView",
+    "detailView",
+    "workspacesView",
+    "habitsView",
+    "habitDetailView",
+    "countdownsView",
+    "mementoView",
+    "statsView",
+  ]) {
+    assert.match(
+      html,
+      new RegExp(`<section[^>]*id="${viewId}"[^>]*class="[^"]*\\bhidden\\b`),
+      `Expected #${viewId} to start hidden in index.html`,
+    );
+  }
+
+  const appBlock = css.match(/\.app\s*\{[\s\S]*?\}/)?.[0] || "";
+  assert.match(appBlock, /display:\s*flex/);
+  assert.match(appBlock, /flex-direction:\s*column/);
+  assert.match(appBlock, /padding-bottom:\s*env\(safe-area-inset-bottom\)/);
+  assert.doesNotMatch(appBlock, /32px \+ env\(safe-area-inset-bottom\)/);
+
+  const moriBlock = css.match(/\.mori-view\s*\{[\s\S]*?\}/)?.[0] || "";
+  assert.match(moriBlock, /flex:\s*1/);
+  assert.doesNotMatch(moriBlock, /100dvh/);
+});

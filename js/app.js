@@ -817,10 +817,10 @@ function syncRoute() {
         workspaceId,
       };
       renderDetailContent(null, { resetCollapse: true, resetComposer: true });
-      showView("listView");
       syncListScopeUI();
       syncReorderUI();
       renderTaskList($("list"));
+      showView("listView");
       window.scrollTo(0, 0);
       return;
     }
@@ -906,10 +906,10 @@ function syncRoute() {
   }
   activeRoute = { type: "list", taskId: null, subId: null, workspaceId: null };
   renderDetailContent(null, { resetCollapse: true, resetComposer: true });
-  showView("listView");
   syncListScopeUI();
   syncReorderUI();
   renderTaskList($("list"));
+  showView("listView");
 }
 
 /** Bind header actions, main menu, utilities sub-menu tray, and inner-page menu handlers. */
