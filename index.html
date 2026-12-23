@@ -256,6 +256,28 @@
         <div class="habit-tracker-body" id="habitTrackerContainer"></div>
       </section>
 
+      <!-- Countdowns View -->
+      <section id="countdownsView" class="countdowns-view hidden">
+        <div class="top detail-top">
+          <div class="detail-top-left">
+            <button class="btn" type="button" id="countdownsBackBtn">← Back</button>
+          </div>
+          <div class="detail-top-actions">
+            <button
+              class="icon-btn"
+              id="countdownsMenuBtn"
+              type="button"
+              aria-label="Countdowns options"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+            >
+              ⋮
+            </button>
+          </div>
+        </div>
+        <div class="countdowns-list" id="countdownsList" aria-live="polite"></div>
+      </section>
+
       <!-- Memento Mori View -->
       <section id="mementoView" class="mori-view hidden">
         <div class="top detail-top mori-top">
@@ -395,6 +417,9 @@
             <button class="sheet-menu-item" type="button" id="menuHabitChainsBtn">
               <span>Habit chains</span>
             </button>
+            <button class="sheet-menu-item" type="button" id="menuCountdownsBtn">
+              <span>Countdowns</span>
+            </button>
             <button class="sheet-menu-item" type="button" id="menuStatsBtn">
               <span>Todo list stats</span>
             </button>
@@ -533,6 +558,138 @@
             >
               <span>Delete habit chain</span>
             </button>
+          </div>
+        </div>
+        <div class="sheet-handle"></div>
+      </div>
+    </div>
+
+    <!-- Countdowns Header Menu Tray -->
+    <div class="sheet-backdrop hidden" id="countdownsMenuSheet">
+      <div
+        class="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Countdowns menu"
+      >
+        <div class="sheet-head">
+          <span class="sheet-title">Countdowns</span>
+          <button
+            class="btn sm ghost"
+            type="button"
+            id="closeCountdownsMenuSheet"
+          >
+            Close
+          </button>
+        </div>
+        <div class="sheet-body">
+          <div class="sheet-menu-group">
+            <button class="sheet-menu-item" type="button" id="countdownsAddBtn">
+              <span>Add countdown</span>
+            </button>
+          </div>
+        </div>
+        <div class="sheet-handle"></div>
+      </div>
+    </div>
+
+    <!-- Countdown Card Actions Tray (Edit & Delete) -->
+    <div class="sheet-backdrop hidden" id="countdownActionsSheet">
+      <div
+        class="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Countdown actions"
+      >
+        <div class="sheet-head">
+          <span class="sheet-title">Countdown</span>
+          <button
+            class="btn sm ghost"
+            type="button"
+            id="closeCountdownActionsSheet"
+          >
+            Close
+          </button>
+        </div>
+        <div class="sheet-body">
+          <div class="sheet-menu-group">
+            <button class="sheet-menu-item" type="button" id="countdownEditBtn">
+              <span>Edit countdown</span>
+            </button>
+            <button
+              class="sheet-menu-item danger"
+              type="button"
+              id="countdownDeleteBtn"
+            >
+              <span>Delete countdown</span>
+            </button>
+          </div>
+        </div>
+        <div class="sheet-handle"></div>
+      </div>
+    </div>
+
+    <!-- Add / Edit Countdown Form Tray -->
+    <div class="sheet-backdrop hidden" id="countdownFormSheet">
+      <div
+        class="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Countdown form"
+      >
+        <div class="sheet-head">
+          <button
+            class="btn sm ghost"
+            type="button"
+            id="closeCountdownFormSheet"
+          >
+            Cancel
+          </button>
+          <span class="sheet-title" id="countdownFormSheetTitle"
+            >New countdown</span
+          >
+          <button
+            class="btn sm primary"
+            type="button"
+            id="saveCountdownFormBtn"
+          >
+            Add
+          </button>
+        </div>
+        <div class="sheet-body">
+          <div class="card-group">
+            <div class="field-row col">
+              <div class="field-head-row">
+                <span class="field-label" id="countdownFormTitleLabel"
+                  >Event name</span
+                >
+                <span class="char-count" id="countdownFormTitleCount"
+                  >0 / 150</span
+                >
+              </div>
+              <button
+                class="field-box field-trigger"
+                type="button"
+                id="countdownFormTitleBtn"
+                aria-labelledby="countdownFormTitleLabel countdownFormTitlePreview"
+              >
+                <span
+                  class="field-preview title-preview empty-val"
+                  id="countdownFormTitlePreview"
+                  >Tap to enter event name…</span
+                >
+              </button>
+            </div>
+            <label class="field-row col" for="countdownFormDateInput">
+              <span class="field-label">Event date &amp; time</span>
+              <span class="field-box">
+                <input
+                  class="countdown-datetime-input"
+                  id="countdownFormDateInput"
+                  type="datetime-local"
+                />
+              </span>
+            </label>
           </div>
         </div>
         <div class="sheet-handle"></div>

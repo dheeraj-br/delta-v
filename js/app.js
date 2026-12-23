@@ -10,6 +10,12 @@ import {
 } from "./constants.js";
 import { initDragManager } from "./dragManager.js";
 import {
+  activateCountdownsView,
+  deactivateCountdownsView,
+  initCountdownsView,
+  refreshCountdownsView,
+} from "./countdowns.js";
+import {
   activateHabitTrackerView,
   deactivateHabitTrackerView,
   initHabitTrackerView,
@@ -60,6 +66,11 @@ import {
   openTray,
 } from "./sheets/trayManager.js";
 import {
+  initCountdownSheet,
+  openAddCountdownSheet,
+  openEditCountdownSheet,
+} from "./sheets/countdownSheet.js";
+import {
   initHabitSheet,
   openAddHabitSheet,
   openRenameHabitSheet,
@@ -71,12 +82,14 @@ import {
 } from "./sheets/workspaceSheet.js";
 import {
   addComment,
+  deleteCountdown,
   deleteHabit,
   deleteItemComment,
   deleteSubtask,
   deleteTask,
   deleteWorkspace,
   exportState,
+  getCountdownById,
   getHabitById,
   getStorageUsageBytes,
   getSubtaskById,
@@ -111,7 +124,7 @@ function safeDecodeURIComponent(segment) {
   }
 }
 
-/** Current active route descriptor (`list` | `task` | `sub` | `stats` | `workspaces` | `workspace` | `ws` | `ws-task` | `ws-sub` | `ws-stats` | `habits` | `habit` | `memento`). */
+/** Current active route descriptor (`list` | `task` | `sub` | `stats` | `workspaces` | `workspace` | `ws` | `ws-task` | `ws-sub` | `ws-stats` | `habits` | `habit` | `countdowns` | `memento`). */
 let activeRoute = {
   type: "list",
   taskId: null,
@@ -119,6 +132,7 @@ let activeRoute = {
   workspaceId: null,
   habitId: null,
 };
+let selectedCountdownId = null;
 let deletingItem = false;
 let importingBackup = false;
 let cancelActiveDrag = () => {};
@@ -526,6 +540,7 @@ function showView(viewId) {
     "workspaceDetailView",
     "habitsView",
     "habitDetailView",
+    "countdownsView",
     "mementoView",
     "statsView",
   ]) {
@@ -539,13 +554,14 @@ function syncListScopeUI() {
   $("listBrand")?.classList.toggle("hidden", inWorkspace);
   $("listBackBtn")?.classList.toggle("hidden", !inWorkspace);
   $("menuHabitChainsBtn")?.classList.toggle("hidden", inWorkspace);
+  $("menuCountdownsBtn")?.classList.toggle("hidden", inWorkspace);
   $("menuWorkspacesBtn")?.classList.toggle("hidden", inWorkspace);
   $("menuMementoBtn")?.classList.toggle("hidden", inWorkspace);
   $("menuExportBtn")?.classList.toggle("hidden", inWorkspace);
   $("menuImportBtn")?.classList.toggle("hidden", inWorkspace);
 }
 
-/** Render the active list/workspace/habit views and validate/refresh any open detail route. */
+/** Render the active list/workspace/habit/countdown views and validate/refresh any open detail route. */
 function renderApp() {
   syncListScopeUI();
   syncReorderMenuUI();
@@ -553,6 +569,7 @@ function renderApp() {
   renderWorkspaceList($("workspacesList"));
   renderHabitList($("habitsList"));
   refreshHabitTrackerView();
+  refreshCountdownsView();
   refreshMementoView();
   refreshStatsView();
   refreshTaskForm();
@@ -640,12 +657,16 @@ function syncRoute() {
   $("workspacesMenuBtn").setAttribute("aria-expanded", "false");
   $("habitsMenuBtn")?.setAttribute("aria-expanded", "false");
   $("habitDetailMenuBtn")?.setAttribute("aria-expanded", "false");
+  $("countdownsMenuBtn")?.setAttribute("aria-expanded", "false");
   $("mementoMenuBtn")?.setAttribute("aria-expanded", "false");
 
   const hash = location.hash;
 
   if (!hash.startsWith("#habit=")) {
     deactivateHabitTrackerView();
+  }
+  if (hash !== "#countdowns") {
+    deactivateCountdownsView();
   }
   if (hash !== "#memento-mori") {
     deactivateMementoView();
@@ -700,6 +721,22 @@ function syncRoute() {
     renderDetailContent(null, { resetCollapse: true, resetComposer: true });
     showView("mementoView");
     activateMementoView();
+    window.scrollTo(0, 0);
+    return;
+  }
+
+  if (hash === "#countdowns") {
+    setActiveWorkspace(null);
+    activeRoute = {
+      type: "countdowns",
+      taskId: null,
+      subId: null,
+      workspaceId: null,
+      habitId: null,
+    };
+    renderDetailContent(null, { resetCollapse: true, resetComposer: true });
+    showView("countdownsView");
+    activateCountdownsView();
     window.scrollTo(0, 0);
     return;
   }
@@ -919,6 +956,11 @@ function bindMenus() {
   $("menuHabitChainsBtn").addEventListener("click", () => {
     closeTray("appMenuSheet");
     navigate("#habits");
+  });
+
+  $("menuCountdownsBtn").addEventListener("click", () => {
+    closeTray("appMenuSheet");
+    navigate("#countdowns");
   });
 
   $("menuMementoBtn").addEventListener("click", () => {
@@ -1236,6 +1278,92 @@ function bindHabitEvents() {
   });
 }
 
+/** Bind countdowns page navigation, header menu, card tap action sheet, and delete flow. */
+function bindCountdownEvents() {
+  const listEl = $("countdownsList");
+
+  $("countdownsBackBtn").addEventListener("click", () => navigate(""));
+
+  $("countdownsMenuBtn").addEventListener("click", () => {
+    $("countdownsMenuBtn").setAttribute("aria-expanded", "true");
+    openTray("countdownsMenuSheet", {
+      onClose: () => $("countdownsMenuBtn").setAttribute("aria-expanded", "false"),
+    });
+  });
+
+  bindTrayClose("countdownsMenuSheet", "closeCountdownsMenuSheet");
+  bindTrayClose("countdownActionsSheet", "closeCountdownActionsSheet");
+
+  $("countdownsAddBtn").addEventListener("click", () => {
+    closeTray("countdownsMenuSheet");
+    openAddCountdownSheet();
+  });
+
+  const openActionsForCard = (card) => {
+    const countdownId = card?.dataset.countdownId;
+    if (!countdownId || !getCountdownById(countdownId)) return;
+    selectedCountdownId = countdownId;
+    openTray("countdownActionsSheet", {
+      onClose: () => {
+        selectedCountdownId = null;
+      },
+    });
+  };
+
+  listEl.addEventListener("click", (e) => {
+    const card = e.target.closest(".countdown-band");
+    if (card) openActionsForCard(card);
+  });
+
+  listEl.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const card = e.target.closest(".countdown-band");
+    if (!card) return;
+    e.preventDefault();
+    openActionsForCard(card);
+  });
+
+  $("countdownEditBtn").addEventListener("click", () => {
+    const countdownId = selectedCountdownId;
+    closeTray("countdownActionsSheet");
+    if (countdownId) openEditCountdownSheet(countdownId);
+  });
+
+  $("countdownDeleteBtn").addEventListener("click", async () => {
+    if (deletingItem || !selectedCountdownId) return;
+    const countdownId = selectedCountdownId;
+    const countdown = getCountdownById(countdownId);
+    closeTray("countdownActionsSheet");
+    if (!countdown) {
+      renderApp();
+      return;
+    }
+
+    let confirmed = false;
+    deletingItem = true;
+    try {
+      confirmed = await askConfirm(
+        `Delete countdown “${countdown.title}”?`,
+        "Delete countdown",
+      );
+    } finally {
+      deletingItem = false;
+    }
+    if (!confirmed) return;
+    if (activeRoute.type !== "countdowns") return;
+
+    const res = deleteCountdown(countdownId);
+    if (!res.ok) {
+      toast(res.error);
+      renderApp();
+      return;
+    }
+    selectedCountdownId = null;
+    toast("Countdown deleted");
+    renderApp();
+  });
+}
+
 /** Bind delegated click, keyboard, collapse, and checkbox events on the task list. */
 function bindTaskListEvents() {
   const listEl = $("list");
@@ -1481,12 +1609,15 @@ export function startApp() {
   initTaskSheets(renderApp);
   initWorkspaceSheet(renderApp);
   initHabitSheet(renderApp);
+  initCountdownSheet(renderApp);
   initHabitTrackerView();
+  initCountdownsView();
   initMementoView({ onBackHome: () => navigate("") });
   initStatsView();
   bindMenus();
   bindWorkspaceEvents();
   bindHabitEvents();
+  bindCountdownEvents();
   bindTaskListEvents();
   bindDetailComments();
 

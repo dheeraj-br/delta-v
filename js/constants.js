@@ -9,6 +9,7 @@ export const COLLAPSED_CATS_STORAGE_KEY = "delta-v-collapsed-cats";
 export const WORKSPACES_STORAGE_KEY = "delta-v-workspaces";
 export const MEMENTO_CONFIG_STORAGE_KEY = "delta-v-memento-config";
 export const HABITS_STORAGE_KEY = "delta-v-habits";
+export const COUNTDOWNS_STORAGE_KEY = "delta-v-countdowns";
 
 /** All localStorage keys owned by delta-v. */
 export const STORAGE_KEYS = [
@@ -19,7 +20,11 @@ export const STORAGE_KEYS = [
   WORKSPACES_STORAGE_KEY,
   MEMENTO_CONFIG_STORAGE_KEY,
   HABITS_STORAGE_KEY,
+  COUNTDOWNS_STORAGE_KEY,
 ];
+
+/** Window around target timestamp where a countdown displays "Happening Now". */
+export const COUNTDOWN_HAPPENING_WINDOW_MS = 5000;
 
 /** Habit chain status progression and default completed accent color. */
 export const HABIT_DEFAULT_COLOR = "#10b981";

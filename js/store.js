@@ -10,6 +10,7 @@ import {
   CATEGORIES_STORAGE_KEY,
   COLLAPSED_CATS_STORAGE_KEY,
   COMMENT_MAX,
+  COUNTDOWNS_STORAGE_KEY,
   DEFAULT_AUTHOR,
   DESC_MAX,
   HABIT_DEFAULT_COLOR,
@@ -51,6 +52,7 @@ let workspaces = [];
 let activeWorkspaceId = null;
 let mementoConfig = { ...MEMENTO_DEFAULTS };
 let habits = [];
+let countdowns = [];
 
 /** Return the active state scope (main list or currently open workspace). */
 function getActiveScope() {
@@ -377,6 +379,41 @@ function restoreHabitsSnapshot(jsonStr) {
   }));
 }
 
+/** Normalize a raw countdown entry loaded from storage or backups. */
+function normalizeCountdown(raw, seenCountdownIds) {
+  if (!raw || typeof raw !== "object") return null;
+  const title = normalizeSingleLine(raw.title, NAME_MAX);
+  if (!title) return null;
+  const targetAt =
+    parseLocalInput(raw.targetAt) != null ? raw.targetAt : "";
+  if (!targetAt) return null;
+
+  return {
+    id: ensureUniqueId(raw.id, seenCountdownIds),
+    title,
+    targetAt,
+  };
+}
+
+/** Convert a countdown into a JSON-serializable object. */
+function serializeCountdown(countdown) {
+  return {
+    id: countdown.id,
+    title: countdown.title,
+    targetAt: countdown.targetAt,
+  };
+}
+
+/** Restore the countdowns array from a serialized snapshot string. */
+function restoreCountdownsSnapshot(jsonStr) {
+  const rawList = JSON.parse(jsonStr);
+  countdowns = rawList.map((raw) => ({
+    id: raw.id,
+    title: raw.title,
+    targetAt: raw.targetAt,
+  }));
+}
+
 /** Write a serialized entry to localStorage with quota/security error protection. */
 function persistItem(key, value, label, errorMessage) {
   try {
@@ -491,6 +528,16 @@ function persistHabits() {
   );
 }
 
+/** Persist all countdowns to localStorage. */
+function persistCountdowns() {
+  return persistItem(
+    COUNTDOWNS_STORAGE_KEY,
+    JSON.stringify(countdowns.map(serializeCountdown)),
+    "countdowns",
+    "Could not save countdowns to device storage",
+  );
+}
+
 function persistScopeTasks(scope) {
   return scope === mainScope ? persistMainTasks() : persistWorkspaces();
 }
@@ -579,6 +626,25 @@ function commitHabitsMutation(mutate) {
   const res = persistHabits();
   if (!res.ok) {
     restoreHabitsSnapshot(prevHabitsJson);
+    return res;
+  }
+  return { ...outcome, ...res };
+}
+
+/** Execute a countdown mutation atomically, rolling back in-memory state if persistence fails. */
+function commitCountdownsMutation(mutate) {
+  const prevCountdownsJson = JSON.stringify(
+    countdowns.map(serializeCountdown),
+  );
+  const outcome = mutate();
+  if (!outcome.ok) {
+    restoreCountdownsSnapshot(prevCountdownsJson);
+    return outcome;
+  }
+
+  const res = persistCountdowns();
+  if (!res.ok) {
+    restoreCountdownsSnapshot(prevCountdownsJson);
     return res;
   }
   return { ...outcome, ...res };
@@ -748,6 +814,20 @@ export function loadState() {
   } catch {
     habits = [];
   }
+
+  try {
+    const rawCountdowns = JSON.parse(
+      localStorage.getItem(COUNTDOWNS_STORAGE_KEY),
+    );
+    const countdownIds = new Set();
+    countdowns = Array.isArray(rawCountdowns)
+      ? rawCountdowns
+          .map((c) => normalizeCountdown(c, countdownIds))
+          .filter(Boolean)
+      : [];
+  } catch {
+    countdowns = [];
+  }
 }
 
 /** Return the approximate UTF-16 storage footprint of all delta-v localStorage keys. */
@@ -775,6 +855,7 @@ export function exportState() {
     categories: mainScope.categories,
     workspaces: workspaces.map(serializeWorkspace),
     habits: habits.map(serializeHabit),
+    countdowns: countdowns.map(serializeCountdown),
     reorderMode: mainScope.reorderMode,
     collapsedCategories: [...mainScope.collapsedCategories],
     mementoConfig: { ...mementoConfig },
@@ -803,6 +884,7 @@ export function importState(raw) {
     categories: JSON.stringify(mainScope.categories),
     workspaces: JSON.stringify(workspaces.map(serializeWorkspace)),
     habits: JSON.stringify(habits.map(serializeHabit)),
+    countdowns: JSON.stringify(countdowns.map(serializeCountdown)),
     reorderMode: mainScope.reorderMode,
     collapsedCategories: [...mainScope.collapsedCategories],
     activeWorkspaceId,
@@ -831,6 +913,13 @@ export function importState(raw) {
         .filter(Boolean)
     : [];
 
+  const countdownIds = new Set();
+  countdowns = Array.isArray(raw.countdowns)
+    ? raw.countdowns
+        .map((countdown) => normalizeCountdown(countdown, countdownIds))
+        .filter(Boolean)
+    : [];
+
   if (raw.mementoConfig !== undefined) {
     mementoConfig = normalizeMementoConfig(raw.mementoConfig);
   }
@@ -844,6 +933,7 @@ export function importState(raw) {
     persistMainCategories(),
     persistWorkspaces(),
     persistHabits(),
+    persistCountdowns(),
     persistMainReorderMode(),
     persistMainCollapsedCategories(),
     persistMementoConfig(),
@@ -866,6 +956,7 @@ export function importState(raw) {
     };
     restoreWorkspacesSnapshot(previous.workspaces);
     restoreHabitsSnapshot(previous.habits);
+    restoreCountdownsSnapshot(previous.countdowns);
     activeWorkspaceId = previous.activeWorkspaceId;
     mementoConfig = previous.mementoConfig;
     return failure;
@@ -1694,5 +1785,66 @@ export function cycleHabitDayStatus(
 
     habit.done = doneMap;
     return { ok: true, status: next };
+  });
+}
+
+/** Return the in-memory list of all countdown events. */
+export function getCountdowns() {
+  return countdowns;
+}
+
+/** Find a countdown event by ID, or return null if missing. */
+export function getCountdownById(countdownId) {
+  return countdowns.find((c) => c.id === countdownId) || null;
+}
+
+/** Create and persist a new countdown event. */
+export function createCountdown({ title, targetAt } = {}) {
+  const cleanTitle = normalizeSingleLine(title, NAME_MAX);
+  if (!cleanTitle) return { ok: false, error: "Enter an event name" };
+  if (parseLocalInput(targetAt) == null) {
+    return { ok: false, error: "Select an event date and time" };
+  }
+  const countdown = {
+    id: generateId(),
+    title: cleanTitle,
+    targetAt,
+  };
+  return commitCountdownsMutation(() => {
+    countdowns.push(countdown);
+    return { ok: true, countdown };
+  });
+}
+
+/** Update and persist an existing countdown event. */
+export function updateCountdown(countdownId, updates = {}) {
+  return commitCountdownsMutation(() => {
+    const countdown = getCountdownById(countdownId);
+    if (!countdown) return { ok: false, error: "Countdown no longer exists" };
+
+    if (updates.title !== undefined) {
+      const cleanTitle = normalizeSingleLine(updates.title, NAME_MAX);
+      if (!cleanTitle) return { ok: false, error: "Enter an event name" };
+      countdown.title = cleanTitle;
+    }
+    if (updates.targetAt !== undefined) {
+      if (parseLocalInput(updates.targetAt) == null) {
+        return { ok: false, error: "Select an event date and time" };
+      }
+      countdown.targetAt = updates.targetAt;
+    }
+    return { ok: true, countdown };
+  });
+}
+
+/** Delete and persist a countdown event. */
+export function deleteCountdown(countdownId) {
+  return commitCountdownsMutation(() => {
+    const prevLen = countdowns.length;
+    countdowns = countdowns.filter((c) => c.id !== countdownId);
+    if (countdowns.length === prevLen) {
+      return { ok: false, error: "Countdown was already deleted" };
+    }
+    return { ok: true };
   });
 }

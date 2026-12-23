@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   CATEGORIES_STORAGE_KEY,
+  COUNTDOWNS_STORAGE_KEY,
   HABIT_DEFAULT_COLOR,
   HABITS_STORAGE_KEY,
   MEMENTO_CONFIG_STORAGE_KEY,
@@ -13,17 +14,21 @@ import {
 import {
   addCategory,
   convertTaskToSubtask,
+  createCountdown,
   createHabit,
   createSubtask,
   createTask,
   createWorkspace,
   cycleHabitDayStatus,
   deleteCategory,
+  deleteCountdown,
   deleteHabit,
   deleteWorkspace,
   exportState,
   getActiveWorkspaceId,
   getCategories,
+  getCountdownById,
+  getCountdowns,
   getHabitById,
   getHabits,
   getMementoConfig,
@@ -41,6 +46,7 @@ import {
   setActiveWorkspace,
   setReorderMode,
   toggleCategoryCollapsed,
+  updateCountdown,
   updateHabit,
   updateMementoConfig,
   updateSubtask,
@@ -485,4 +491,95 @@ test("habit chains CRUD, normalization, status cycling, backup compatibility, an
   assert.equal(deleteHabit("missing-id").ok, false);
   assert.equal(deleteHabit(created.habit.id).ok, true);
   assert.equal(getHabits().length, 2);
+});
+
+test("countdowns CRUD, normalization, backup compatibility, and rollback", () => {
+  const storage = resetStore({
+    [COUNTDOWNS_STORAGE_KEY]: JSON.stringify([
+      {
+        id: "c1",
+        title: "  New Year\n2027  ",
+        targetAt: "2027-01-01T00:00",
+      },
+      { id: "c1", title: "Duplicate ID", targetAt: "2026-12-09T09:30" },
+      { id: "c2", title: "   ", targetAt: "2027-01-01T00:00" },
+      { id: "c3", title: "Bad date", targetAt: "2026-02-31T10:00" },
+      { id: "c4", title: "Missing date", targetAt: "" },
+    ]),
+  });
+
+  assert.equal(getCountdowns().length, 2);
+  assert.equal(getCountdowns()[0].title, "New Year 2027");
+  assert.equal(getCountdowns()[0].targetAt, "2027-01-01T00:00");
+  assert.notEqual(getCountdowns()[0].id, getCountdowns()[1].id);
+
+  assert.equal(
+    createCountdown({ title: "  ", targetAt: "2027-01-01T00:00" }).ok,
+    false,
+  );
+  assert.equal(
+    createCountdown({ title: "Launch", targetAt: "2026-02-31T12:00" }).ok,
+    false,
+  );
+  const created = createCountdown({
+    title: "Launch Day",
+    targetAt: "2027-05-15T14:30",
+  });
+  assert.equal(created.ok, true);
+  assert.equal(created.countdown.title, "Launch Day");
+  assert.equal(created.countdown.targetAt, "2027-05-15T14:30");
+
+  assert.equal(
+    updateCountdown(created.countdown.id, { title: "  " }).ok,
+    false,
+  );
+  assert.equal(
+    updateCountdown(created.countdown.id, { targetAt: "invalid" }).ok,
+    false,
+  );
+  assert.equal(
+    updateCountdown(created.countdown.id, {
+      title: "Product Launch",
+      targetAt: "2027-06-01T09:00",
+    }).ok,
+    true,
+  );
+  assert.equal(getCountdownById(created.countdown.id).title, "Product Launch");
+  assert.equal(
+    getCountdownById(created.countdown.id).targetAt,
+    "2027-06-01T09:00",
+  );
+
+  // Backup round-trip and legacy compatibility.
+  const backup = exportState();
+  assert.equal(backup.countdowns.length, 3);
+
+  const { countdowns: _omitted, ...legacyBackup } = backup;
+  assert.equal(importState(legacyBackup).ok, true);
+  assert.equal(getCountdowns().length, 0);
+
+  assert.equal(importState(backup).ok, true);
+  assert.equal(getCountdowns().length, 3);
+  assert.equal(
+    getCountdownById(created.countdown.id).targetAt,
+    "2027-06-01T09:00",
+  );
+
+  // Storage failure rolls back in-memory countdown state.
+  storage.setFailKey(COUNTDOWNS_STORAGE_KEY);
+  assert.equal(
+    createCountdown({ title: "Rollback", targetAt: "2027-01-01T00:00" }).ok,
+    false,
+  );
+  assert.equal(getCountdowns().length, 3);
+  assert.equal(
+    updateCountdown(created.countdown.id, { title: "Should rollback" }).ok,
+    false,
+  );
+  assert.equal(getCountdownById(created.countdown.id).title, "Product Launch");
+  storage.setFailKey(null);
+
+  assert.equal(deleteCountdown("missing-id").ok, false);
+  assert.equal(deleteCountdown(created.countdown.id).ok, true);
+  assert.equal(getCountdowns().length, 2);
 });

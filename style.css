@@ -1542,6 +1542,233 @@ body.is-dragging {
   }
 }
 
+/* Countdowns & Elapsed Timer view */
+.countdowns-view {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - 32px - env(safe-area-inset-bottom));
+  background-image:
+    radial-gradient(36rem 18rem at 12% 0%, rgba(124, 58, 237, 0.11), transparent 62%),
+    radial-gradient(34rem 18rem at 88% 100%, rgba(217, 119, 6, 0.11), transparent 62%);
+}
+
+@media (min-width: 520px) {
+  .countdowns-view {
+    min-height: calc(100dvh - 66px - env(safe-area-inset-bottom));
+  }
+}
+
+.countdowns-list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.countdowns-list .empty {
+  margin: 16px 14px;
+}
+
+.countdown-band {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  padding: 26px 16px;
+  background: rgba(24, 24, 27, 0.72);
+  border-top: 1px solid rgba(39, 39, 42, 0.9);
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease;
+}
+
+.countdown-band:first-child {
+  border-top: 0;
+}
+
+.countdown-band:hover {
+  background: rgba(31, 32, 41, 0.85);
+}
+
+.countdown-band:active {
+  background: rgba(36, 37, 48, 0.95);
+}
+
+.countdown-band:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+
+.countdown-band-inner {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.countdown-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+@keyframes countdownSoftPulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.8);
+  }
+}
+
+.countdown-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.025em;
+}
+
+.countdown-status-pill.is-upcoming {
+  background: rgba(167, 139, 250, 0.15);
+  color: #c4b5fd;
+}
+
+.countdown-status-pill.is-past {
+  background: rgba(251, 191, 36, 0.15);
+  color: #fcd34d;
+}
+
+.countdown-status-pill.is-now {
+  background: rgba(52, 211, 153, 0.15);
+  color: #6ee7b7;
+}
+
+.countdown-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  animation: countdownSoftPulse 2.2s ease-in-out infinite;
+}
+
+.countdown-status-pill.is-upcoming .countdown-live-dot {
+  background: #8b5cf6;
+}
+
+.countdown-status-pill.is-past .countdown-live-dot {
+  background: #f59e0b;
+}
+
+.countdown-status-pill.is-now .countdown-live-dot {
+  background: #10b981;
+}
+
+.countdown-title {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.18;
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.025em;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.countdown-date {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.35;
+  font-weight: var(--weight-medium);
+  color: var(--muted);
+}
+
+.countdown-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-radius: 16px;
+  padding: 18px 0;
+  text-align: center;
+}
+
+.countdown-grid.is-upcoming {
+  background: rgba(167, 139, 250, 0.07);
+  border: 1px solid rgba(167, 139, 250, 0.15);
+}
+
+.countdown-grid.is-past {
+  background: rgba(251, 191, 36, 0.07);
+  border: 1px solid rgba(251, 191, 36, 0.15);
+}
+
+.countdown-grid.is-now {
+  background: rgba(52, 211, 153, 0.08);
+  border: 1px solid rgba(52, 211, 153, 0.2);
+}
+
+.countdown-unit {
+  padding: 0 6px;
+  min-width: 0;
+  border-left: 1px solid rgba(39, 39, 42, 0.9);
+}
+
+.countdown-unit:first-child {
+  border-left: 0;
+}
+
+.countdown-unit-val {
+  font-size: clamp(22px, 6.4vw, 30px);
+  line-height: 1.1;
+  font-weight: var(--weight-heavy);
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.countdown-grid.is-upcoming .countdown-unit-val.is-days {
+  color: #a78bfa;
+}
+
+.countdown-grid.is-past .countdown-unit-val.is-days {
+  color: #fbbf24;
+}
+
+.countdown-grid.is-now .countdown-unit-val.is-days {
+  color: #34d399;
+}
+
+.countdown-unit-label {
+  margin-top: 6px;
+  font-size: 10px;
+  line-height: 1.2;
+  font-weight: var(--weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+
+.countdown-datetime-input {
+  width: 100%;
+  font-size: 15px;
+  font-weight: var(--weight-semibold);
+  color: var(--text);
+  padding: 4px 0;
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .countdown-live-dot {
+    animation: none;
+  }
+}
+
 /* Memento mori timeline view & cards */
 .mori-view {
   display: flex;
