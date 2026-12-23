@@ -91,13 +91,21 @@ export function renderCountdownCardHTML(countdown, nowMs = Date.now()) {
   const dateText = formatCountdownDateTime(countdown.targetAt);
   const stateClass = STATE_META[parts.state].className;
 
-  return `<article class="countdown-card" role="button" tabindex="0" data-countdown-id="${esc(countdown.id)}" aria-label="${esc(`${countdown.title}, ${dateText}. Tap for options`)}">
+  return `<article class="countdown-card ${stateClass}" data-countdown-id="${esc(countdown.id)}">
     <div class="countdown-card-inner">
-      <div class="countdown-head">
+      <div class="countdown-card-top">
         <span class="countdown-status-pill ${stateClass}">
           <span class="countdown-live-dot" aria-hidden="true"></span>
           <span class="countdown-status-label">${esc(parts.statusLabel)}</span>
         </span>
+        <button
+          class="icon-btn countdown-card-menu-btn"
+          type="button"
+          aria-label="${esc(`Options for ${countdown.title}`)}"
+          aria-haspopup="dialog"
+        >⋮</button>
+      </div>
+      <div class="countdown-head">
         <h2 class="countdown-title">${esc(countdown.title)}</h2>
         <p class="countdown-date">${esc(dateText)}</p>
       </div>
@@ -135,6 +143,7 @@ function tickCountdowns(nowMs = Date.now()) {
     const parts = computeCountdownParts(ref.targetAt, nowMs);
     if (!parts) continue;
 
+    applyStateClass(ref.card, parts.state);
     applyStateClass(ref.statusPill, parts.state);
     applyStateClass(ref.grid, parts.state);
     if (ref.statusLabel) ref.statusLabel.textContent = parts.statusLabel;
@@ -171,6 +180,7 @@ function renderAllCountdowns(nowMs = Date.now()) {
         if (!countdown) return null;
         return {
           targetAt: countdown.targetAt,
+          card: cardEl,
           statusPill: cardEl.querySelector(".countdown-status-pill"),
           statusLabel: cardEl.querySelector(".countdown-status-label"),
           grid: cardEl.querySelector(".countdown-grid"),

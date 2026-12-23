@@ -31,6 +31,14 @@ let formState = {
 let onDataChangedCallback = null;
 let submitLocked = false;
 
+function normalizeDateTimeValue(raw) {
+  const val = String(raw ?? "").trim();
+  const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(
+    val,
+  );
+  return match ? match[1] : val;
+}
+
 function syncTitlePreview(title) {
   const previewEl = $("countdownFormTitlePreview");
   const countEl = $("countdownFormTitleCount");
@@ -107,7 +115,8 @@ export function initCountdownSheet(onDataChanged) {
       placeholder: "Event name",
       max: NAME_MAX,
       multiline: false,
-      required: false,
+      required: true,
+      emptyMsg: "Enter an event name",
       onApply: (val) => {
         formState.title = val;
         syncTitlePreview(val);
@@ -122,10 +131,13 @@ export function initCountdownSheet(onDataChanged) {
       const cleanTitle = normalizeSingleLine(formState.title, NAME_MAX);
       if (!cleanTitle) {
         toast("Enter an event name");
+        $("countdownFormTitleBtn")?.click();
         return;
       }
 
-      const targetAt = $("countdownFormDateInput")?.value || "";
+      const targetAt = normalizeDateTimeValue(
+        $("countdownFormDateInput")?.value || "",
+      );
       if (parseLocalInput(targetAt) == null) {
         toast("Select an event date and time");
         $("countdownFormDateInput")?.focus();

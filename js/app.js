@@ -1301,8 +1301,11 @@ function bindCountdownEvents() {
 
   const openActionsForCard = (card) => {
     const countdownId = card?.dataset.countdownId;
-    if (!countdownId || !getCountdownById(countdownId)) return;
+    const countdown = countdownId ? getCountdownById(countdownId) : null;
+    if (!countdown) return;
     selectedCountdownId = countdownId;
+    const titleEl = $("countdownActionsTitle");
+    if (titleEl) titleEl.textContent = countdown.title;
     openTray("countdownActionsSheet", {
       onClose: () => {
         selectedCountdownId = null;
@@ -1317,6 +1320,7 @@ function bindCountdownEvents() {
 
   listEl.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" && e.key !== " ") return;
+    if (e.target.closest("button")) return;
     const card = e.target.closest(".countdown-card");
     if (!card) return;
     e.preventDefault();

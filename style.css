@@ -1590,14 +1590,37 @@ body.is-dragging {
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
+}
+
+.countdown-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.countdown-card-menu-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  font-size: 16px;
+  color: var(--muted);
+}
+
+.countdown-card-menu-btn:hover {
+  color: var(--text);
+  background: var(--surface3);
+  border-color: var(--line-strong);
 }
 
 .countdown-head {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
+  gap: 4px;
+  min-width: 0;
 }
 
 @keyframes countdownSoftPulse {
@@ -1679,7 +1702,8 @@ body.is-dragging {
 
 .countdown-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: minmax(max-content, 1fr) repeat(3, minmax(0, 1fr));
+  align-items: stretch;
   border-radius: 12px;
   padding: 14px 0;
   text-align: center;
@@ -1701,7 +1725,10 @@ body.is-dragging {
 }
 
 .countdown-unit {
-  padding: 0 4px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 6px;
   min-width: 0;
   border-left: 1px solid var(--line);
 }
@@ -1711,13 +1738,13 @@ body.is-dragging {
 }
 
 .countdown-unit-val {
-  font-size: clamp(20px, 5.8vw, 26px);
+  font-size: clamp(18px, 5vw, 25px);
   line-height: 1.1;
   font-weight: var(--weight-heavy);
   letter-spacing: -0.025em;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   color: var(--text);
-  overflow-wrap: anywhere;
 }
 
 .countdown-grid.is-upcoming .countdown-unit-val.is-days {
@@ -1744,10 +1771,12 @@ body.is-dragging {
 
 .countdown-datetime-input {
   width: 100%;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: var(--weight-semibold);
   color: var(--text);
   padding: 4px 0;
+  min-height: 28px;
+  cursor: pointer;
   color-scheme: dark;
 }
 

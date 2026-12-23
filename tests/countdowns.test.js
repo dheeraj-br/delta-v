@@ -14,9 +14,14 @@ import {
 } from "../js/countdowns.js";
 import {
   createCountdown,
+  getCountdownById,
   loadState,
   setActiveWorkspace,
 } from "../js/store.js";
+import {
+  initCountdownSheet,
+  openEditCountdownSheet,
+} from "../js/sheets/countdownSheet.js";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -81,7 +86,9 @@ test("formatCountdownDateTime and renderCountdownCardHTML format date+time and e
     },
     nowMs,
   );
-  assert.match(html, /class="countdown-card"/);
+  assert.match(html, /class="countdown-card is-upcoming"/);
+  assert.match(html, /class="icon-btn countdown-card-menu-btn"/);
+  assert.match(html, /Options for Launch &lt;Alpha&gt; &amp; &quot;Beta&quot;/);
   assert.match(html, /data-countdown-id="cd-1"/);
   assert.match(html, /Launch &lt;Alpha&gt; &amp; &quot;Beta&quot;/);
   assert.match(html, /Counting Down To/);
@@ -111,6 +118,7 @@ test("index.html places 'Countdowns' under reorder layout and defines countdowns
     "closeCountdownsMenuSheet",
     "countdownsAddBtn",
     "countdownActionsSheet",
+    "countdownActionsTitle",
     "closeCountdownActionsSheet",
     "countdownEditBtn",
     "countdownDeleteBtn",
@@ -161,5 +169,85 @@ test("countdowns view lifecycle renders empty state, upcoming/past bands, and cl
     assert.equal(listEl.innerHTML, "");
   } finally {
     globalThis.document = prevDoc;
+  }
+});
+
+test("countdown edit sheet prefills fields, normalizes datetime seconds, and updates store", () => {
+  globalThis.localStorage = createMemoryStorage();
+  setActiveWorkspace(null);
+  loadState();
+
+  const created = createCountdown({
+    title: "Initial Event",
+    targetAt: "2027-06-01T10:30",
+  });
+  assert.equal(created.ok, true);
+
+  const listeners = new Map();
+  const makeEl = (extra = {}) => ({
+    textContent: "",
+    value: "",
+    classList: {
+      add: () => {},
+      remove: () => {},
+      toggle: () => {},
+      contains: () => false,
+    },
+    setAttribute: () => {},
+    hasAttribute: () => false,
+    closest: () => null,
+    focus: () => {},
+    addEventListener: (ev, fn) => listeners.set(ev, fn),
+    querySelector: () => makeEl(),
+    ...extra,
+  });
+
+  const elements = new Map([
+    ["countdownFormSheet", makeEl()],
+    ["closeCountdownFormSheet", makeEl()],
+    ["countdownFormTitleBtn", makeEl()],
+    ["saveCountdownFormBtn", makeEl()],
+    ["countdownFormSheetTitle", makeEl()],
+    ["countdownFormTitlePreview", makeEl()],
+    ["countdownFormTitleCount", makeEl()],
+    ["countdownFormDateInput", makeEl()],
+  ]);
+  const saveListeners = new Map();
+  elements.get("saveCountdownFormBtn").addEventListener = (ev, fn) =>
+    saveListeners.set(ev, fn);
+
+  const prevDoc = globalThis.document;
+  const prevHTMLElement = globalThis.HTMLElement;
+  globalThis.HTMLElement = class {};
+  globalThis.document = {
+    getElementById: (id) => elements.get(id) || null,
+    querySelector: () => null,
+    addEventListener: () => {},
+    activeElement: null,
+  };
+
+  let changedCount = 0;
+  try {
+    initCountdownSheet(() => {
+      changedCount += 1;
+    });
+    const opened = openEditCountdownSheet(created.countdown.id);
+    assert.equal(opened, true);
+    assert.equal(elements.get("countdownFormSheetTitle").textContent, "Edit countdown");
+    assert.equal(elements.get("countdownFormTitlePreview").textContent, "Initial Event");
+    assert.equal(elements.get("countdownFormDateInput").value, "2027-06-01T10:30");
+    assert.equal(elements.get("saveCountdownFormBtn").textContent, "Save");
+
+    // Simulate browser returning seconds in datetime-local input value.
+    elements.get("countdownFormDateInput").value = "2028-02-15T18:45:00";
+    saveListeners.get("click")?.();
+
+    const updated = getCountdownById(created.countdown.id);
+    assert.equal(updated.title, "Initial Event");
+    assert.equal(updated.targetAt, "2028-02-15T18:45");
+    assert.equal(changedCount, 1);
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.HTMLElement = prevHTMLElement;
   }
 });
