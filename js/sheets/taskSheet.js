@@ -26,8 +26,8 @@ import {
   normalizeMultiline,
   normalizeSingleLine,
   parseLocalInput,
+  syncFieldPreview,
   toLocalInput,
-  updateCharCount,
   validateParentAgainstSubtasks,
   validateStartEnd,
   validateSubtaskAgainstParent,
@@ -124,18 +124,7 @@ function setPickerText(textId, valueStr) {
 
 /** Update a clickable name/description preview box and its live character counter. */
 function setFieldPreview(previewId, countId, value, placeholder, max) {
-  const previewEl = $(previewId);
-  const countEl = $(countId);
-  const text = String(value ?? "");
-
-  if (text.trim()) {
-    previewEl.textContent = text;
-    previewEl.classList.remove("empty-val");
-  } else {
-    previewEl.textContent = placeholder;
-    previewEl.classList.add("empty-val");
-  }
-  updateCharCount(countEl, text, max);
+  syncFieldPreview($(previewId), $(countId), value, placeholder, max);
 }
 
 /** Refresh dynamic category chips if the task form sheet is currently open. */

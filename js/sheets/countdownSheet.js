@@ -15,8 +15,8 @@ import {
   $,
   normalizeSingleLine,
   parseLocalInput,
+  syncFieldPreview,
   toLocalInput,
-  updateCharCount,
 } from "../utils.js";
 import { openTextPopoutSheet, toast } from "./modalSheets.js";
 import { bindTrayClose, closeTray, openTray } from "./trayManager.js";
@@ -40,18 +40,13 @@ function normalizeDateTimeValue(raw) {
 }
 
 function syncTitlePreview(title) {
-  const previewEl = $("countdownFormTitlePreview");
-  const countEl = $("countdownFormTitleCount");
-  const text = String(title ?? "");
-
-  if (text.trim()) {
-    previewEl.textContent = text;
-    previewEl.classList.remove("empty-val");
-  } else {
-    previewEl.textContent = "Tap to enter event name…";
-    previewEl.classList.add("empty-val");
-  }
-  updateCharCount(countEl, text, NAME_MAX);
+  syncFieldPreview(
+    $("countdownFormTitlePreview"),
+    $("countdownFormTitleCount"),
+    title,
+    "Tap to enter event name…",
+    NAME_MAX,
+  );
 }
 
 function openCountdownForm() {

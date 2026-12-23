@@ -4,7 +4,7 @@
  */
 
 import { getTasks } from "./store.js";
-import { $, esc, parseLocalInput, shiftDay, toDayStr } from "./utils.js";
+import { $, esc, pad2, parseLocalInput, shiftDay, toDayStr } from "./utils.js";
 
 const DAILY_WINDOW_DAYS = 7;
 
@@ -13,10 +13,6 @@ let isActive = false;
 let selectedMonthlyIdx = null;
 let lastMonthlyStats = null;
 let resizeObserver = null;
-
-function pad2(value) {
-  return String(value).padStart(2, "0");
-}
 
 function formatDailyAxisLabel(dayStr) {
   const [y, m, d] = dayStr.split("-").map(Number);

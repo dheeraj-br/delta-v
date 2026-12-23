@@ -8,7 +8,7 @@ import {
   DRAG_HANDLE_ICON,
 } from "./constants.js";
 import { getCountdowns } from "./store.js";
-import { $, esc, parseLocalInput } from "./utils.js";
+import { $, esc, pad2, parseLocalInput } from "./utils.js";
 
 const STATE_META = Object.freeze({
   upcoming: Object.freeze({
@@ -30,10 +30,6 @@ let visibilityBound = false;
 let isActive = false;
 let tickIntervalId = null;
 let mountedCards = [];
-
-function pad2(value) {
-  return String(value).padStart(2, "0");
-}
 
 /** Format a local `YYYY-MM-DDTHH:mm` target timestamp into short date + time text. */
 export function formatCountdownDateTime(targetAt) {

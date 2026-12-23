@@ -344,4 +344,9 @@ test("all top-level view sections start hidden and .app avoids redundant bottom 
   const moriBlock = css.match(/\.mori-view\s*\{[\s\S]*?\}/)?.[0] || "";
   assert.match(moriBlock, /flex:\s*1/);
   assert.doesNotMatch(moriBlock, /100dvh/);
+
+  const sheetBlock = css.match(/\.sheet\s*\{[\s\S]*?\}/)?.[0] || "";
+  assert.doesNotMatch(sheetBlock, /max-width:\s*430px/);
+  assert.match(css, /@media\s*\(hover:\s*hover\)/);
+  assert.match(css, /\.sheet-menu-item:focus-visible\s*\{[^}]*outline-offset:\s*-2px/);
 });

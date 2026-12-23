@@ -32,6 +32,14 @@
   --red: #ff6b78;
   --pink: #fb7185;
   --green: #5ed394;
+  --amber: #eab348;
+  --coral: #f2855e;
+  --brand-pink: #ff5f7e;
+  --brand-purple: #d45cff;
+  --brand-blue: #558bff;
+  --brand-mint: #47e5b8;
+  --scrollbar: #2c3144;
+  --scrollbar-hover: #434b66;
   --toast-bg: #252a38;
 }
 
@@ -51,7 +59,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   scrollbar-width: thin;
-  scrollbar-color: #2c3144 transparent;
+  scrollbar-color: var(--scrollbar) transparent;
 }
 
 ::-webkit-scrollbar {
@@ -62,11 +70,11 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #2c3144;
+  background: var(--scrollbar);
   border-radius: 99px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #434b66;
+  background: var(--scrollbar-hover);
 }
 
 button,
@@ -114,10 +122,16 @@ input[type="checkbox"]:focus-visible,
   border-radius: 10px;
 }
 
-#catNameInput:focus-visible {
+#catNameInput:focus-visible,
+.popout-text-input:focus-visible,
+.countdown-datetime-input:focus-visible {
   outline: 2px solid var(--blue);
   outline-offset: 2px;
   border-radius: 6px;
+}
+
+.sheet-menu-item:focus-visible {
+  outline-offset: -2px;
 }
 
 .hidden {
@@ -184,13 +198,19 @@ input[type="checkbox"]:focus-visible,
   font-weight: var(--weight-heavy);
   letter-spacing: -0.03em;
   padding-left: 4px;
-  background: linear-gradient(90deg, #ff5f7e 0%, #d45cff 34%, #558bff 68%, #47e5b8 100%);
+  background: linear-gradient(
+    90deg,
+    var(--brand-pink) 0%,
+    var(--brand-purple) 34%,
+    var(--brand-blue) 68%,
+    var(--brand-mint) 100%
+  );
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
   filter:
-    drop-shadow(0 0 10px #d45cffaa)
-    drop-shadow(0 0 22px #558bff88);
+    drop-shadow(0 0 10px color-mix(in srgb, var(--brand-purple) 67%, transparent))
+    drop-shadow(0 0 22px color-mix(in srgb, var(--brand-blue) 53%, transparent));
 }
 
 /* Dedicated task/subtask detail view */
@@ -1364,9 +1384,11 @@ body.is-dragging {
   font-weight: var(--weight-bold);
 }
 
-.habit-chain-node:hover:not(:disabled) {
-  transform: translateY(-1.5px);
-  filter: brightness(1.14);
+@media (hover: hover) {
+  .habit-chain-node:hover:not(:disabled) {
+    transform: translateY(-1.5px);
+    filter: brightness(1.14);
+  }
 }
 
 .habit-chain-node:active:not(:disabled) {
@@ -1785,8 +1807,8 @@ body.is-dragging {
   width: 18px;
   height: 18px;
   flex-shrink: 0;
-  color: #47e5b8;
-  filter: drop-shadow(0 0 6px color-mix(in srgb, #47e5b8 55%, transparent));
+  color: var(--brand-mint);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--brand-mint) 55%, transparent));
 }
 
 .mori-timelines {
@@ -1812,10 +1834,10 @@ body.is-dragging {
 .mori-card {
   --mori-ribbon-gradient: linear-gradient(
     90deg,
-    #47e5b8 0%,
-    #558bff 34%,
-    #d45cff 68%,
-    #ff5f7e 100%
+    var(--brand-mint) 0%,
+    var(--brand-blue) 34%,
+    var(--brand-purple) 68%,
+    var(--brand-pink) 100%
   );
   flex-shrink: 0;
   width: 100%;
@@ -2094,10 +2116,12 @@ body.is-dragging {
   font-size: clamp(9.5px, 2.6vw, 11px);
 }
 
-.mori-preset-btn:hover {
-  color: var(--text);
-  background: var(--surface2);
-  border-color: var(--line-strong);
+@media (hover: hover) {
+  .mori-preset-btn:hover {
+    color: var(--text);
+    background: var(--surface2);
+    border-color: var(--line-strong);
+  }
 }
 
 .mori-preset-btn:active {
@@ -2153,8 +2177,8 @@ body.is-dragging {
 /* Todo list stats view & comparison graphs */
 .stats-view {
   --stats-green: var(--green);
-  --stats-amber: #eab348;
-  --stats-coral: #f2855e;
+  --stats-amber: var(--amber);
+  --stats-coral: var(--coral);
   --stats-red: var(--red);
   display: flex;
   flex-direction: column;
@@ -2287,7 +2311,7 @@ body.is-dragging {
 }
 
 .stats-daily-row {
-  padding: 10px 14px;
+  padding: 9px 14px;
   border-top: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
   transition: background-color 0.15s ease;
 }
@@ -2297,7 +2321,7 @@ body.is-dragging {
 }
 
 .stats-daily-row:last-child {
-  padding-bottom: 14px;
+  padding-bottom: 13px;
 }
 
 .stats-daily-row:hover {
@@ -2901,7 +2925,6 @@ body.is-dragging {
 
 .sheet {
   width: 100%;
-  max-width: 430px;
   background: var(--surface);
   border-bottom: 1px solid var(--line-sheet);
   border-radius: 0 0 22px 22px;
@@ -2911,7 +2934,7 @@ body.is-dragging {
   box-shadow: 0 16px 60px #000b;
   animation: sheetDown 0.18s ease-out;
   scrollbar-width: thin;
-  scrollbar-color: #2f3548 transparent;
+  scrollbar-color: var(--scrollbar) transparent;
 }
 
 .sheet:focus {
@@ -2920,6 +2943,7 @@ body.is-dragging {
 
 @media (min-width: 520px) {
   .sheet {
+    max-width: 430px;
     border-left: 1px solid var(--line-sheet);
     border-right: 1px solid var(--line-sheet);
   }
@@ -3179,4 +3203,22 @@ body.is-dragging {
 .toast.show {
   opacity: 1;
   transform: translate(-50%, -50%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet,
+  .comment-animate-in,
+  .comment-like-btn.just-liked .heart-icon {
+    animation: none;
+  }
+
+  .btn,
+  .icon-btn,
+  .section-chevron,
+  .workspace-card,
+  .sheet-menu-item,
+  .data-usage-fill,
+  .toast {
+    transition: none;
+  }
 }

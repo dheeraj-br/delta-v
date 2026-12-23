@@ -124,14 +124,52 @@ function safeDecodeURIComponent(segment) {
   }
 }
 
+/** Build a normalized route descriptor with all fields present. */
+function makeRoute({
+  type = "list",
+  taskId = null,
+  subId = null,
+  workspaceId = null,
+  habitId = null,
+} = {}) {
+  return { type, taskId, subId, workspaceId, habitId };
+}
+
 /** Current active route descriptor (`list` | `task` | `sub` | `stats` | `workspaces` | `ws` | `ws-task` | `ws-sub` | `habits` | `habit` | `countdowns` | `memento`). */
-let activeRoute = {
-  type: "list",
-  taskId: null,
-  subId: null,
-  workspaceId: null,
-  habitId: null,
-};
+let activeRoute = makeRoute();
+
+const MENU_TRIGGER_IDS = [
+  "menuBtn",
+  "menuUtilitiesBtn",
+  "detailMenuBtn",
+  "workspacesMenuBtn",
+  "habitsMenuBtn",
+  "habitDetailMenuBtn",
+  "countdownsMenuBtn",
+  "mementoMenuBtn",
+];
+
+/** Collapse `aria-expanded` across every header/menu dialog trigger. */
+function resetMenuExpanded() {
+  for (const id of MENU_TRIGGER_IDS) {
+    $(id)?.setAttribute("aria-expanded", "false");
+  }
+}
+
+/** Bind a menu trigger button to open a tray while keeping `aria-expanded` synced. */
+function bindMenuTrayButton(btnId, trayId, { guard = null, beforeOpen = null, returnFocusEl = null } = {}) {
+  const btn = $(btnId);
+  if (!btn) return;
+  btn.addEventListener("click", () => {
+    if (guard && !guard()) return;
+    beforeOpen?.();
+    btn.setAttribute("aria-expanded", "true");
+    openTray(trayId, {
+      ...(returnFocusEl ? { returnFocusEl } : {}),
+      onClose: () => btn.setAttribute("aria-expanded", "false"),
+    });
+  });
+}
 let selectedCountdownId = null;
 let deletingItem = false;
 let importingBackup = false;
@@ -645,13 +683,7 @@ function openDetailView(item, { isSub }) {
 /** Activate `#workspacesView` and reset scope to main. */
 function openWorkspacesListView() {
   setActiveWorkspace(null);
-  activeRoute = {
-    type: "workspaces",
-    taskId: null,
-    subId: null,
-    workspaceId: null,
-    habitId: null,
-  };
+  activeRoute = makeRoute({ type: "workspaces" });
   renderDetailContent(null, { resetCollapse: true, resetComposer: true });
   showView("workspacesView");
   renderWorkspaceList($("workspacesList"));
@@ -660,14 +692,9 @@ function openWorkspacesListView() {
 
 /** Activate `#habitsView` and reset scope to main. */
 function openHabitsListView() {
+  deactivateHabitTrackerView();
   setActiveWorkspace(null);
-  activeRoute = {
-    type: "habits",
-    taskId: null,
-    subId: null,
-    workspaceId: null,
-    habitId: null,
-  };
+  activeRoute = makeRoute({ type: "habits" });
   renderDetailContent(null, { resetCollapse: true, resetComposer: true });
   showView("habitsView");
   renderHabitList($("habitsList"));
@@ -678,14 +705,7 @@ function openHabitsListView() {
 function syncRoute() {
   cancelActiveDrag();
   closeAllTrays();
-  $("menuBtn").setAttribute("aria-expanded", "false");
-  $("menuUtilitiesBtn")?.setAttribute("aria-expanded", "false");
-  $("detailMenuBtn").setAttribute("aria-expanded", "false");
-  $("workspacesMenuBtn").setAttribute("aria-expanded", "false");
-  $("habitsMenuBtn")?.setAttribute("aria-expanded", "false");
-  $("habitDetailMenuBtn")?.setAttribute("aria-expanded", "false");
-  $("countdownsMenuBtn")?.setAttribute("aria-expanded", "false");
-  $("mementoMenuBtn")?.setAttribute("aria-expanded", "false");
+  resetMenuExpanded();
 
   const hash = location.hash;
 
@@ -704,12 +724,7 @@ function syncRoute() {
 
   if (hash === "#stats") {
     setActiveWorkspace(null);
-    activeRoute = {
-      type: "stats",
-      taskId: null,
-      subId: null,
-      workspaceId: null,
-    };
+    activeRoute = makeRoute({ type: "stats" });
     renderDetailContent(null, { resetCollapse: true, resetComposer: true });
     showView("statsView");
     activateStatsView();
@@ -731,12 +746,7 @@ function syncRoute() {
 
   if (hash === "#memento-mori") {
     setActiveWorkspace(null);
-    activeRoute = {
-      type: "memento",
-      taskId: null,
-      subId: null,
-      workspaceId: null,
-    };
+    activeRoute = makeRoute({ type: "memento" });
     renderDetailContent(null, { resetCollapse: true, resetComposer: true });
     showView("mementoView");
     activateMementoView();
@@ -746,13 +756,7 @@ function syncRoute() {
 
   if (hash === "#countdowns") {
     setActiveWorkspace(null);
-    activeRoute = {
-      type: "countdowns",
-      taskId: null,
-      subId: null,
-      workspaceId: null,
-      habitId: null,
-    };
+    activeRoute = makeRoute({ type: "countdowns" });
     renderDetailContent(null, { resetCollapse: true, resetComposer: true });
     showView("countdownsView");
     activateCountdownsView();
@@ -770,13 +774,7 @@ function syncRoute() {
     const habitId = safeDecodeURIComponent(hash.slice(7));
     const habit = habitId != null ? getHabitById(habitId) : null;
     if (habit) {
-      activeRoute = {
-        type: "habit",
-        taskId: null,
-        subId: null,
-        workspaceId: null,
-        habitId,
-      };
+      activeRoute = makeRoute({ type: "habit", habitId });
       renderDetailContent(null, { resetCollapse: true, resetComposer: true });
       showView("habitDetailView");
       activateHabitTrackerView(habitId);
@@ -810,12 +808,7 @@ function syncRoute() {
   if (hash.startsWith("#ws=")) {
     const workspaceId = safeDecodeURIComponent(hash.slice(4));
     if (workspaceId && setActiveWorkspace(workspaceId)) {
-      activeRoute = {
-        type: "ws",
-        taskId: null,
-        subId: null,
-        workspaceId,
-      };
+      activeRoute = makeRoute({ type: "ws", workspaceId });
       renderDetailContent(null, { resetCollapse: true, resetComposer: true });
       syncListScopeUI();
       syncReorderUI();
@@ -838,7 +831,7 @@ function syncRoute() {
       if (workspaceId && taskId != null && subId != null && setActiveWorkspace(workspaceId)) {
         const { task, sub } = getSubtaskById(taskId, subId);
         if (task && sub) {
-          activeRoute = { type: "ws-sub", taskId, subId, workspaceId };
+          activeRoute = makeRoute({ type: "ws-sub", taskId, subId, workspaceId });
           openDetailView(sub, { isSub: true });
           return;
         }
@@ -860,7 +853,7 @@ function syncRoute() {
       if (workspaceId && taskId != null && setActiveWorkspace(workspaceId)) {
         const task = getTaskById(taskId);
         if (task) {
-          activeRoute = { type: "ws-task", taskId, subId: null, workspaceId };
+          activeRoute = makeRoute({ type: "ws-task", taskId, workspaceId });
           openDetailView(task, { isSub: false });
           return;
         }
@@ -884,7 +877,7 @@ function syncRoute() {
       if (taskId != null && subId != null) {
         const { task, sub } = getSubtaskById(taskId, subId);
         if (task && sub) {
-          activeRoute = { type: "sub", taskId, subId, workspaceId: null };
+          activeRoute = makeRoute({ type: "sub", taskId, subId });
           openDetailView(sub, { isSub: true });
           return;
         }
@@ -894,7 +887,7 @@ function syncRoute() {
     const taskId = safeDecodeURIComponent(hash.slice(6));
     const task = taskId != null ? getTaskById(taskId) : null;
     if (task) {
-      activeRoute = { type: "task", taskId, subId: null, workspaceId: null };
+      activeRoute = makeRoute({ type: "task", taskId });
       openDetailView(task, { isSub: false });
       return;
     }
@@ -904,12 +897,13 @@ function syncRoute() {
   if (hash && hash !== "#") {
     history.replaceState(null, "", "#");
   }
-  activeRoute = { type: "list", taskId: null, subId: null, workspaceId: null };
+  activeRoute = makeRoute();
   renderDetailContent(null, { resetCollapse: true, resetComposer: true });
   syncListScopeUI();
   syncReorderUI();
   renderTaskList($("list"));
   showView("listView");
+  window.scrollTo(0, 0);
 }
 
 /** Bind header actions, main menu, utilities sub-menu tray, and inner-page menu handlers. */
@@ -937,28 +931,22 @@ function bindMenus() {
   });
 
   // Home ellipsis menu.
-  $("menuBtn").addEventListener("click", () => {
-    if (activeRoute.type === "ws") return;
-    syncListScopeUI();
-    syncDataUsageUI();
-    $("menuBtn").setAttribute("aria-expanded", "true");
-    openTray("appMenuSheet", {
-      onClose: () => $("menuBtn").setAttribute("aria-expanded", "false"),
-    });
+  bindMenuTrayButton("menuBtn", "appMenuSheet", {
+    guard: () => activeRoute.type !== "ws",
+    beforeOpen: () => {
+      syncListScopeUI();
+      syncDataUsageUI();
+    },
   });
 
   bindTrayClose("appMenuSheet", "closeAppMenuSheet");
   bindTrayClose("utilitiesMenuSheet", "closeUtilitiesMenuSheet");
 
   // Transition cleanly from Menu tray to Utilities tray so no tray lingers behind it.
-  $("menuUtilitiesBtn").addEventListener("click", () => {
-    if (activeRoute.type === "ws") return;
-    closeTray("appMenuSheet");
-    $("menuUtilitiesBtn").setAttribute("aria-expanded", "true");
-    openTray("utilitiesMenuSheet", {
-      returnFocusEl: $("menuBtn"),
-      onClose: () => $("menuUtilitiesBtn").setAttribute("aria-expanded", "false"),
-    });
+  bindMenuTrayButton("menuUtilitiesBtn", "utilitiesMenuSheet", {
+    guard: () => activeRoute.type !== "ws",
+    beforeOpen: () => closeTray("appMenuSheet"),
+    returnFocusEl: $("menuBtn"),
   });
 
   $("menuStatsBtn").addEventListener("click", () => {
@@ -1034,12 +1022,8 @@ function bindMenus() {
   // Inner detail page Back button and ellipsis menu.
   $("backBtn").addEventListener("click", () => navigate(getListRouteHash()));
 
-  $("detailMenuBtn").addEventListener("click", () => {
-    if (!isTaskDetailRoute()) return;
-    $("detailMenuBtn").setAttribute("aria-expanded", "true");
-    openTray("detailMenuSheet", {
-      onClose: () => $("detailMenuBtn").setAttribute("aria-expanded", "false"),
-    });
+  bindMenuTrayButton("detailMenuBtn", "detailMenuSheet", {
+    guard: isTaskDetailRoute,
   });
 
   bindTrayClose("detailMenuSheet", "closeDetailMenuSheet");
@@ -1136,12 +1120,7 @@ function bindWorkspaceEvents() {
 
   $("workspacesBackBtn").addEventListener("click", () => navigate(""));
 
-  $("workspacesMenuBtn").addEventListener("click", () => {
-    $("workspacesMenuBtn").setAttribute("aria-expanded", "true");
-    openTray("workspacesMenuSheet", {
-      onClose: () => $("workspacesMenuBtn").setAttribute("aria-expanded", "false"),
-    });
-  });
+  bindMenuTrayButton("workspacesMenuBtn", "workspacesMenuSheet");
 
   bindTrayClose("workspacesMenuSheet", "closeWorkspacesMenuSheet");
 
@@ -1205,12 +1184,7 @@ function bindHabitEvents() {
 
   $("habitsBackBtn").addEventListener("click", () => navigate(""));
 
-  $("habitsMenuBtn").addEventListener("click", () => {
-    $("habitsMenuBtn").setAttribute("aria-expanded", "true");
-    openTray("habitsMenuSheet", {
-      onClose: () => $("habitsMenuBtn").setAttribute("aria-expanded", "false"),
-    });
-  });
+  bindMenuTrayButton("habitsMenuBtn", "habitsMenuSheet");
 
   bindTrayClose("habitsMenuSheet", "closeHabitsMenuSheet");
 
@@ -1231,13 +1205,8 @@ function bindHabitEvents() {
     navigate("#habits");
   });
 
-  $("habitDetailMenuBtn").addEventListener("click", () => {
-    if (activeRoute.type !== "habit" || !activeRoute.habitId) return;
-    $("habitDetailMenuBtn").setAttribute("aria-expanded", "true");
-    openTray("habitDetailMenuSheet", {
-      onClose: () =>
-        $("habitDetailMenuBtn").setAttribute("aria-expanded", "false"),
-    });
+  bindMenuTrayButton("habitDetailMenuBtn", "habitDetailMenuSheet", {
+    guard: () => activeRoute.type === "habit" && Boolean(activeRoute.habitId),
   });
 
   bindTrayClose("habitDetailMenuSheet", "closeHabitDetailMenuSheet");
@@ -1297,12 +1266,7 @@ function bindCountdownEvents() {
 
   $("countdownsBackBtn").addEventListener("click", () => navigate(""));
 
-  $("countdownsMenuBtn").addEventListener("click", () => {
-    $("countdownsMenuBtn").setAttribute("aria-expanded", "true");
-    openTray("countdownsMenuSheet", {
-      onClose: () => $("countdownsMenuBtn").setAttribute("aria-expanded", "false"),
-    });
-  });
+  bindMenuTrayButton("countdownsMenuBtn", "countdownsMenuSheet");
 
   bindTrayClose("countdownsMenuSheet", "closeCountdownsMenuSheet");
   bindTrayClose("countdownActionsSheet", "closeCountdownActionsSheet");

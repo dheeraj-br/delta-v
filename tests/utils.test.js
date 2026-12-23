@@ -5,9 +5,11 @@ import {
   formatDurationLabel,
   normalizeMultiline,
   normalizeSingleLine,
+  pad2,
   parseLocalInput,
   rangeLabel,
   shiftDay,
+  syncFieldPreview,
   toDayStr,
   toLocalInput,
   validateParentAgainstSubtasks,
@@ -129,4 +131,36 @@ test("validateParentAgainstSubtasks prevents tightening outside existing subtask
   );
   assert.equal(res.valid, false);
   assert.match(res.message, /Draft/);
+});
+
+test("pad2 and syncFieldPreview format padded numbers and field previews consistently", () => {
+  assert.equal(pad2(0), "00");
+  assert.equal(pad2(7), "07");
+  assert.equal(pad2(12), "12");
+
+  const makeClassList = () => {
+    const set = new Set();
+    return {
+      add: (...c) => c.forEach((x) => set.add(x)),
+      remove: (...c) => c.forEach((x) => set.delete(x)),
+      toggle: (c, force) => (force ? set.add(c) : set.delete(c)),
+      contains: (c) => set.has(c),
+    };
+  };
+  const previewEl = { textContent: "", classList: makeClassList() };
+  const countEl = { textContent: "", classList: makeClassList() };
+
+  syncFieldPreview(previewEl, countEl, "   ", "Placeholder", 10);
+  assert.equal(previewEl.textContent, "Placeholder");
+  assert.equal(previewEl.classList.contains("empty-val"), true);
+  assert.equal(countEl.textContent, "3 / 10");
+
+  syncFieldPreview(previewEl, countEl, "Hello!", "Placeholder", 10);
+  assert.equal(previewEl.textContent, "Hello!");
+  assert.equal(previewEl.classList.contains("empty-val"), false);
+  assert.equal(countEl.textContent, "6 / 10");
+  assert.equal(countEl.classList.contains("near"), false);
+
+  syncFieldPreview(previewEl, countEl, "1234567890", "Placeholder", 10);
+  assert.equal(countEl.classList.contains("full"), true);
 });

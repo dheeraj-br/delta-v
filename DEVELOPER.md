@@ -2,14 +2,14 @@ Vibe coded with Gemini Hydrogen
 
 # delta-v Developer & Maintenance Guide
 
-delta-v is a zero-dependency, offline-capable Progressive Web App (PWA) for managing categorized tasks, subtasks, schedules, and comment threads. It runs directly in modern browsers using native ES modules, CSS custom properties, `localStorage`, and a network-first Service Worker.
+delta-v is a zero-dependency, offline-capable Progressive Web App (PWA) for managing categorized tasks, subtasks, segregated workspaces, habit chains, countdown timers, completion analytics, and Memento mori life timelines. It runs directly in modern browsers using native ES modules, CSS custom properties, `localStorage`, and a network-first Service Worker.
 
 ---
 
 ## 1. Technology Stack & Browser Baseline
 
 - **Runtime:** Vanilla HTML5, CSS3, ES2020+ JavaScript Modules (no bundler, transpiler, or runtime dependencies).
-- **Persistence:** Browser `localStorage` (JSON-serialized state with schema normalization and rollback on storage errors), with JSON backup export/import from the home menu.
+- **Persistence:** Browser `localStorage` (JSON-serialized state with schema normalization and rollback on storage errors), with full JSON backup export/import from the home menu.
 - **PWA / Offline:** Web App Manifest (`manifest.webmanifest`) + Service Worker (`sw.js`).
 - **Required Browser Features:**
   - ES Modules (`<script type="module">`)
@@ -23,34 +23,46 @@ delta-v is a zero-dependency, offline-capable Progressive Web App (PWA) for mana
 
 ```text
 todo/
-├── index.html                  # App shell, list/detail views, and shared modal trays
-├── style.css                   # Design tokens, responsive mobile shell, components
+├── index.html                  # App shell, 8 views, and shared top-down modal trays
+├── style.css                   # Design tokens, responsive shell, views, and sheets
 ├── script.js                   # ES module bootstrap entry point (calls startApp)
 ├── sw.js                       # Service Worker (app shell precache + network-first fetch)
 ├── manifest.webmanifest        # PWA install metadata and icon declarations
 ├── DEVELOPER.md                # This guide
-├── images/                     # App icons and future-reserved branding assets
+├── images/                     # App icons and branding assets
 │   ├── favicon.ico
 │   ├── icon-192.png
 │   ├── icon-512.png
 │   └── logo.png
 ├── tests/                      # Built-in Node test suite (`node --test`)
-│   ├── store.test.js           # Store invariants, reorder mode, and write rollback tests
+│   ├── countdowns.test.js      # Bidirectional countdown math, markup, and sheet tests
+│   ├── habits.test.js          # Habit grid math, streaks, rendering, and tap handling
+│   ├── memento.test.js         # Memento mori scales, omen sequence, and header tests
+│   ├── stats.test.js           # Daily/monthly aggregation, bands, and SVG chart tests
+│   ├── store.test.js           # Store invariants, workspaces, backup, and rollback tests
 │   ├── sw.test.js              # Service worker precache completeness check
-│   └── utils.test.js           # Formatting and schedule validation unit tests
+│   ├── ui.test.js              # Shell visibility, tray manager, and comments markup tests
+│   └── utils.test.js           # Formatting, preview sync, and schedule validation tests
 └── js/
-    ├── constants.js            # Storage keys, char limits, reserved tokens, color palette
-    ├── utils.js                # Pure helpers: DOM, escaping, dates, schedule validation
+    ├── constants.js            # Storage keys, char limits, bounds, and color palette
+    ├── utils.js                # Pure helpers: DOM, escaping, padding, dates, validation
     ├── store.js                # In-memory state, invariants, and localStorage persistence
-    ├── renderer.js             # Pure HTML template renderer for the grouped task list
-    ├── dragManager.js          # Pointer drag-and-drop & keyboard reorder manager
-    ├── app.js                  # App coordinator: routing, list/detail views, comments, menus
+    ├── renderer.js             # Pure HTML template renderer for lists (tasks/workspaces/habits)
+    ├── dragManager.js          # Pointer drag-and-drop & keyboard reorder controllers
+    ├── countdowns.js           # Bidirectional countdowns view & 1s ticker lifecycle
+    ├── habits.js               # Dedicated habit chain month/week tracker & midnight rollover
+    ├── memento.js              # Memento mori timeline cards, presets, and minute clock
+    ├── stats.js                # Daily 7-day & monthly SVG task completion analytics
+    ├── app.js                  # App coordinator: hash routing, view sync, comments, menus
     └── sheets/
         ├── trayManager.js      # Modal tray stack, occlusion, focus trap, viewport sync
-        ├── modalSheets.js      # Toast notifications, confirmation dialog, text popout editor
+        ├── modalSheets.js      # Toast notifications, confirm dialog, text popout editor
         ├── pickerSheet.js      # Scroll-snap 181-day date & 12-hour time picker tray
         ├── categorySheet.js    # Category chips & Category Manager tray
-        └── taskSheet.js        # Unified Add/Edit Task & Subtask controller (#itemFormSheet)
+        ├── taskSheet.js        # Unified Add/Edit Task & Subtask controller (#itemFormSheet)
+        ├── countdownSheet.js   # Add/Edit Countdown form controller (#countdownFormSheet)
+        ├── habitSheet.js       # Add/Rename Habit Chain popout controllers
+        └── workspaceSheet.js   # Add/Rename Workspace popout controllers
 ```
 
 ### Dependency Architecture
@@ -60,11 +72,15 @@ The codebase enforces a strict acyclic top-down dependency graph:
 ```mermaid
 flowchart TD
   Index["index.html + script.js"] --> App["js/app.js"]
+  App --> Views["countdowns / habits / memento / stats"]
   App --> Drag["js/dragManager.js"]
   App --> Renderer["js/renderer.js"]
   App --> Sheets["js/sheets/*"]
   App --> Store["js/store.js"]
   App --> Utils["js/utils.js"]
+  Views --> Sheets
+  Views --> Store
+  Views --> Utils
   Drag --> Store
   Drag --> ModalSheets["js/sheets/modalSheets.js"]
   Renderer --> Store
@@ -80,7 +96,7 @@ flowchart TD
 **Module Rules for Maintainers:**
 - **`js/store.js`** owns all mutations and `localStorage` writes; UI modules must never read or mutate `localStorage` directly.
 - **`js/renderer.js`** and **`js/utils.js`** must remain stateless and free of direct event binding.
-- **`js/sheets/*`** controllers communicate changes back to `js/app.js` via explicit callbacks (`onDataChanged`, `onApply`, `onPick`, `onChanged`) rather than importing `app.js`.
+- **`js/sheets/*`** controllers communicate mutations back to `js/app.js` via explicit callbacks (`onDataChanged`, `onApply`, `onPick`, `onChanged`) rather than importing `app.js`.
 
 ---
 
@@ -94,20 +110,27 @@ flowchart TD
 | `delta-v-categories` | `CATEGORIES_STORAGE_KEY` | JSON array of `Category` | `[{ name: "Uncategorized", color: "#9b9eaa" }]` |
 | `delta-v-reorder-layout` | `REORDER_LAYOUT_STORAGE_KEY` | `"true"` \| `"false"` | `"false"` |
 | `delta-v-collapsed-cats` | `COLLAPSED_CATS_STORAGE_KEY` | JSON array of category names | `[]` |
+| `delta-v-workspaces` | `WORKSPACES_STORAGE_KEY` | JSON array of `Workspace` | `[]` |
+| `delta-v-memento-config` | `MEMENTO_CONFIG_STORAGE_KEY` | JSON `MementoConfig` | `{ birthYear: 1996, lifeExpectancy: 80 }` |
+| `delta-v-habits` | `HABITS_STORAGE_KEY` | JSON array of `Habit` | `[]` |
+| `delta-v-countdowns` | `COUNTDOWNS_STORAGE_KEY` | JSON array of `Countdown` | `[]` |
 
-The home menu displays an approximate usage total for these app keys and can export or restore a versioned JSON backup. Import replaces current data after confirmation and normalizes records through the same load-time rules.
+The home menu displays an approximate UTF-16 byte footprint across all `STORAGE_KEYS` and can export or restore a versioned JSON backup (`formatVersion: 1`). Import validates the payload, normalizes every entity, and rolls back both `localStorage` and in-memory state if any key fails to persist.
 
 ### Limits & Reserved Tokens (`js/constants.js`)
 
 | Constant | Value | Applied To |
 | :--- | :--- | :--- |
-| `NAME_MAX` | `150` | Task title, subtask title, comment author |
+| `NAME_MAX` | `150` | Task/subtask titles, workspace/habit/countdown names, comment authors |
 | `DESC_MAX` | `1000` | Task & subtask descriptions |
 | `COMMENT_MAX` | `1000` | Comments & replies |
 | `CAT_MAX` | `40` | Category names |
 | `UNCATEGORIZED_NAME` | `"Uncategorized"` | Reserved fallback category (cannot be deleted or recolored) |
 | `UNCATEGORIZED_COLOR` | `"#9b9eaa"` | Reserved neutral accent color |
-| `DEFAULT_AUTHOR` | `"You"` | Default author name for locally authored comments & replies |
+| `DEFAULT_AUTHOR` | `"You"` | Default author name for locally created comments & replies |
+| `HABIT_DEFAULT_COLOR` | `"#10b981"` | Default completed-day accent color for habit chains |
+| `COUNTDOWN_HAPPENING_WINDOW_MS` | `5000` | Window around target time showing `"Happening Now"` |
+| `MEMENTO_BOUNDS` | `1900..2100` / `10..120` | Valid integer bounds for `birthYear` and `lifeExpectancy` |
 
 ### Entity Schemas
 
@@ -121,8 +144,8 @@ interface Reply {
 
 interface Comment {
   id: string;
-  author: string;   // Defaults to DEFAULT_AUTHOR ("You")
-  body: string;     // Multiline, trimmed, max COMMENT_MAX (1000)
+  author: string;
+  body: string;
   liked: boolean;
   replies: Reply[];
 }
@@ -139,11 +162,11 @@ interface Subtask {
 
 interface Task {
   id: string;
-  title: string;       // Single-line, trimmed, max NAME_MAX (150)
+  title: string;
   category: string;    // Matches a Category.name, fallback UNCATEGORIZED_NAME
-  startDue: string;    // Local "YYYY-MM-DDTHH:mm" or ""
-  endDue: string;      // Local "YYYY-MM-DDTHH:mm" or ""
-  description: string; // Multiline, trimmed, max DESC_MAX (1000)
+  startDue: string;
+  endDue: string;
+  description: string;
   done: boolean;
   subs: Subtask[];
   comments: Comment[];
@@ -153,66 +176,94 @@ interface Category {
   name: string;        // Single-line, trimmed, max CAT_MAX (40), case-insensitively unique
   color: string;       // "#RRGGBB" hex string
 }
+
+interface Workspace {
+  id: string;
+  name: string;
+  tasks: Task[];
+  categories: Category[];
+  reorderMode: boolean;
+  collapsedCategories: string[]; // Persisted as array, stored in memory as Set<string>
+}
+
+interface Habit {
+  id: string;
+  name: string;
+  color: string;       // "#RRGGBB" hex string
+  done: Record<string, "done" | "skipped" | "wont">; // Keys are "YYYY-MM-DD"
+}
+
+interface Countdown {
+  id: string;
+  title: string;
+  targetAt: string;    // Local "YYYY-MM-DDTHH:mm"
+}
+
+interface MementoConfig {
+  birthYear: number;
+  lifeExpectancy: number;
+}
 ```
 
 ### Boot Normalization & Atomic Writes (`js/store.js`)
-1. Malformed JSON or non-array payloads safely fall back to empty task lists and the default `Uncategorized` entry.
-2. Any task or subtask missing a valid `title` (or comment missing `body`) is discarded; duplicate IDs are regenerated.
+1. Malformed JSON or non-array payloads safely fall back to empty collections and the default `Uncategorized` category.
+2. Any task, subtask, workspace, habit, countdown, or comment missing required valid fields is discarded; duplicate IDs are regenerated.
 3. Tasks pointing to deleted/missing categories are reassigned to `Uncategorized`.
-4. All store mutators execute atomically and roll back in-memory state if `localStorage.setItem` fails (quota/security errors).
+4. All store mutators execute atomically (`commitTasksMutation`, `commitCategoriesMutation`, `commitSnapshotMutation`) and roll back in-memory state if `localStorage.setItem` fails.
 
 ---
 
 ## 4. Core Domain Rules & Invariants
 
 ### Manual Ordering & Hierarchy Changes
-- Tasks, subtasks, and categories preserve the user's exact manual ordering regardless of timestamps.
-- When `isReorderMode()` is enabled, users can:
-  - Reorder categories via `.category-drag-handle` or `ArrowUp`/`ArrowDown`.
-  - Reorder tasks within a category or move them across categories (`moveTask`).
-  - Reorder subtasks or move them across tasks (`moveSubtask`).
-  - Nest a zero-subtask task inside another task (`convertTaskToSubtask`) or promote a subtask into a top-level task (`promoteSubtaskToTask`).
+- Tasks, subtasks, categories, and countdowns preserve manual ordering regardless of timestamps.
+- When `isReorderMode()` is enabled, users can reorder categories, reorder/move tasks across categories, reorder/move subtasks across tasks, nest zero-subtask tasks inside another task (`convertTaskToSubtask`), or promote a subtask into a top-level task (`promoteSubtaskToTask`).
 - **`renderTaskList()`** groups tasks by category in the order defined by `categories` (appending any unexpected category names).
 
 ### Schedule Bounds Validation (`js/utils.js`)
 - `validateStartEnd(start, end)` requires `end >= start` when both are provided.
-- `validateSubtaskAgainstParent(parent, subStart, subEnd)` requires any subtask start/end timestamp to fall within `[parent.startDue, parent.endDue]` for whichever bounds the parent has set. Enforced in both `#itemFormSheet` and hierarchy drag operations (`moveSubtask`, `convertTaskToSubtask`).
-- `validateParentAgainstSubtasks(parentStart, parentEnd, subs)` prevents tightening a parent task's start/end outside any existing subtask's schedule
+- `validateSubtaskAgainstParent(parent, subStart, subEnd)` requires subtask timestamps to fall within `[parent.startDue, parent.endDue]` for whichever bounds the parent defines.
+- `validateParentAgainstSubtasks(parentStart, parentEnd, subs)` prevents tightening a parent task's start/end outside any existing subtask's schedule.
 
 ### Reorder Layout Mode & Leading Controls (`js/renderer.js`)
-- **Off (`isReorderMode() === false`, default):** Tasks and subtasks show interactive completion checkboxes; subtask creation and drag/keyboard reordering are blocked (`createSubtask`, `reorderTasksInCategory`, `moveTask`, `reorderSubtasks`, `moveSubtask`, `convertTaskToSubtask`, `promoteSubtaskToTask`, `reorderCategories` enforce this in `store.js`).
-- **On (`isReorderMode() === true`):**
-  - Every category header, task, and subtask renders a `.drag-handle` button supporting pointer drag and `ArrowUp`/`ArrowDown` keyboard reordering within its container.
-  - Every task renders a `＋ Add subtask` button (and renders `.subtasks` only when subtasks exist).
+- **Off (`isReorderMode() === false`, default):** Tasks and subtasks show interactive completion checkboxes; subtask creation and drag/keyboard reordering are blocked in `store.js`.
+- **On (`isReorderMode() === true`):** Category headers, tasks, and subtasks render `.drag-handle` buttons supporting pointer drag and `ArrowUp`/`ArrowDown` keyboard reordering, and every task renders `＋ Add subtask`.
 
 ---
 
 ## 5. UI Architecture & Interaction Patterns
 
 ### Hash Routing & Cross-Tab Sync (`js/app.js`)
-- `""` or `"#"` → Primary list view (`#listView`).
-- `#task=<encodeURIComponent(taskId)>` → Task detail view (`#detailView`).
-- `#sub=<encodeURIComponent(taskId)>/<encodeURIComponent(subId)>` → Subtask detail view (`#detailView`).
-- Invalid, malformed (`URIError`), or stale IDs fall back cleanly to list view via `history.replaceState(null, "", "#")`.
-- A `storage` event listener reloads state and re-renders when another tab modifies delta-v keys.
+All top-level `<section>` views in `index.html` start with `class="hidden"` so the main header never flashes before `syncRoute()` activates the target view:
+- `""` or `"#"` → Main task list (`#listView`)
+- `#task=<taskId>` / `#sub=<taskId>/<subId>` → Task/subtask detail (`#detailView`)
+- `#workspaces` → Workspaces list (`#workspacesView`)
+- `#ws=<workspaceId>` (plus legacy `#workspace=` / `#ws-stats=`) → Workspace task list (`#listView` in workspace scope)
+- `#ws-task=<wsId>/<taskId>` / `#ws-sub=<wsId>/<taskId>/<subId>` → Workspace task/subtask detail (`#detailView`)
+- `#habits` / `#habit=<habitId>` → Habit chains list (`#habitsView`) and dedicated tracker (`#habitDetailView`)
+- `#countdowns` → Countdowns view (`#countdownsView`)
+- `#memento-mori` → Memento mori view (`#mementoView`)
+- `#stats` → Todo list completion stats view (`#statsView`)
+
+Invalid, malformed (`URIError`), or stale IDs fall back cleanly to their parent list via `history.replaceState(...)`. A `storage` event listener reloads state and refreshes the active route when another tab modifies any key in `STORAGE_KEYS`.
 
 ### Stacked Tray, Focus Trap & Viewport Manager (`js/sheets/trayManager.js`)
-- All modal sheets use `.sheet-backdrop` and are pushed onto `trayStack` via `openTray(id, { onClose })`.
-- Opening a tray sets `inert`/`aria-hidden` on `.app`, traps `Tab` focus inside the topmost `.sheet`, and restores focus to the triggering element on close.
-- Opening a higher tray adds `.tray-occluded` (`visibility: hidden; opacity: 0; pointer-events: none;`) to lower trays so backdrops never double-darken while preserving underlying DOM state and scroll position.
-- `bindTrayClose(trayId, closeBtnId)` wires both backdrop clicks and cancel/close button clicks consistently across all trays.
+- All modal sheets use `.sheet-backdrop` and are pushed onto `trayStack` via `openTray(id, { onClose, returnFocusEl })`.
+- Opening a tray sets `inert`/`aria-hidden` on `.app`, traps `Tab` focus inside the topmost `.sheet`, and restores focus on close.
+- Opening a stacked tray adds `.tray-occluded` (`visibility: hidden; opacity: 0; pointer-events: none;`) to lower trays while keeping their DOM state and scroll position intact.
 - `initViewportKeyboardHandler()` tracks `window.visualViewport` (`--vv-height`, `--vv-offset-top`) so sheets and the centered `.toast` stay aligned above mobile virtual keyboards.
 
-### Shared Input & Form Trays
-- **`#itemFormSheet` (`js/sheets/taskSheet.js`):** A single parameterized form tray driven by `MODE_CONFIG` handles all four modes (`add-task`, `add-sub`, `edit-task`, `edit-sub`).
-- **`#textPopoutSheet` (`js/sheets/modalSheets.js`):** Shared expandable editor for Task/Subtask Names (`NAME_MAX`), Descriptions (`DESC_MAX`), and Comments/Replies (`COMMENT_MAX`), displaying a live character counter (`updateCharCount` with `.near` at 85% and `.full` at 100%).
-- **`#dtSheet` (`js/sheets/pickerSheet.js`):** Scroll-snap date/time wheel (`role="listbox"`, keyboard arrow/Home/End support) spanning ±90 days around the initial value (`36px` row height, `72px` top/bottom container padding) with `Now`, `+15m`, `+30m`, `+1h`, and `Clear` pills.
-- **`#confirmSheet` (`js/sheets/modalSheets.js`):** Promise-based confirmation dialog (`askConfirm(message, okLabel)`) used for deleting tasks, subtasks, categories, comments, and replies.
+### Utility Views & Shared Trays
+- **Utilities Menu (`#utilitiesMenuSheet`):** Houses links to Habit chains, Countdowns, Todo list stats, Workspaces, and Memento mori, while `#listView`'s header provides direct `+` (Add task), Reorder layout toggle, and `⋮` Menu access (plus `← Back`, Rename, and Delete in workspace scope).
+- **`#itemFormSheet` (`js/sheets/taskSheet.js`):** Single `MODE_CONFIG`-driven tray for `add-task`, `add-sub`, `edit-task`, and `edit-sub`.
+- **`#countdownFormSheet` (`js/sheets/countdownSheet.js`):** Add/edit countdown form using `#textPopoutSheet` for event names and dark-themed `datetime-local` for target date & time.
+- **`#textPopoutSheet` (`js/sheets/modalSheets.js`):** Shared expandable editor for names, descriptions, comments, workspaces, and habit chains.
+- **`#dtSheet` (`js/sheets/pickerSheet.js`):** Scroll-snap date/time wheel (`role="listbox"`) spanning ±90 days with quick pills (`Now`, `+15m`, `+30m`, `+1h`, `Clear`).
+- **`#confirmSheet` (`js/sheets/modalSheets.js`):** Promise-based confirmation dialog (`askConfirm(message, okLabel)`).
 
 ### Pointer & Keyboard Reordering (`js/dragManager.js`)
-- Single-pointer drag guard (`if (activeDrag) return;`) tracks `pointermove`/`pointerup`/`pointercancel`/`blur`, renders a floating `.drop-indicator`, and highlights the active `.subtasks` or `.timeline` drop container (anchoring cleanly to `.section-head` for collapsed sections).
-- Edge auto-scroll (`stepAutoScroll()`) runs only when the pointer is within the top/bottom 64px viewport margin.
-- `handleKeyboardReorder()` moves categories, tasks, or subtasks up/down by one slot via `ArrowUp`/`ArrowDown` and restores focus to the moved handle.
+- Shared `createDragController` powers both main/workspace task reordering (`initDragManager`) and countdown card reordering (`initCountdownDragManager`).
+- Tracks single-pointer drags (`pointermove`/`pointerup`/`pointercancel`/`blur`), renders a floating `.drop-indicator`, auto-scrolls within the top/bottom 64px viewport edge, and supports `ArrowUp`/`ArrowDown` keyboard reordering with focus restoration.
 
 ---
 
@@ -221,18 +272,18 @@ interface Category {
 - **Cache Strategy (`sw.js`):**
   - On `install`, precaches every path listed in `ASSETS` (under `CACHE_NAME`) and calls `self.skipWaiting()`.
   - On `activate`, cleans up older cache keys and calls `self.clients.claim()`.
-  - On `fetch` (same-origin `GET` requests), attempts `fetch(event.request, { cache: "no-store" })`, caches same-origin `200 OK` responses, and falls back to `caches.match(event.request)` when offline.
-  - `index.html` listens for `controllerchange` to reload once when a new Service Worker takes control, and logs registration failures via `.catch(...)`.
-- **Maintenance Checklist:** Whenever adding, removing, or renaming HTML/CSS/JS modules or active icons, update `ASSETS` in [sw.js](file:///c:/Users/dheer/Desktop/todo/sw.js#L2-L21). `tests/sw.test.js` automatically verifies `ASSETS` completeness.
+  - On `fetch` (same-origin `GET` requests), uses network-first (`fetch(event.request, { cache: "no-store" })`), updates the cache on `200 OK`, and falls back to `caches.match(event.request)` when offline.
+  - `index.html` listens for `controllerchange` to reload once when a new Service Worker activates.
+- **Maintenance Checklist:** Whenever adding, removing, or renaming HTML/CSS/JS modules or manifest files, update `ASSETS` and bump `CACHE_NAME` in [sw.js](file:///c:/Users/dheer/Desktop/todo/sw.js). `tests/sw.test.js` automatically verifies `ASSETS` completeness.
 
 ---
 
 ## 7. Security, Accessibility & Style Conventions
 
-- **XSS Prevention:** All dynamic text interpolated into HTML templates (`renderer.js`, `app.js`, `categorySheet.js`, `pickerSheet.js`) MUST pass through `esc()` from `js/utils.js`. Text-only DOM updates use `.textContent`.
+- **XSS Prevention:** All dynamic text interpolated into HTML templates (`renderer.js`, `app.js`, `habits.js`, `countdowns.js`, `stats.js`, `categorySheet.js`, `pickerSheet.js`) MUST pass through `esc()` from `js/utils.js`. Text-only DOM updates use `.textContent`.
 - **Concurrency / Double-Tap Guards:** Async confirmation flows (`deletingItem`, `busyAction`, `confirmResolver`/`confirmBusy`) and form submits (`submitLocked`) guard against duplicate triggers with `try`/`finally` lock cleanup.
-- **Accessibility:** Interactive trays set `role="dialog" aria-modal="true"`; toggles maintain `aria-expanded`, `aria-checked`, and `aria-pressed`; custom list rows expose `role="button" tabindex="0"` with `Enter`/`Space` handling; `.toast` uses `role="status" aria-live="polite"`; interactive controls expose `:focus-visible` outlines.
-- **CSS Conventions (`style.css`):** Theme colors live in `:root` custom properties; the app shell caps desktop width at `430px` (`@media (min-width: 520px)`). Always reuse `.btn`, `.card-group`, `.field-row`, `.field-box`, and `.chip` primitives before introducing new styles.
+- **Accessibility:** Interactive trays set `role="dialog" aria-modal="true"`; toggles maintain `aria-expanded`, `aria-pressed`, and `aria-selected`; custom rows expose `role="button" tabindex="0"` with `Enter`/`Space` handling; `.toast` uses `role="status" aria-live="polite"`; interactive controls expose `:focus-visible` outlines and respect `@media (prefers-reduced-motion: reduce)`.
+- **CSS Conventions (`style.css`):** Design tokens live in `:root`; the app shell is mobile-first (`width: 100%` below `520px`) and centers inside a `430px` phone frame on tablet/desktop (`@media (min-width: 520px)`), without adding redundant bottom padding beyond view-level containers and `env(safe-area-inset-bottom)`. Always reuse `.btn`, `.card-group`, `.field-row`, `.field-box`, and `.chip` primitives before adding custom styles.
 
 ---
 
@@ -259,7 +310,5 @@ npx --yes serve .
    node --test
    ```
 3. **Manual smoke tests (desktop + mobile viewport):**
-   - Create/edit/delete tasks & subtasks (including schedule boundary validation and 150/1000-char limits).
-   - Toggle Reorder layout: verify checkboxes vs. grip handles, drag-and-drop across categories, nesting zero-subtask tasks, promoting subtasks, and `ArrowUp`/`ArrowDown` keyboard reordering.
-   - Detail view: expand/collapse >4-line descriptions, verify `FROM`/`TO` duration badges, post comments & replies via `#textPopoutSheet`, toggle likes, confirm comment/reply deletion.
-   - Category Manager: create, recolor (preset & custom), and delete category (verify tasks reassign to `Uncategorized`).
+   - Tasks & subtasks: create/edit/delete, schedule validation, 150/1000-char limits, reorder layout drag/keyboard/nesting/promotion.
+   - Workspaces, Habit chains, Countdowns, Memento mori, and Todo list stats: route navigation, refresh on sub-routes, empty/populated layout fit without spurious scrollbars, and JSON backup export/import.

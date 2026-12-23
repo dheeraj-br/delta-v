@@ -46,6 +46,11 @@ export function normalizeMultiline(text, max) {
     .slice(0, max);
 }
 
+/** Zero-pad a number to at least two digits. */
+export function pad2(value) {
+  return String(value).padStart(2, "0");
+}
+
 /** Update a live character counter badge and its warning/full color classes. */
 export function updateCharCount(countEl, value, max) {
   if (!countEl) return;
@@ -58,11 +63,25 @@ export function updateCharCount(countEl, value, max) {
   );
 }
 
+/** Update a clickable field preview label, muted empty styling, and live character counter. */
+export function syncFieldPreview(previewEl, countEl, value, placeholder, max) {
+  const text = String(value ?? "");
+  if (previewEl) {
+    if (text.trim()) {
+      previewEl.textContent = text;
+      previewEl.classList.remove("empty-val");
+    } else {
+      previewEl.textContent = placeholder;
+      previewEl.classList.add("empty-val");
+    }
+  }
+  updateCharCount(countEl, text, max);
+}
+
 /** Format a timestamp (ms) into YYYY-MM-DD local calendar day string. */
 export function toDayStr(ms) {
   const d = new Date(ms);
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
 
 /** Shift a YYYY-MM-DD string by `delta` calendar days. */
@@ -75,8 +94,7 @@ export function shiftDay(dayStr, delta) {
 export function toLocalInput(ms) {
   if (ms == null) return "";
   const d = new Date(ms);
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
 
 /** Parse a local `YYYY-MM-DDTHH:mm` string into epoch ms, or null if invalid/empty. */

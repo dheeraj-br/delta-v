@@ -68,11 +68,11 @@ export function isReservedCategory(name) {
   return String(name ?? "").trim().toLowerCase() === UNCATEGORIZED_NAME.toLowerCase();
 }
 
-/** Validate and normalize a hex color string, falling back to neutral gray. */
-function normalizeColor(hex) {
+/** Validate and normalize a `#RRGGBB` hex color string, falling back when invalid. */
+function normalizeHexColor(hex, fallback = UNCATEGORIZED_COLOR) {
   return /^#[0-9a-fA-F]{6}$/.test(String(hex ?? ""))
     ? String(hex)
-    : UNCATEGORIZED_COLOR;
+    : fallback;
 }
 
 /** Ensure every loaded entity has a unique non-empty ID within `seenIds`. */
@@ -192,7 +192,7 @@ function normalizeCategories(rawList) {
         name: isReservedCategory(name) ? UNCATEGORIZED_NAME : name,
         color: isReservedCategory(name)
           ? UNCATEGORIZED_COLOR
-          : normalizeColor(item.color),
+          : normalizeHexColor(item.color),
       });
     }
   }
@@ -318,9 +318,7 @@ function isValidHabitDateKey(key) {
 
 /** Validate and normalize a hex color string for habit chains. */
 function normalizeHabitColor(hex) {
-  return /^#[0-9a-fA-F]{6}$/.test(String(hex ?? ""))
-    ? String(hex)
-    : HABIT_DEFAULT_COLOR;
+  return normalizeHexColor(hex, HABIT_DEFAULT_COLOR);
 }
 
 /** Normalize a raw habit day status value (`"done" | "skipped" | "wont" | null`). */
@@ -597,57 +595,51 @@ function commitCategoriesMutation(mutate) {
   return { ...outcome, ...res };
 }
 
-/** Execute a workspace mutation atomically, rolling back in-memory state if persistence fails. */
-function commitWorkspacesMutation(mutate) {
-  const prevWorkspacesJson = JSON.stringify(workspaces.map(serializeWorkspace));
+/** Execute a collection mutation atomically, restoring the prior snapshot on failure. */
+function commitSnapshotMutation({ snapshot, restore, persist, mutate }) {
+  const prevJson = snapshot();
   const outcome = mutate();
   if (!outcome.ok) {
-    restoreWorkspacesSnapshot(prevWorkspacesJson);
+    restore(prevJson);
     return outcome;
   }
 
-  const res = persistWorkspaces();
+  const res = persist();
   if (!res.ok) {
-    restoreWorkspacesSnapshot(prevWorkspacesJson);
+    restore(prevJson);
     return res;
   }
   return { ...outcome, ...res };
+}
+
+/** Execute a workspace mutation atomically, rolling back in-memory state if persistence fails. */
+function commitWorkspacesMutation(mutate) {
+  return commitSnapshotMutation({
+    snapshot: () => JSON.stringify(workspaces.map(serializeWorkspace)),
+    restore: restoreWorkspacesSnapshot,
+    persist: persistWorkspaces,
+    mutate,
+  });
 }
 
 /** Execute a habit chain mutation atomically, rolling back in-memory state if persistence fails. */
 function commitHabitsMutation(mutate) {
-  const prevHabitsJson = JSON.stringify(habits.map(serializeHabit));
-  const outcome = mutate();
-  if (!outcome.ok) {
-    restoreHabitsSnapshot(prevHabitsJson);
-    return outcome;
-  }
-
-  const res = persistHabits();
-  if (!res.ok) {
-    restoreHabitsSnapshot(prevHabitsJson);
-    return res;
-  }
-  return { ...outcome, ...res };
+  return commitSnapshotMutation({
+    snapshot: () => JSON.stringify(habits.map(serializeHabit)),
+    restore: restoreHabitsSnapshot,
+    persist: persistHabits,
+    mutate,
+  });
 }
 
 /** Execute a countdown mutation atomically, rolling back in-memory state if persistence fails. */
 function commitCountdownsMutation(mutate) {
-  const prevCountdownsJson = JSON.stringify(
-    countdowns.map(serializeCountdown),
-  );
-  const outcome = mutate();
-  if (!outcome.ok) {
-    restoreCountdownsSnapshot(prevCountdownsJson);
-    return outcome;
-  }
-
-  const res = persistCountdowns();
-  if (!res.ok) {
-    restoreCountdownsSnapshot(prevCountdownsJson);
-    return res;
-  }
-  return { ...outcome, ...res };
+  return commitSnapshotMutation({
+    snapshot: () => JSON.stringify(countdowns.map(serializeCountdown)),
+    restore: restoreCountdownsSnapshot,
+    persist: persistCountdowns,
+    mutate,
+  });
 }
 
 /** Return the indices and task references in `scope.tasks` belonging to `category`. */
@@ -1475,7 +1467,7 @@ export function addCategory(rawName, color) {
       return { ok: false, duplicate: existing, error: "Category already exists" };
     }
 
-    const category = { name, color: normalizeColor(color) };
+    const category = { name, color: normalizeHexColor(color) };
     scope.categories.push(category);
     return { ok: true, category };
   });
@@ -1489,7 +1481,7 @@ export function updateCategoryColor(name, color) {
   return commitCategoriesMutation((scope) => {
     const cat = scope.categories.find((c) => c.name === name);
     if (!cat) return { ok: false, error: "Category no longer exists" };
-    cat.color = normalizeColor(color);
+    cat.color = normalizeHexColor(color);
     return { ok: true };
   });
 }
@@ -1657,37 +1649,35 @@ export function getMementoConfig() {
   return { ...mementoConfig };
 }
 
+/** Validate an integer setting against inclusive `[min, max]` bounds. */
+function validateBoundedInt(value, { min, max }, label) {
+  if (!Number.isInteger(value) || value < min || value > max) {
+    return { ok: false, error: `${label} must be between ${min} and ${max}` };
+  }
+  return { ok: true };
+}
+
 /** Validate, update, and persist Memento mori parameters with rollback on failure. */
 export function updateMementoConfig(updates = {}) {
   const next = { ...mementoConfig };
 
   if (updates.birthYear !== undefined) {
-    const { min, max } = MEMENTO_BOUNDS.birthYear;
-    if (
-      !Number.isInteger(updates.birthYear) ||
-      updates.birthYear < min ||
-      updates.birthYear > max
-    ) {
-      return {
-        ok: false,
-        error: `Birth year must be between ${min} and ${max}`,
-      };
-    }
+    const check = validateBoundedInt(
+      updates.birthYear,
+      MEMENTO_BOUNDS.birthYear,
+      "Birth year",
+    );
+    if (!check.ok) return check;
     next.birthYear = updates.birthYear;
   }
 
   if (updates.lifeExpectancy !== undefined) {
-    const { min, max } = MEMENTO_BOUNDS.lifeExpectancy;
-    if (
-      !Number.isInteger(updates.lifeExpectancy) ||
-      updates.lifeExpectancy < min ||
-      updates.lifeExpectancy > max
-    ) {
-      return {
-        ok: false,
-        error: `Life expectancy must be between ${min} and ${max}`,
-      };
-    }
+    const check = validateBoundedInt(
+      updates.lifeExpectancy,
+      MEMENTO_BOUNDS.lifeExpectancy,
+      "Life expectancy",
+    );
+    if (!check.ok) return check;
     next.lifeExpectancy = updates.lifeExpectancy;
   }
 

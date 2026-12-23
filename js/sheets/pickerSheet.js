@@ -2,7 +2,7 @@
  * Mobile scroll-snap wheel date & time picker tray.
  */
 
-import { $, esc, formatDayShort, shiftDay, toDayStr } from "../utils.js";
+import { $, esc, formatDayShort, pad2, shiftDay, toDayStr } from "../utils.js";
 import { bindTrayClose, closeTray, openTray } from "./trayManager.js";
 
 const ROW_HEIGHT = 36;
@@ -234,7 +234,7 @@ export function openDateTimePicker({
   }));
   const mins = Array.from({ length: 60 }, (_, i) => ({
     val: i,
-    label: String(i).padStart(2, "0"),
+    label: pad2(i),
   }));
   const ampm = [
     { val: "AM", label: "AM" },

@@ -8,7 +8,7 @@ import { MEMENTO_BOUNDS } from "./constants.js";
 import { toast } from "./sheets/modalSheets.js";
 import { bindTrayClose, closeTray, openTray } from "./sheets/trayManager.js";
 import { getMementoConfig, updateMementoConfig } from "./store.js";
-import { $ } from "./utils.js";
+import { $, pad2 } from "./utils.js";
 
 const MS_PER_MINUTE = 60_000;
 const MS_PER_DAY = 86_400_000;
@@ -81,10 +81,7 @@ export function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
 
-/** Zero-pad a number to at least two digits. */
-export function pad2(value) {
-  return String(value).padStart(2, "0");
-}
+export { pad2 };
 
 /** Select singular or plural form for a count. */
 export function pluralize(count, singular, plural = `${singular}s`) {
