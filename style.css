@@ -1784,9 +1784,9 @@ body.is-dragging {
   overflow-wrap: anywhere;
 }
 
-.mori-hourglass {
-  width: 17px;
-  height: 17px;
+.mori-skull {
+  width: 18px;
+  height: 18px;
   flex-shrink: 0;
   color: #47e5b8;
   filter: drop-shadow(0 0 6px color-mix(in srgb, #47e5b8 55%, transparent));

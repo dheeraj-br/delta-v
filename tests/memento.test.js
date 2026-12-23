@@ -104,7 +104,7 @@ test("generateOmenSequence bounds intermediate steps and settles back to live ti
   }
 });
 
-test("mementoView header uses an hourglass icon and capitalized white header text", () => {
+test("mementoView header uses an explicit-sized skull icon and capitalized white header text", () => {
   const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
   const css = fs.readFileSync(path.join(rootDir, "style.css"), "utf8");
@@ -113,8 +113,9 @@ test("mementoView header uses an hourglass icon and capitalized white header tex
   const mementoEnd = html.indexOf("</section>", mementoStart);
   const mementoHtml = html.slice(mementoStart, mementoEnd);
 
-  assert.ok(mementoHtml.includes('class="mori-hourglass"'));
-  assert.equal(mementoHtml.includes("mori-skull"), false);
+  assert.ok(mementoHtml.includes('class="mori-skull"'));
+  assert.match(mementoHtml, /class="mori-skull"[\s\S]*?width="18"[\s\S]*?height="18"/);
+  assert.equal(mementoHtml.includes("mori-hourglass"), false);
   assert.ok(
     mementoHtml.includes(
       '<span class="mori-brand-text">You\'ll never know when the timer ends</span>',
@@ -125,6 +126,8 @@ test("mementoView header uses an hourglass icon and capitalized white header tex
   assert.match(brandBlock, /color:\s*var\(--text\)/);
   assert.match(brandBlock, /font-size:\s*clamp\(13px,\s*3\.7vw,\s*16px\)/);
   assert.match(brandBlock, /line-height:\s*1\.15/);
-  assert.equal(css.includes(".mori-skull"), false);
-  assert.match(css, /\.mori-hourglass\s*\{/);
+  assert.equal(css.includes(".mori-hourglass"), false);
+  const skullBlock = css.match(/\.mori-skull\s*\{[\s\S]*?\}/)?.[0] || "";
+  assert.match(skullBlock, /width:\s*18px/);
+  assert.match(skullBlock, /height:\s*18px/);
 });
