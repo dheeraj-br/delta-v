@@ -99,14 +99,14 @@ test("formatCountdownDateTime and renderCountdownCardHTML format date+time and e
   assert.match(html, /Days[\s\S]*Hours[\s\S]*Min[\s\S]*Sec/);
 });
 
-test("index.html places 'Countdowns' under reorder layout and defines countdowns view and trays", () => {
+test("index.html places 'Countdowns' inside utilities tray and defines countdowns view and trays", () => {
   const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
-  const reorderIdx = html.indexOf('id="menuReorderBtn"');
+  const utilitiesTrayIdx = html.indexOf('id="utilitiesMenuSheet"');
   const countdownsBtnIdx = html.indexOf('id="menuCountdownsBtn"');
   const statsBtnIdx = html.indexOf('id="menuStatsBtn"');
 
-  assert.ok(reorderIdx !== -1 && countdownsBtnIdx !== -1 && statsBtnIdx !== -1);
-  assert.ok(reorderIdx < countdownsBtnIdx && countdownsBtnIdx < statsBtnIdx);
+  assert.ok(utilitiesTrayIdx !== -1 && countdownsBtnIdx !== -1 && statsBtnIdx !== -1);
+  assert.ok(utilitiesTrayIdx < countdownsBtnIdx && countdownsBtnIdx < statsBtnIdx);
   assert.match(
     html,
     /id="menuCountdownsBtn"[\s\S]*?>\s*<span>Countdowns<\/span>\s*<\/button>/,

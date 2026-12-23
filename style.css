@@ -656,11 +656,34 @@ input[type="checkbox"]:focus-visible,
   flex-shrink: 0;
   transition:
     transform 0.1s,
-    background 0.15s;
+    background 0.15s,
+    border-color 0.15s,
+    color 0.15s;
 }
 
 .icon-btn:active {
   transform: scale(0.95);
+}
+
+.reorder-toggle-btn {
+  color: var(--muted);
+}
+
+.reorder-toggle-btn.is-active,
+.reorder-toggle-btn[aria-pressed="true"] {
+  color: var(--yellow);
+  background: color-mix(in srgb, var(--yellow) 16%, var(--surface2));
+  border-color: color-mix(in srgb, var(--yellow) 65%, transparent);
+}
+
+.icon-btn-danger {
+  color: var(--red);
+}
+
+.icon-btn-danger:hover,
+.icon-btn-danger:active {
+  background: #ff6b781a;
+  border-color: #ff6b7850;
 }
 
 /* Task list & timeline margin glow matching delta-v logo */
@@ -1156,88 +1179,6 @@ body.is-dragging {
   letter-spacing: -0.02em;
   color: var(--text);
   overflow-wrap: anywhere;
-}
-
-.workspace-detail-view {
-  display: flex;
-  flex-direction: column;
-  min-height: calc(100dvh - 32px - env(safe-area-inset-bottom));
-}
-
-@media (min-width: 520px) {
-  .workspace-detail-view {
-    min-height: calc(100dvh - 66px - env(safe-area-inset-bottom));
-  }
-}
-
-.workspace-detail-body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 20px;
-  padding: 20px 20px 24px;
-}
-
-.workspace-action-card {
-  --action-color: var(--blue);
-  flex: 1;
-  min-height: 140px;
-  max-height: 196px;
-  width: 100%;
-  border-radius: 18px;
-  border: 1.5px solid color-mix(in srgb, var(--action-color) 62%, transparent);
-  background: color-mix(in srgb, var(--action-color) 3%, var(--outer));
-  color: var(--action-color);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  padding: 20px;
-  box-shadow:
-    0 0 24px color-mix(in srgb, var(--action-color) 16%, transparent),
-    inset 0 0 20px color-mix(in srgb, var(--action-color) 5%, transparent);
-  transition:
-    transform 0.12s ease,
-    border-color 0.15s ease,
-    box-shadow 0.15s ease,
-    background 0.15s ease;
-}
-
-.workspace-action-card.is-open {
-  --action-color: #7082ff;
-}
-
-.workspace-action-card.is-rename {
-  --action-color: #eab348;
-}
-
-.workspace-action-card.is-delete {
-  --action-color: var(--red);
-}
-
-.workspace-action-card:hover {
-  border-color: color-mix(in srgb, var(--action-color) 85%, transparent);
-  background: color-mix(in srgb, var(--action-color) 6%, var(--outer));
-  box-shadow:
-    0 0 28px color-mix(in srgb, var(--action-color) 24%, transparent),
-    inset 0 0 22px color-mix(in srgb, var(--action-color) 8%, transparent);
-}
-
-.workspace-action-card:active {
-  transform: scale(0.985);
-}
-
-.workspace-action-icon {
-  flex-shrink: 0;
-}
-
-.workspace-action-label {
-  font-size: 16px;
-  font-weight: var(--weight-semibold);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 /* Habit chains tracker view */
@@ -3060,8 +3001,11 @@ body.is-dragging {
     opacity 0.15s;
 }
 
-.sheet-menu-item[role="switch"] .menu-switch {
+.sheet-menu-item .chev {
   margin-left: auto;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
 }
 
 .sheet-menu-item:first-child {
@@ -3116,42 +3060,6 @@ body.is-dragging {
   border-radius: inherit;
   background: var(--muted);
   transition: width 0.2s ease;
-}
-
-.menu-switch {
-  position: relative;
-  flex-shrink: 0;
-  width: 44px;
-  height: 26px;
-  border-radius: 99px;
-  background: var(--surface2);
-  border: 1px solid var(--line-strong);
-  transition:
-    background 0.16s,
-    border-color 0.16s;
-}
-
-.menu-switch-thumb {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--muted);
-  transition:
-    transform 0.16s,
-    background 0.16s;
-}
-
-.sheet-menu-item[aria-checked="true"] .menu-switch {
-  background: var(--yellow);
-  border-color: var(--yellow);
-}
-
-.sheet-menu-item[aria-checked="true"] .menu-switch-thumb {
-  transform: translateX(18px);
-  background: var(--on-primary);
 }
 
 .sheet-danger-btn {

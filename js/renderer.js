@@ -103,7 +103,7 @@ export function renderTaskList(container) {
 
   if (!tasks.length) {
     container.innerHTML =
-      '<div class="empty">No tasks yet. Open <strong>⋮</strong> to add your first task.</div>';
+      '<div class="empty">No tasks yet. Tap <strong>+</strong> to add your first task.</div>';
     return;
   }
 

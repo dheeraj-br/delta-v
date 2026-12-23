@@ -37,16 +37,111 @@
         <div class="top list-top">
           <h1 class="app-brand" id="listBrand">delta-v</h1>
           <button class="btn hidden" type="button" id="listBackBtn">← Back</button>
-          <button
-            class="icon-btn"
-            id="menuBtn"
-            type="button"
-            aria-label="Menu"
-            aria-haspopup="dialog"
-            aria-expanded="false"
-          >
-            ⋮
-          </button>
+          <div class="detail-top-actions list-top-actions">
+            <button
+              class="icon-btn"
+              id="listAddBtn"
+              type="button"
+              aria-label="Add task"
+              title="Add task"
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+            </button>
+            <button
+              class="icon-btn reorder-toggle-btn"
+              id="listReorderBtn"
+              type="button"
+              aria-label="Reorder layout"
+              title="Reorder layout"
+              aria-pressed="false"
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M4 6h16" />
+                <path d="M7 6v10a2 2 0 0 0 2 2h11" />
+                <path d="M7 12h13" />
+              </svg>
+            </button>
+            <button
+              class="icon-btn hidden"
+              id="wsRenameBtn"
+              type="button"
+              aria-label="Rename workspace"
+              title="Rename workspace"
+            >
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+                <path d="m15 5 4 4" />
+              </svg>
+            </button>
+            <button
+              class="icon-btn icon-btn-danger hidden"
+              id="wsDeleteBtn"
+              type="button"
+              aria-label="Delete workspace"
+              title="Delete workspace"
+            >
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 6h18" />
+                <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                <line x1="10" y1="11" x2="10" y2="17" />
+                <line x1="14" y1="11" x2="14" y2="17" />
+              </svg>
+            </button>
+            <button
+              class="icon-btn"
+              id="menuBtn"
+              type="button"
+              aria-label="Menu"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+            >
+              ⋮
+            </button>
+          </div>
         </div>
         <div class="list-wrap" id="list"></div>
       </section>
@@ -162,54 +257,6 @@
           </div>
         </div>
         <div class="list-wrap workspace-list" id="workspacesList"></div>
-      </section>
-
-      <!-- Workspace Actions View -->
-      <section id="workspaceDetailView" class="workspace-detail-view hidden">
-        <div class="top detail-top">
-          <div class="detail-top-left">
-            <button class="btn" type="button" id="workspaceDetailBackBtn">← Back</button>
-          </div>
-        </div>
-        <div class="workspace-detail-body">
-          <button
-            class="workspace-action-card is-open"
-            type="button"
-            id="workspaceOpenBtn"
-          >
-            <svg class="workspace-action-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" />
-              <path d="M12 16v-6" />
-              <path d="m9.5 12.5 2.5-2.5 2.5 2.5" />
-            </svg>
-            <span class="workspace-action-label">Open workspace</span>
-          </button>
-          <button
-            class="workspace-action-card is-rename"
-            type="button"
-            id="workspaceRenameBtn"
-          >
-            <svg class="workspace-action-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
-              <path d="m15 5 4 4" />
-            </svg>
-            <span class="workspace-action-label">Rename workspace</span>
-          </button>
-          <button
-            class="workspace-action-card is-delete"
-            type="button"
-            id="workspaceDeleteBtn"
-          >
-            <svg class="workspace-action-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M3 6h18" />
-              <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-              <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-              <line x1="10" y1="11" x2="10" y2="17" />
-              <line x1="14" y1="11" x2="14" y2="17" />
-            </svg>
-            <span class="workspace-action-label">Delete workspace</span>
-          </button>
-        </div>
       </section>
 
       <!-- Habit Chains List View -->
@@ -388,7 +435,7 @@
       </section>
     </main>
 
-    <!-- Main List Top-Down Menu Tray (Add task & Reorder layout) -->
+    <!-- Main List Top-Down Menu Tray -->
     <div class="sheet-backdrop hidden" id="appMenuSheet">
       <div class="sheet" role="dialog" aria-modal="true" aria-label="Menu">
         <div class="sheet-head">
@@ -399,21 +446,44 @@
         </div>
         <div class="sheet-body">
           <div class="sheet-menu-group">
-            <button class="sheet-menu-item" type="button" id="menuAddBtn">
-              <span>Add task</span>
-            </button>
             <button
               class="sheet-menu-item"
               type="button"
-              id="menuReorderBtn"
-              role="switch"
-              aria-checked="false"
+              id="menuUtilitiesBtn"
+              aria-haspopup="dialog"
+              aria-expanded="false"
             >
-              <span>Reorder layout</span>
-              <span class="menu-switch" aria-hidden="true">
-                <span class="menu-switch-thumb"></span>
-              </span>
+              <span>Utilities</span>
+              <span class="chev" aria-hidden="true">›</span>
             </button>
+            <button class="sheet-menu-item" type="button" id="menuExportBtn">
+              <span>Export app data</span>
+            </button>
+            <button class="sheet-menu-item" type="button" id="menuImportBtn">
+              <span>Import backup</span>
+            </button>
+            <input class="hidden" id="backupFileInput" type="file" accept=".json,application/json" />
+            <div class="data-usage" id="dataUsage" role="status">
+              <div class="data-usage-label"><span>App data</span><span id="dataUsageValue">— / ~5 MB</span></div>
+              <div class="data-usage-track" aria-hidden="true"><div class="data-usage-fill" id="dataUsageFill"></div></div>
+            </div>
+          </div>
+        </div>
+        <div class="sheet-handle"></div>
+      </div>
+    </div>
+
+    <!-- Home Utilities Top-Down Tray -->
+    <div class="sheet-backdrop hidden" id="utilitiesMenuSheet">
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="Utilities">
+        <div class="sheet-head">
+          <span class="sheet-title">Utilities</span>
+          <button class="btn sm ghost" type="button" id="closeUtilitiesMenuSheet">
+            Close
+          </button>
+        </div>
+        <div class="sheet-body">
+          <div class="sheet-menu-group">
             <button class="sheet-menu-item" type="button" id="menuHabitChainsBtn">
               <span>Habit chains</span>
             </button>
@@ -429,17 +499,6 @@
             <button class="sheet-menu-item" type="button" id="menuMementoBtn">
               <span>Memento mori</span>
             </button>
-            <button class="sheet-menu-item" type="button" id="menuExportBtn">
-              <span>Export app data</span>
-            </button>
-            <button class="sheet-menu-item" type="button" id="menuImportBtn">
-              <span>Import backup</span>
-            </button>
-            <input class="hidden" id="backupFileInput" type="file" accept=".json,application/json" />
-            <div class="data-usage" id="dataUsage" role="status">
-              <div class="data-usage-label"><span>App data</span><span id="dataUsageValue">— / ~5 MB</span></div>
-              <div class="data-usage-track" aria-hidden="true"><div class="data-usage-fill" id="dataUsageFill"></div></div>
-            </div>
           </div>
         </div>
         <div class="sheet-handle"></div>

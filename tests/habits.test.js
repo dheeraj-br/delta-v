@@ -169,14 +169,14 @@ test("renderHabitTrackerHTML disables future dates and suppresses month row-wrap
   assert.doesNotMatch(monCellMatch[1], /habit-link is-left/);
 });
 
-test("index.html places 'Habit chains' under reorder layout and omits title from tracker header", () => {
+test("index.html places 'Habit chains' inside utilities tray and omits title from tracker header", () => {
   const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
-  const reorderIdx = html.indexOf('id="menuReorderBtn"');
+  const utilitiesTrayIdx = html.indexOf('id="utilitiesMenuSheet"');
   const habitsBtnIdx = html.indexOf('id="menuHabitChainsBtn"');
   const statsBtnIdx = html.indexOf('id="menuStatsBtn"');
 
-  assert.ok(reorderIdx !== -1 && habitsBtnIdx !== -1 && statsBtnIdx !== -1);
-  assert.ok(reorderIdx < habitsBtnIdx && habitsBtnIdx < statsBtnIdx);
+  assert.ok(utilitiesTrayIdx !== -1 && habitsBtnIdx !== -1 && statsBtnIdx !== -1);
+  assert.ok(utilitiesTrayIdx < habitsBtnIdx && habitsBtnIdx < statsBtnIdx);
   assert.match(
     html,
     /id="menuHabitChainsBtn"[\s\S]*?>\s*<span>Habit chains<\/span>\s*<\/button>/,

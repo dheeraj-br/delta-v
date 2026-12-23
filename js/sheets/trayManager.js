@@ -15,6 +15,20 @@ let focusScrollTimer = null;
 const FOCUSABLE_SELECTOR =
   'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
+/** Toggle visibility and assistive/keyboard isolation for an occluded underlying tray. */
+function setTrayOccluded(el, occluded) {
+  if (!el) return;
+  el.classList.toggle("tray-occluded", occluded);
+  if ("inert" in el) {
+    el.inert = occluded;
+  }
+  if (occluded) {
+    el.setAttribute("aria-hidden", "true");
+  } else {
+    el.removeAttribute?.("aria-hidden");
+  }
+}
+
 /** Toggle background app interactivity and accessibility exposure while any modal tray is open. */
 function syncBackgroundInert() {
   const appEl = document.querySelector(".app");
@@ -72,15 +86,17 @@ function bindFocusTrap() {
  * Any tray currently open below it is occluded (`tray-occluded`) while keeping
  * its DOM state and scroll position intact.
  */
-export function openTray(id, { onClose = null } = {}) {
+export function openTray(id, { onClose = null, returnFocusEl = null } = {}) {
   const el = $(id);
   if (!el) return;
   bindFocusTrap();
 
   const triggerEl =
-    document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null;
+    returnFocusEl instanceof HTMLElement
+      ? returnFocusEl
+      : document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
 
   // Avoid duplicate entries if re-opening an already stacked tray.
   const existingIdx = trayStack.findIndex((item) => item.id === id);
@@ -91,11 +107,12 @@ export function openTray(id, { onClose = null } = {}) {
 
   // Occlude all underlying trays so backdrops & shadows never stack visibly.
   for (const item of trayStack) {
-    $(item.id)?.classList.add("tray-occluded");
+    setTrayOccluded($(item.id), true);
   }
 
   trayStack.push({ id, onClose, triggerEl });
-  el.classList.remove("hidden", "tray-occluded");
+  el.classList.remove("hidden");
+  setTrayOccluded(el, false);
   syncBackgroundInert();
 
   const sheetEl = el.querySelector(".sheet");
@@ -112,7 +129,7 @@ export function closeTray(id) {
   const el = $(id);
   if (el) {
     el.classList.add("hidden");
-    el.classList.remove("tray-occluded");
+    setTrayOccluded(el, false);
   }
 
   const idx = trayStack.findIndex((item) => item.id === id);
@@ -122,13 +139,10 @@ export function closeTray(id) {
   removed.onClose?.();
 
   // Un-occlude the new topmost tray if one remains on the stack.
-  const topSheet =
-    trayStack.length > 0
-      ? $(trayStack[trayStack.length - 1].id)?.querySelector(".sheet")
-      : null;
-  if (trayStack.length > 0) {
-    const top = trayStack[trayStack.length - 1];
-    $(top.id)?.classList.remove("tray-occluded");
+  const topEl = trayStack.length > 0 ? $(trayStack[trayStack.length - 1].id) : null;
+  const topSheet = topEl?.querySelector(".sheet") ?? null;
+  if (topEl) {
+    setTrayOccluded(topEl, false);
   }
   syncBackgroundInert();
 
@@ -137,9 +151,12 @@ export function closeTray(id) {
     trigger &&
     trigger.isConnected &&
     !trigger.closest(".hidden, .tray-occluded") &&
-    (!topSheet || topSheet.contains(trigger))
+    (!topSheet || topSheet.contains?.(trigger))
   ) {
     trigger.focus({ preventScroll: true });
+  } else if (topSheet && !topSheet.contains?.(document.activeElement)) {
+    if (!topSheet.hasAttribute("tabindex")) topSheet.setAttribute("tabindex", "-1");
+    topSheet.focus({ preventScroll: true });
   }
 }
 
@@ -151,11 +168,31 @@ export function closeTopTray() {
   return true;
 }
 
-/** Close all open trays from top to bottom. */
+/** Close all open trays from top to bottom without un-occluding lower trays mid-close. */
 export function closeAllTrays() {
+  if (!trayStack.length) return;
+  const removed = [];
   while (trayStack.length > 0) {
-    const top = trayStack[trayStack.length - 1];
-    closeTray(top.id);
+    const item = trayStack.pop();
+    const el = $(item.id);
+    if (el) {
+      el.classList.add("hidden");
+      setTrayOccluded(el, false);
+    }
+    removed.push(item);
+  }
+  for (const item of removed) {
+    item.onClose?.();
+  }
+  syncBackgroundInert();
+
+  const baseTrigger = removed[removed.length - 1]?.triggerEl;
+  if (
+    baseTrigger &&
+    baseTrigger.isConnected &&
+    !baseTrigger.closest(".hidden, .tray-occluded")
+  ) {
+    baseTrigger.focus({ preventScroll: true });
   }
 }
 

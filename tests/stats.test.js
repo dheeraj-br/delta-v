@@ -240,14 +240,14 @@ test("shouldShowMonthlyLabel spaces narrow-screen x-axis ticks cleanly around to
   assert.equal(shouldShowMonthlyLabel(19, 18, 22, 380), true);
 });
 
-test("index.html places 'Todo list stats' directly under reorder layout and defines statsView elements", () => {
+test("index.html places 'Todo list stats' inside utilities tray and defines statsView elements", () => {
   const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
-  const reorderIdx = html.indexOf('id="menuReorderBtn"');
+  const utilitiesTrayIdx = html.indexOf('id="utilitiesMenuSheet"');
   const statsBtnIdx = html.indexOf('id="menuStatsBtn"');
   const workspacesBtnIdx = html.indexOf('id="menuWorkspacesBtn"');
 
-  assert.ok(reorderIdx !== -1 && statsBtnIdx !== -1 && workspacesBtnIdx !== -1);
-  assert.ok(reorderIdx < statsBtnIdx && statsBtnIdx < workspacesBtnIdx);
+  assert.ok(utilitiesTrayIdx !== -1 && statsBtnIdx !== -1 && workspacesBtnIdx !== -1);
+  assert.ok(utilitiesTrayIdx < statsBtnIdx && statsBtnIdx < workspacesBtnIdx);
   assert.match(
     html,
     /id="menuStatsBtn"[\s\S]*?>\s*<span>Todo list stats<\/span>\s*<\/button>/,

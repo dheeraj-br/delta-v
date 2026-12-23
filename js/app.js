@@ -124,7 +124,7 @@ function safeDecodeURIComponent(segment) {
   }
 }
 
-/** Current active route descriptor (`list` | `task` | `sub` | `stats` | `workspaces` | `workspace` | `ws` | `ws-task` | `ws-sub` | `ws-stats` | `habits` | `habit` | `countdowns` | `memento`). */
+/** Current active route descriptor (`list` | `task` | `sub` | `stats` | `workspaces` | `ws` | `ws-task` | `ws-sub` | `habits` | `habit` | `countdowns` | `memento`). */
 let activeRoute = {
   type: "list",
   taskId: null,
@@ -145,10 +145,13 @@ let replyToCommentId = null;
 let animateCommentId = null;
 let animateLikeId = null;
 
-/** Sync the home menu's "Reorder layout" switch state with the store. */
-function syncReorderMenuUI() {
-  const btn = $("menuReorderBtn");
-  if (btn) btn.setAttribute("aria-checked", String(isReorderMode()));
+/** Sync the header "Reorder layout" icon toggle state with the store. */
+function syncReorderUI() {
+  const btn = $("listReorderBtn");
+  if (!btn) return;
+  const active = isReorderMode();
+  btn.classList.toggle("is-active", active);
+  btn.setAttribute("aria-pressed", String(active));
 }
 
 /** Show the approximate UTF-16 storage footprint of the app's localStorage data. */
@@ -542,7 +545,6 @@ function showView(viewId) {
     "listView",
     "detailView",
     "workspacesView",
-    "workspaceDetailView",
     "habitsView",
     "habitDetailView",
     "countdownsView",
@@ -553,23 +555,20 @@ function showView(viewId) {
   }
 }
 
-/** Sync main-vs-workspace list header (logo vs Back button) and menu options. */
+/** Sync main-vs-workspace list header controls (brand/menu vs Back/rename/delete). */
 function syncListScopeUI() {
   const inWorkspace = activeRoute.type === "ws";
   $("listBrand")?.classList.toggle("hidden", inWorkspace);
   $("listBackBtn")?.classList.toggle("hidden", !inWorkspace);
-  $("menuHabitChainsBtn")?.classList.toggle("hidden", inWorkspace);
-  $("menuCountdownsBtn")?.classList.toggle("hidden", inWorkspace);
-  $("menuWorkspacesBtn")?.classList.toggle("hidden", inWorkspace);
-  $("menuMementoBtn")?.classList.toggle("hidden", inWorkspace);
-  $("menuExportBtn")?.classList.toggle("hidden", inWorkspace);
-  $("menuImportBtn")?.classList.toggle("hidden", inWorkspace);
+  $("wsRenameBtn")?.classList.toggle("hidden", !inWorkspace);
+  $("wsDeleteBtn")?.classList.toggle("hidden", !inWorkspace);
+  $("menuBtn")?.classList.toggle("hidden", inWorkspace);
 }
 
 /** Render the active list/workspace/habit/countdown views and validate/refresh any open detail route. */
 function renderApp() {
   syncListScopeUI();
-  syncReorderMenuUI();
+  syncReorderUI();
   renderTaskList($("list"));
   renderWorkspaceList($("workspacesList"));
   renderHabitList($("habitsList"));
@@ -658,6 +657,7 @@ function syncRoute() {
   cancelActiveDrag();
   closeAllTrays();
   $("menuBtn").setAttribute("aria-expanded", "false");
+  $("menuUtilitiesBtn")?.setAttribute("aria-expanded", "false");
   $("detailMenuBtn").setAttribute("aria-expanded", "false");
   $("workspacesMenuBtn").setAttribute("aria-expanded", "false");
   $("habitsMenuBtn")?.setAttribute("aria-expanded", "false");
@@ -676,7 +676,7 @@ function syncRoute() {
   if (hash !== "#memento-mori") {
     deactivateMementoView();
   }
-  if (hash !== "#stats" && !hash.startsWith("#ws-stats=")) {
+  if (hash !== "#stats") {
     deactivateStatsView();
   }
 
@@ -697,22 +697,14 @@ function syncRoute() {
 
   if (hash.startsWith("#ws-stats=")) {
     const workspaceId = safeDecodeURIComponent(hash.slice(10));
-    if (workspaceId && setActiveWorkspace(workspaceId)) {
-      activeRoute = {
-        type: "ws-stats",
-        taskId: null,
-        subId: null,
-        workspaceId,
-      };
-      renderDetailContent(null, { resetCollapse: true, resetComposer: true });
-      showView("statsView");
-      activateStatsView();
-      window.scrollTo(0, 0);
+    const workspace = workspaceId != null ? getWorkspaceById(workspaceId) : null;
+    if (workspace) {
+      history.replaceState(null, "", `#ws=${encodeURIComponent(workspace.id)}`);
+      syncRoute();
       return;
     }
-    history.replaceState(null, "", "#workspaces");
-    openWorkspacesListView();
-    return;
+    setActiveWorkspace(null);
+    history.replaceState(null, "", "#");
   }
 
   if (hash === "#memento-mori") {
@@ -780,21 +772,14 @@ function syncRoute() {
   }
 
   if (hash.startsWith("#workspace=")) {
-    setActiveWorkspace(null);
     const workspaceId = safeDecodeURIComponent(hash.slice(11));
     const workspace = workspaceId != null ? getWorkspaceById(workspaceId) : null;
     if (workspace) {
-      activeRoute = {
-        type: "workspace",
-        taskId: null,
-        subId: null,
-        workspaceId,
-      };
-      renderDetailContent(null, { resetCollapse: true, resetComposer: true });
-      showView("workspaceDetailView");
-      window.scrollTo(0, 0);
+      history.replaceState(null, "", `#ws=${encodeURIComponent(workspace.id)}`);
+      syncRoute();
       return;
     }
+    setActiveWorkspace(null);
     history.replaceState(null, "", "#workspaces");
     openWorkspacesListView();
     return;
@@ -812,7 +797,7 @@ function syncRoute() {
       renderDetailContent(null, { resetCollapse: true, resetComposer: true });
       showView("listView");
       syncListScopeUI();
-      syncReorderMenuUI();
+      syncReorderUI();
       renderTaskList($("list"));
       window.scrollTo(0, 0);
       return;
@@ -901,34 +886,20 @@ function syncRoute() {
   renderDetailContent(null, { resetCollapse: true, resetComposer: true });
   showView("listView");
   syncListScopeUI();
-  syncReorderMenuUI();
+  syncReorderUI();
   renderTaskList($("list"));
 }
 
-/** Bind main-list ellipsis menu and inner-page header menu handlers. */
+/** Bind header actions, main menu, utilities sub-menu tray, and inner-page menu handlers. */
 function bindMenus() {
-  // List header Back button (when inside an open workspace) navigates all the way to main list.
-  $("listBackBtn").addEventListener("click", () => navigate(""));
+  // List header Back button (when inside an open workspace) returns to Workspaces list.
+  $("listBackBtn").addEventListener("click", () => navigate("#workspaces"));
 
-  // Main / workspace ellipsis menu.
-  $("menuBtn").addEventListener("click", () => {
-    syncListScopeUI();
-    syncReorderMenuUI();
-    syncDataUsageUI();
-    $("menuBtn").setAttribute("aria-expanded", "true");
-    openTray("appMenuSheet", {
-      onClose: () => $("menuBtn").setAttribute("aria-expanded", "false"),
-    });
-  });
-
-  bindTrayClose("appMenuSheet", "closeAppMenuSheet");
-
-  $("menuAddBtn").addEventListener("click", () => {
-    closeTray("appMenuSheet");
+  $("listAddBtn").addEventListener("click", () => {
     openAddTaskSheet();
   });
 
-  $("menuReorderBtn").addEventListener("click", () => {
+  $("listReorderBtn").addEventListener("click", () => {
     const nextEnabled = !isReorderMode();
     const res = setReorderMode(nextEnabled);
     if (!res.ok) {
@@ -939,37 +910,61 @@ function bindMenus() {
       cancelActiveDrag();
       closeSubtaskSheet();
     }
-    syncReorderMenuUI();
+    syncReorderUI();
     renderTaskList($("list"));
   });
 
-  $("menuStatsBtn").addEventListener("click", () => {
-    const wsId = activeRoute.workspaceId;
+  // Home ellipsis menu.
+  $("menuBtn").addEventListener("click", () => {
+    if (activeRoute.type === "ws") return;
+    syncListScopeUI();
+    syncDataUsageUI();
+    $("menuBtn").setAttribute("aria-expanded", "true");
+    openTray("appMenuSheet", {
+      onClose: () => $("menuBtn").setAttribute("aria-expanded", "false"),
+    });
+  });
+
+  bindTrayClose("appMenuSheet", "closeAppMenuSheet");
+  bindTrayClose("utilitiesMenuSheet", "closeUtilitiesMenuSheet");
+
+  // Transition cleanly from Menu tray to Utilities tray so no tray lingers behind it.
+  $("menuUtilitiesBtn").addEventListener("click", () => {
+    if (activeRoute.type === "ws") return;
     closeTray("appMenuSheet");
-    navigate(wsId ? `#ws-stats=${encodeURIComponent(wsId)}` : "#stats");
+    $("menuUtilitiesBtn").setAttribute("aria-expanded", "true");
+    openTray("utilitiesMenuSheet", {
+      returnFocusEl: $("menuBtn"),
+      onClose: () => $("menuUtilitiesBtn").setAttribute("aria-expanded", "false"),
+    });
+  });
+
+  $("menuStatsBtn").addEventListener("click", () => {
+    closeAllTrays();
+    navigate("#stats");
   });
 
   $("statsBackBtn").addEventListener("click", () => {
-    navigate(getListRouteHash());
+    navigate("");
   });
 
   $("menuWorkspacesBtn").addEventListener("click", () => {
-    closeTray("appMenuSheet");
+    closeAllTrays();
     navigate("#workspaces");
   });
 
   $("menuHabitChainsBtn").addEventListener("click", () => {
-    closeTray("appMenuSheet");
+    closeAllTrays();
     navigate("#habits");
   });
 
   $("menuCountdownsBtn").addEventListener("click", () => {
-    closeTray("appMenuSheet");
+    closeAllTrays();
     navigate("#countdowns");
   });
 
   $("menuMementoBtn").addEventListener("click", () => {
-    closeTray("appMenuSheet");
+    closeAllTrays();
     navigate("#memento-mori");
   });
 
@@ -1137,31 +1132,17 @@ function bindWorkspaceEvents() {
     const card = e.target.closest(".workspace-card");
     const workspaceId = card?.dataset.workspaceId;
     if (workspaceId) {
-      navigate(`#workspace=${encodeURIComponent(workspaceId)}`);
+      navigate(`#ws=${encodeURIComponent(workspaceId)}`);
     }
   });
 
-  $("workspaceDetailBackBtn").addEventListener("click", () => {
-    navigate("#workspaces");
-  });
-
-  $("workspaceOpenBtn").addEventListener("click", () => {
-    if (activeRoute.type !== "workspace" || !activeRoute.workspaceId) return;
-    const workspace = getWorkspaceById(activeRoute.workspaceId);
-    if (!workspace) {
-      navigate("#workspaces");
-      return;
-    }
-    navigate(`#ws=${encodeURIComponent(workspace.id)}`);
-  });
-
-  $("workspaceRenameBtn").addEventListener("click", () => {
-    if (activeRoute.type !== "workspace" || !activeRoute.workspaceId) return;
+  $("wsRenameBtn").addEventListener("click", () => {
+    if (activeRoute.type !== "ws" || !activeRoute.workspaceId) return;
     openRenameWorkspaceSheet(activeRoute.workspaceId);
   });
 
-  $("workspaceDeleteBtn").addEventListener("click", async () => {
-    if (deletingItem || activeRoute.type !== "workspace" || !activeRoute.workspaceId) {
+  $("wsDeleteBtn").addEventListener("click", async () => {
+    if (deletingItem || activeRoute.type !== "ws" || !activeRoute.workspaceId) {
       return;
     }
     const workspaceId = activeRoute.workspaceId;
@@ -1182,7 +1163,7 @@ function bindWorkspaceEvents() {
       deletingItem = false;
     }
     if (!confirmed) return;
-    if (activeRoute.type !== "workspace" || activeRoute.workspaceId !== workspaceId) {
+    if (activeRoute.type !== "ws" || activeRoute.workspaceId !== workspaceId) {
       return;
     }
 
@@ -1619,7 +1600,7 @@ function bindDetailComments() {
 /** Bootstrap the application once the DOM is ready. */
 export function startApp() {
   loadState();
-  syncReorderMenuUI();
+  syncReorderUI();
   initViewportKeyboardHandler();
   initModalSheets();
   initDateTimePicker();
