@@ -1772,11 +1772,11 @@ body.is-dragging {
   gap: 8px;
   min-width: 0;
   padding-left: 4px;
-  color: var(--pink);
-  font-size: clamp(11px, 3vw, 12.5px);
+  color: var(--text);
+  font-size: clamp(13px, 3.7vw, 16px);
   font-weight: var(--weight-semibold);
-  line-height: 1.25;
-  letter-spacing: 0.01em;
+  line-height: 1.15;
+  letter-spacing: 0.005em;
 }
 
 .mori-brand-text {
@@ -1784,9 +1784,9 @@ body.is-dragging {
   overflow-wrap: anywhere;
 }
 
-.mori-skull {
-  width: 15px;
-  height: 15px;
+.mori-hourglass {
+  width: 17px;
+  height: 17px;
   flex-shrink: 0;
   color: #47e5b8;
   filter: drop-shadow(0 0 6px color-mix(in srgb, #47e5b8 55%, transparent));

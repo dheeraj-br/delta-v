@@ -309,9 +309,15 @@ function heartIconSVG(liked) {
 }
 
 /** Build the heart-shaped like toggle button for a comment or reply. */
-function likeButtonHTML({ id, parentId = null, liked, labelKind }) {
+function likeButtonHTML({
+  id,
+  parentId = null,
+  liked,
+  labelKind,
+  activeLikeId = animateLikeId,
+}) {
   const parentAttr = parentId ? `data-parent-id="${esc(parentId)}"` : "";
-  const popClass = id === animateLikeId ? "just-liked" : "";
+  const popClass = id === activeLikeId ? "just-liked" : "";
   return `<button
     type="button"
     class="comment-action-btn comment-like-btn ${liked ? "is-liked" : ""} ${popClass}"
@@ -321,6 +327,61 @@ function likeButtonHTML({ id, parentId = null, liked, labelKind }) {
     aria-pressed="${liked ? "true" : "false"}"
     aria-label="${liked ? `Unlike ${labelKind}` : `Like ${labelKind}`}"
   >${heartIconSVG(liked)}</button>`;
+}
+
+/** Build the HTML markup for top-level comments and nested replies, newest first. */
+export function buildDetailCommentsHTML(
+  comments = [],
+  { newCommentId = null, likedId = null } = {},
+) {
+  if (!Array.isArray(comments) || comments.length === 0) return "";
+
+  // Render newest comments and replies first while keeping storage chronological.
+  return [...comments]
+    .reverse()
+    .map((c) => {
+      const repliesHtml = [...(c.replies || [])]
+        .reverse()
+        .map(
+          (r) => `<div class="comment-reply ${r.id === newCommentId ? "comment-animate-in" : ""}" data-reply-id="${esc(r.id)}">
+            <div class="comment-reply-author">${esc(r.author || DEFAULT_AUTHOR)}</div>
+            <p class="comment-reply-body">${esc(r.body)}</p>
+            <div class="comment-reply-actions">
+              ${likeButtonHTML({ id: r.id, parentId: c.id, liked: Boolean(r.liked), labelKind: "reply", activeLikeId: likedId })}
+              <button
+                type="button"
+                class="comment-action-btn comment-delete-btn"
+                data-action="delete"
+                data-comment-id="${esc(r.id)}"
+                data-parent-id="${esc(c.id)}"
+              >Delete</button>
+            </div>
+          </div>`,
+        )
+        .join("");
+
+      return `<article class="comment-item ${c.id === newCommentId ? "comment-animate-in" : ""}" data-comment-id="${esc(c.id)}">
+        <div class="comment-author">${esc(c.author || DEFAULT_AUTHOR)}</div>
+        <p class="comment-body">${esc(c.body)}</p>
+        <div class="comment-actions">
+          ${likeButtonHTML({ id: c.id, liked: Boolean(c.liked), labelKind: "comment", activeLikeId: likedId })}
+          <button
+            type="button"
+            class="comment-action-btn"
+            data-action="reply"
+            data-comment-id="${esc(c.id)}"
+          >Reply</button>
+          <button
+            type="button"
+            class="comment-action-btn comment-delete-btn"
+            data-action="delete"
+            data-comment-id="${esc(c.id)}"
+          >Delete</button>
+        </div>
+        ${repliesHtml}
+      </article>`;
+    })
+    .join("");
 }
 
 /** Render the hairline comment stream and reply threads on the inner detail view. */
@@ -343,49 +404,10 @@ function renderDetailComments(item) {
     return;
   }
 
-  list.innerHTML = comments
-    .map((c) => {
-      const repliesHtml = (c.replies || [])
-        .map(
-          (r) => `<div class="comment-reply ${r.id === animateCommentId ? "comment-animate-in" : ""}" data-reply-id="${esc(r.id)}">
-            <div class="comment-reply-author">${esc(r.author || DEFAULT_AUTHOR)}</div>
-            <p class="comment-reply-body">${esc(r.body)}</p>
-            <div class="comment-reply-actions">
-              ${likeButtonHTML({ id: r.id, parentId: c.id, liked: Boolean(r.liked), labelKind: "reply" })}
-              <button
-                type="button"
-                class="comment-action-btn comment-delete-btn"
-                data-action="delete"
-                data-comment-id="${esc(r.id)}"
-                data-parent-id="${esc(c.id)}"
-              >Delete</button>
-            </div>
-          </div>`,
-        )
-        .join("");
-
-      return `<article class="comment-item ${c.id === animateCommentId ? "comment-animate-in" : ""}" data-comment-id="${esc(c.id)}">
-        <div class="comment-author">${esc(c.author || DEFAULT_AUTHOR)}</div>
-        <p class="comment-body">${esc(c.body)}</p>
-        <div class="comment-actions">
-          ${likeButtonHTML({ id: c.id, liked: Boolean(c.liked), labelKind: "comment" })}
-          <button
-            type="button"
-            class="comment-action-btn"
-            data-action="reply"
-            data-comment-id="${esc(c.id)}"
-          >Reply</button>
-          <button
-            type="button"
-            class="comment-action-btn comment-delete-btn"
-            data-action="delete"
-            data-comment-id="${esc(c.id)}"
-          >Delete</button>
-        </div>
-        ${repliesHtml}
-      </article>`;
-    })
-    .join("");
+  list.innerHTML = buildDetailCommentsHTML(comments, {
+    newCommentId: animateCommentId,
+    likedId: animateLikeId,
+  });
 
   // Reset one-shot entrance/like animations after rendering the current frame.
   animateCommentId = null;

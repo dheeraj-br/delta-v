@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { MEMENTO_BOUNDS } from "../js/constants.js";
 import {
   MEMENTO_SCALES,
@@ -99,4 +102,29 @@ test("generateOmenSequence bounds intermediate steps and settles back to live ti
     assert.ok(step.durationMs > 0);
     assert.ok(step.waitMs >= step.durationMs);
   }
+});
+
+test("mementoView header uses an hourglass icon and capitalized white header text", () => {
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
+  const css = fs.readFileSync(path.join(rootDir, "style.css"), "utf8");
+
+  const mementoStart = html.indexOf('id="mementoView"');
+  const mementoEnd = html.indexOf("</section>", mementoStart);
+  const mementoHtml = html.slice(mementoStart, mementoEnd);
+
+  assert.ok(mementoHtml.includes('class="mori-hourglass"'));
+  assert.equal(mementoHtml.includes("mori-skull"), false);
+  assert.ok(
+    mementoHtml.includes(
+      '<span class="mori-brand-text">You\'ll never know when the timer ends</span>',
+    ),
+  );
+
+  const brandBlock = css.match(/\.mori-brand\s*\{[\s\S]*?\}/)?.[0] || "";
+  assert.match(brandBlock, /color:\s*var\(--text\)/);
+  assert.match(brandBlock, /font-size:\s*clamp\(13px,\s*3\.7vw,\s*16px\)/);
+  assert.match(brandBlock, /line-height:\s*1\.15/);
+  assert.equal(css.includes(".mori-skull"), false);
+  assert.match(css, /\.mori-hourglass\s*\{/);
 });

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { buildDetailCommentsHTML } from "../js/app.js";
 import { renderTaskList } from "../js/renderer.js";
 import {
   closeAllTrays,
@@ -10,7 +11,17 @@ import {
   isTrayOpen,
   openTray,
 } from "../js/sheets/trayManager.js";
-import { loadState, setActiveWorkspace } from "../js/store.js";
+import {
+  addComment,
+  createSubtask,
+  createTask,
+  createWorkspace,
+  getSubtaskById,
+  getTaskById,
+  loadState,
+  setActiveWorkspace,
+  setReorderMode,
+} from "../js/store.js";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -233,4 +244,72 @@ test("trayManager manages occlusion, inert/aria-hidden, returnFocusEl transition
     globalThis.document = prevDoc;
     globalThis.HTMLElement = prevHTMLElement;
   }
+});
+
+test("buildDetailCommentsHTML renders top-level comments and replies newest-first across tasks, subtasks, and workspaces", () => {
+  globalThis.localStorage = createMemoryStorage();
+  setActiveWorkspace(null);
+  loadState();
+
+  assert.equal(buildDetailCommentsHTML([]), "");
+
+  // Main task & subtask
+  const mainTask = createTask({ title: "Main task" }).task;
+  setReorderMode(true);
+  const mainSub = createSubtask(mainTask.id, { title: "Main sub" }).sub;
+
+  const c1 = addComment({ taskId: mainTask.id, body: "First comment" }).comment;
+  const c2 = addComment({ taskId: mainTask.id, body: "Second comment <script>" }).comment;
+  const c3 = addComment({ taskId: mainTask.id, body: "Third comment" }).comment;
+  const r1 = addComment({ taskId: mainTask.id, parentCommentId: c1.id, body: "First reply" }).comment;
+  const r2 = addComment({ taskId: mainTask.id, parentCommentId: c1.id, body: "Second reply" }).comment;
+
+  const taskHtml = buildDetailCommentsHTML(getTaskById(mainTask.id).comments, {
+    newCommentId: c3.id,
+    likedId: r2.id,
+  });
+
+  // Top-level comments appear newest-first: Third -> Second -> First
+  const idxC3 = taskHtml.indexOf(`data-comment-id="${c3.id}"`);
+  const idxC2 = taskHtml.indexOf(`data-comment-id="${c2.id}"`);
+  const idxC1 = taskHtml.indexOf(`data-comment-id="${c1.id}"`);
+  assert.ok(idxC3 !== -1 && idxC2 !== -1 && idxC1 !== -1);
+  assert.ok(idxC3 < idxC2 && idxC2 < idxC1, "Expected top-level comments newest-first");
+  assert.match(taskHtml, /Second comment &lt;script&gt;/);
+  assert.match(taskHtml, new RegExp(`comment-animate-in" data-comment-id="${c3.id}"`));
+
+  // Replies under c1 also appear newest-first: Second reply -> First reply
+  const idxR2 = taskHtml.indexOf(`data-reply-id="${r2.id}"`);
+  const idxR1 = taskHtml.indexOf(`data-reply-id="${r1.id}"`);
+  assert.ok(idxR2 !== -1 && idxR1 !== -1);
+  assert.ok(idxR2 < idxR1, "Expected replies newest-first");
+  assert.match(taskHtml, new RegExp(`just-liked[\\s\\S]*?data-comment-id="${r2.id}"`));
+
+  // Subtask comments
+  const sc1 = addComment({ taskId: mainTask.id, subId: mainSub.id, body: "Sub older" }).comment;
+  const sc2 = addComment({ taskId: mainTask.id, subId: mainSub.id, body: "Sub newer" }).comment;
+  const subHtml = buildDetailCommentsHTML(getSubtaskById(mainTask.id, mainSub.id).sub.comments);
+  assert.ok(subHtml.indexOf(`data-comment-id="${sc2.id}"`) < subHtml.indexOf(`data-comment-id="${sc1.id}"`));
+
+  // Workspace task & subtask comments
+  const ws = createWorkspace({ name: "WS" }).workspace;
+  setActiveWorkspace(ws.id);
+  setReorderMode(true);
+  const wsTask = createTask({ title: "WS task" }).task;
+  const wsSub = createSubtask(wsTask.id, { title: "WS sub" }).sub;
+  const wc1 = addComment({ taskId: wsTask.id, body: "WS older" }).comment;
+  const wc2 = addComment({ taskId: wsTask.id, body: "WS newer" }).comment;
+  const wsHtml = buildDetailCommentsHTML(getTaskById(wsTask.id).comments);
+  assert.ok(wsHtml.indexOf(`data-comment-id="${wc2.id}"`) < wsHtml.indexOf(`data-comment-id="${wc1.id}"`));
+
+  const wsc1 = addComment({ taskId: wsTask.id, subId: wsSub.id, body: "WS sub older" }).comment;
+  const wsc2 = addComment({ taskId: wsTask.id, subId: wsSub.id, body: "WS sub newer" }).comment;
+  const wsSubHtml = buildDetailCommentsHTML(getSubtaskById(wsTask.id, wsSub.id).sub.comments);
+  assert.ok(wsSubHtml.indexOf(`data-comment-id="${wsc2.id}"`) < wsSubHtml.indexOf(`data-comment-id="${wsc1.id}"`));
+
+  // Composer remains below the comments list in index.html
+  const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
+  const listPos = html.indexOf('id="detailCommentsList"');
+  const composerPos = html.indexOf('class="comment-composer"');
+  assert.ok(listPos !== -1 && composerPos !== -1 && listPos < composerPos);
 });
