@@ -1658,10 +1658,10 @@ body.is-dragging {
 }
 
 .stats-body {
-  padding: 12px;
+  padding: 14px 12px 18px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 20px;
 }
 
 .stats-card {
@@ -1784,13 +1784,17 @@ body.is-dragging {
 }
 
 .stats-daily-row {
-  padding: 8px 14px;
+  padding: 10px 14px;
   border-top: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
   transition: background-color 0.15s ease;
 }
 
 .stats-daily-row:first-child {
   border-top: 0;
+}
+
+.stats-daily-row:last-child {
+  padding-bottom: 14px;
 }
 
 .stats-daily-row:hover {
