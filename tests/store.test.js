@@ -47,6 +47,7 @@ import {
   updateTask,
   updateWorkspace,
 } from "../js/store.js";
+import { shiftDay, toDayStr } from "../js/utils.js";
 
 function createMemoryStorage(initial = {}) {
   const map = new Map(Object.entries(initial));
@@ -424,25 +425,34 @@ test("habit chains CRUD, normalization, status cycling, backup compatibility, an
   assert.equal(created.habit.name, "Meditate");
   assert.equal(created.habit.color, HABIT_DEFAULT_COLOR);
 
-  // Day status cycles: null -> done -> skipped -> wont -> null.
+  // Day status cycles: null -> done -> skipped -> wont -> null (past/today allowed; future blocked).
+  const today = toDayStr(Date.now());
+  const yesterday = shiftDay(today, -1);
+  const tomorrow = shiftDay(today, 1);
+
   assert.equal(cycleHabitDayStatus(created.habit.id, "2026-02-31").ok, false);
-  assert.deepEqual(cycleHabitDayStatus(created.habit.id, "2026-12-23"), {
+  assert.equal(cycleHabitDayStatus(created.habit.id, tomorrow).ok, false);
+  assert.deepEqual(cycleHabitDayStatus(created.habit.id, yesterday), {
     ok: true,
     status: "done",
   });
-  assert.deepEqual(cycleHabitDayStatus(created.habit.id, "2026-12-23"), {
+  assert.deepEqual(cycleHabitDayStatus(created.habit.id, today), {
+    ok: true,
+    status: "done",
+  });
+  assert.deepEqual(cycleHabitDayStatus(created.habit.id, today), {
     ok: true,
     status: "skipped",
   });
-  assert.deepEqual(cycleHabitDayStatus(created.habit.id, "2026-12-23"), {
+  assert.deepEqual(cycleHabitDayStatus(created.habit.id, today), {
     ok: true,
     status: "wont",
   });
-  assert.deepEqual(cycleHabitDayStatus(created.habit.id, "2026-12-23"), {
+  assert.deepEqual(cycleHabitDayStatus(created.habit.id, today), {
     ok: true,
     status: null,
   });
-  assert.equal("2026-12-23" in getHabitById(created.habit.id).done, false);
+  assert.equal(today in getHabitById(created.habit.id).done, false);
 
   assert.equal(updateHabit(created.habit.id, { name: "  " }).ok, false);
   assert.equal(
@@ -452,7 +462,7 @@ test("habit chains CRUD, normalization, status cycling, backup compatibility, an
   assert.equal(getHabitById(created.habit.id).name, "Evening Walk");
 
   // Backup round-trip and legacy compatibility.
-  cycleHabitDayStatus(created.habit.id, "2026-12-23");
+  cycleHabitDayStatus(created.habit.id, today);
   const backup = exportState();
   assert.equal(backup.habits.length, 3);
 
@@ -462,14 +472,14 @@ test("habit chains CRUD, normalization, status cycling, backup compatibility, an
 
   assert.equal(importState(backup).ok, true);
   assert.equal(getHabits().length, 3);
-  assert.equal(getHabitById(created.habit.id).done["2026-12-23"], "done");
+  assert.equal(getHabitById(created.habit.id).done[today], "done");
 
   // Storage failure rolls back in-memory habit state.
   storage.setFailKey(HABITS_STORAGE_KEY);
   assert.equal(createHabit({ name: "Rollback" }).ok, false);
   assert.equal(getHabits().length, 3);
-  assert.equal(cycleHabitDayStatus(created.habit.id, "2026-12-23").ok, false);
-  assert.equal(getHabitById(created.habit.id).done["2026-12-23"], "done");
+  assert.equal(cycleHabitDayStatus(created.habit.id, today).ok, false);
+  assert.equal(getHabitById(created.habit.id).done[today], "done");
   storage.setFailKey(null);
 
   assert.equal(deleteHabit("missing-id").ok, false);

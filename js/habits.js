@@ -48,8 +48,11 @@ const STATUS_META = Object.freeze({
   }),
 });
 
-let initialized = false;
+let boundContainer = null;
+let visibilityBound = false;
 let activeHabitId = null;
+let renderedDayKey = null;
+let midnightTimerId = null;
 
 /** Format a local Date as `"YYYY-MM-DD"`. */
 export function isoDate(date) {
@@ -96,16 +99,21 @@ export function monthCells(anchor) {
   ];
 }
 
-/** Compute the active consecutive `"done"` streak ending today or yesterday. */
+/** Compute the active consecutive `"done"` streak ending today or yesterday (ignoring future dates). */
 export function currentStreak(done, now = new Date()) {
   if (!done || typeof done !== "object") return 0;
-  // Only completed ("done") days count toward active streaks.
+  const todayKey = isoDate(now);
+  // Only completed ("done") days up through today count toward active streaks.
   const dates = Object.keys(done)
-    .filter((k) => normalizeNodeStatus(done[k]) === "done")
+    .filter(
+      (k) =>
+        /^\d{4}-\d{2}-\d{2}$/.test(k) &&
+        k <= todayKey &&
+        normalizeNodeStatus(done[k]) === "done",
+    )
     .sort();
   if (!dates.length) return 0;
 
-  const todayKey = isoDate(now);
   const yesterdayKey = isoDate(addDays(now, -1));
   const latestKey = dates[dates.length - 1];
   if (latestKey !== todayKey && latestKey !== yesterdayKey) return 0;
@@ -119,10 +127,11 @@ export function currentStreak(done, now = new Date()) {
   return streak;
 }
 
-/** Count `done`, `skipped`, and `wont` entries inside `anchor`'s calendar month. */
+/** Count `done`, `skipped`, and `wont` entries inside `anchor`'s calendar month up through `anchor`. */
 export function getMonthStatusCounts(done, anchor = new Date()) {
   const map = done && typeof done === "object" ? done : {};
-  const dates = monthCells(anchor).filter(Boolean);
+  const todayKey = isoDate(anchor);
+  const dates = monthCells(anchor).filter((d) => d && d <= todayKey);
   let doneCount = 0;
   let skippedCount = 0;
   let wontCount = 0;
@@ -162,18 +171,36 @@ function renderLinkHTML(sideClass, color) {
   return `<span class="habit-link ${sideClass}" style="background:${esc(color)};color:${esc(color)}" aria-hidden="true"></span>`;
 }
 
-function renderNodeButtonHTML({ habitId, date, status, today, variantClass }) {
-  const label = status ? STATUS_META[status]?.label || "Done" : "Unset";
+function renderNodeButtonHTML({
+  habitId,
+  date,
+  status,
+  today,
+  isFuture,
+  grid,
+  sizeClass,
+  habitColor,
+}) {
+  const label = isFuture
+    ? "Future date"
+    : status
+      ? STATUS_META[status]?.label || "Done"
+      : "Unset";
   const isToday = date === today;
-  const statusClass = status ? `is-${status}` : "is-unset";
+  const statusClass = isFuture
+    ? "is-future"
+    : status
+      ? `is-${status}`
+      : "is-unset";
   const todayClass = isToday ? "is-today" : "";
-  const styleAttr =
-    status && getNodeInlineStyle(variantClass.habitColor, status)
-      ? ` style="${esc(getNodeInlineStyle(variantClass.habitColor, status))}"`
-      : "";
+  const styleStr = !isFuture && status ? getNodeInlineStyle(habitColor, status) : "";
+  const styleAttr = styleStr ? ` style="${esc(styleStr)}"` : "";
   const dayNum = Number(date.slice(-2));
+  const toggleAttrs = isFuture
+    ? "disabled"
+    : `data-habit-toggle="${esc(habitId)}" data-date="${esc(date)}" data-grid="${esc(grid)}"`;
 
-  return `<button type="button" data-habit-toggle="${esc(habitId)}" data-date="${esc(date)}" title="${esc(label)}" aria-label="${esc(`${date}: ${label}`)}" class="habit-chain-node ${variantClass.sizeClass} ${statusClass} ${todayClass}"${styleAttr}>${dayNum}</button>`;
+  return `<button type="button" ${toggleAttrs} title="${esc(label)}" aria-label="${esc(`${date}: ${label}`)}" class="habit-chain-node ${sizeClass} ${statusClass} ${todayClass}"${styleAttr}>${dayNum}</button>`;
 }
 
 function renderMonthGridHTML(habit, done, today, anchor) {
@@ -186,12 +213,20 @@ function renderMonthGridHTML(habit, done, today, anchor) {
   const tiles = cells
     .map((date, i) => {
       if (!date) return '<div class="habit-month-blank"></div>';
-      const status = normalizeNodeStatus(done[date]);
+      const isFuture = date > today;
+      const status = isFuture ? null : normalizeNodeStatus(done[date]);
       const nodeColor = getStatusColor(habitColor, status);
-      const prevDate = i > 0 ? cells[i - 1] : null;
-      const nextDate = i < cells.length - 1 ? cells[i + 1] : null;
-      const prevStatus = prevDate ? normalizeNodeStatus(done[prevDate]) : null;
-      const nextStatus = nextDate ? normalizeNodeStatus(done[nextDate]) : null;
+      const prevDate = i > 0 && i % 7 !== 0 ? cells[i - 1] : null;
+      const nextDate =
+        i < cells.length - 1 && i % 7 !== 6 ? cells[i + 1] : null;
+      const prevStatus =
+        prevDate && prevDate <= today
+          ? normalizeNodeStatus(done[prevDate])
+          : null;
+      const nextStatus =
+        nextDate && nextDate <= today
+          ? normalizeNodeStatus(done[nextDate])
+          : null;
       const leftColor = nodeColor && prevStatus === status ? nodeColor : null;
       const rightColor = nodeColor && nextStatus === status ? nodeColor : null;
 
@@ -203,7 +238,10 @@ function renderMonthGridHTML(habit, done, today, anchor) {
           date,
           status,
           today,
-          variantClass: { sizeClass: "is-month", habitColor },
+          isFuture,
+          grid: "month",
+          sizeClass: "is-month",
+          habitColor,
         })}
       </div>`;
     })
@@ -218,12 +256,17 @@ function renderWeekGridHTML(habit, done, today, anchor) {
 
   return `<div class="habit-week-grid">${dates
     .map((date, i) => {
-      const status = normalizeNodeStatus(done[date]);
+      const isFuture = date > today;
+      const status = isFuture ? null : normalizeNodeStatus(done[date]);
       const nodeColor = getStatusColor(habitColor, status);
       const prevStatus =
-        i > 0 ? normalizeNodeStatus(done[dates[i - 1]]) : null;
+        i > 0 && dates[i - 1] <= today
+          ? normalizeNodeStatus(done[dates[i - 1]])
+          : null;
       const nextStatus =
-        i < 6 ? normalizeNodeStatus(done[dates[i + 1]]) : null;
+        i < 6 && dates[i + 1] <= today
+          ? normalizeNodeStatus(done[dates[i + 1]])
+          : null;
       const leftColor = nodeColor && prevStatus === status ? nodeColor : null;
       const rightColor = nodeColor && nextStatus === status ? nodeColor : null;
 
@@ -237,7 +280,10 @@ function renderWeekGridHTML(habit, done, today, anchor) {
             date,
             status,
             today,
-            variantClass: { sizeClass: "is-week", habitColor },
+            isFuture,
+            grid: "week",
+            sizeClass: "is-week",
+            habitColor,
           })}
         </div>
       </div>`;
@@ -297,59 +343,143 @@ export function renderHabitTrackerHTML(habit, anchor = new Date()) {
   </section>`;
 }
 
+function clearMidnightTimer() {
+  if (midnightTimerId !== null) {
+    clearTimeout(midnightTimerId);
+    midnightTimerId = null;
+  }
+}
+
+function scheduleMidnightRefresh() {
+  clearMidnightTimer();
+  if (!activeHabitId || typeof setTimeout !== "function") return;
+  if (typeof document !== "undefined" && document.hidden) return;
+
+  const now = new Date();
+  const nextMidnight = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + 1,
+    0,
+    0,
+    0,
+    50,
+  );
+  const delayMs = Math.max(1000, nextMidnight.getTime() - now.getTime());
+
+  midnightTimerId = setTimeout(() => {
+    midnightTimerId = null;
+    if (!activeHabitId) return;
+    renderActiveHabit(new Date());
+    scheduleMidnightRefresh();
+  }, delayMs);
+  midnightTimerId.unref?.();
+}
+
 function renderActiveHabit(now = new Date()) {
   if (!activeHabitId) return;
   const habit = getHabitById(activeHabitId);
   const container = $("habitTrackerContainer");
-  const titleEl = $("habitDetailTitle");
   if (!container) return;
 
   if (!habit) {
-    if (titleEl) titleEl.textContent = "";
+    renderedDayKey = null;
     container.innerHTML = "";
     return;
   }
 
-  if (titleEl) titleEl.textContent = habit.name;
+  let focusCoords = null;
+  const activeEl =
+    typeof document !== "undefined" ? document.activeElement : null;
+  if (
+    activeEl &&
+    typeof container.contains === "function" &&
+    container.contains(activeEl) &&
+    activeEl.dataset?.habitToggle &&
+    activeEl.dataset?.date &&
+    activeEl.dataset?.grid
+  ) {
+    focusCoords = {
+      date: activeEl.dataset.date,
+      grid: activeEl.dataset.grid,
+    };
+  }
+
+  renderedDayKey = isoDate(now);
   container.innerHTML = renderHabitTrackerHTML(habit, now);
+
+  if (focusCoords && typeof container.querySelector === "function") {
+    const target = container.querySelector(
+      `[data-habit-toggle][data-grid="${focusCoords.grid}"][data-date="${focusCoords.date}"]`,
+    );
+    target?.focus?.({ preventScroll: true });
+  }
 }
 
-/** Initialize click delegation for the dedicated habit tracker view once. */
+/** Initialize click delegation and day-rollover listeners for the habit tracker view. */
 export function initHabitTrackerView() {
-  if (initialized) return;
   const container = $("habitTrackerContainer");
   if (!container) return;
 
-  initialized = true;
-  container.addEventListener("click", (e) => {
-    const toggle = e.target.closest("[data-habit-toggle]");
-    if (!toggle) return;
-    const habitId = toggle.dataset.habitToggle;
-    const dateKey = toggle.dataset.date;
-    if (!habitId || !dateKey) return;
+  if (boundContainer !== container) {
+    boundContainer = container;
+    container.addEventListener("click", (e) => {
+      const toggle = e.target.closest("[data-habit-toggle]");
+      if (!toggle || toggle.disabled) return;
+      const habitId = toggle.dataset.habitToggle;
+      const dateKey = toggle.dataset.date;
+      if (!habitId || !dateKey) return;
 
-    const res = cycleHabitDayStatus(habitId, dateKey);
-    if (!res.ok) {
-      toast(res.error);
-      return;
-    }
-    renderActiveHabit(new Date());
-  });
+      const todayKey = isoDate(new Date());
+      if (dateKey > todayKey) {
+        renderActiveHabit(new Date());
+        return;
+      }
+
+      const res = cycleHabitDayStatus(habitId, dateKey, todayKey);
+      if (!res.ok) {
+        toast(res.error);
+        return;
+      }
+      renderActiveHabit(new Date());
+    });
+  }
+
+  if (
+    !visibilityBound &&
+    typeof document !== "undefined" &&
+    typeof document.addEventListener === "function"
+  ) {
+    visibilityBound = true;
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        clearMidnightTimer();
+        return;
+      }
+      if (!activeHabitId) return;
+      const now = new Date();
+      if (isoDate(now) !== renderedDayKey) {
+        renderActiveHabit(now);
+      }
+      scheduleMidnightRefresh();
+    });
+  }
 }
 
 /** Activate the dedicated habit tracker view for `habitId`. */
 export function activateHabitTrackerView(habitId) {
   activeHabitId = habitId;
   renderActiveHabit(new Date());
+  scheduleMidnightRefresh();
 }
 
-/** Clear active habit tracking state when leaving `#habitDetailView`. */
+/** Clear active habit tracking state and midnight timer when leaving `#habitDetailView`. */
 export function deactivateHabitTrackerView() {
   activeHabitId = null;
+  renderedDayKey = null;
+  clearMidnightTimer();
   const container = $("habitTrackerContainer");
   if (container) container.innerHTML = "";
-  const titleEl = $("habitDetailTitle");
-  if (titleEl) titleEl.textContent = "";
 }
 
 /** Re-render the open habit tracker view if currently visible (e.g. after rename or sync). */

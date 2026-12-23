@@ -1241,23 +1241,6 @@ body.is-dragging {
 }
 
 /* Habit chains tracker view */
-.habit-top-left {
-  min-width: 0;
-  flex: 1;
-}
-
-.habit-header-title {
-  margin: 0;
-  min-width: 0;
-  font-size: 16px;
-  font-weight: var(--weight-bold);
-  letter-spacing: -0.015em;
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .habit-tracker-body {
   padding: 12px 12px 24px;
 }
@@ -1437,13 +1420,21 @@ body.is-dragging {
   font-weight: var(--weight-bold);
 }
 
-.habit-chain-node:hover {
+.habit-chain-node:hover:not(:disabled) {
   transform: translateY(-1.5px);
   filter: brightness(1.14);
 }
 
-.habit-chain-node:active {
+.habit-chain-node:active:not(:disabled) {
   transform: scale(0.92);
+}
+
+.habit-chain-node.is-future,
+.habit-chain-node:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  transform: none;
+  filter: none;
 }
 
 .habit-chain-node.is-today {

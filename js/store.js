@@ -31,6 +31,7 @@ import {
   normalizeMultiline,
   normalizeSingleLine,
   parseLocalInput,
+  toDayStr,
   validateSubtaskAgainstParent,
 } from "./utils.js";
 
@@ -1666,9 +1667,16 @@ export function deleteHabit(habitId) {
 }
 
 /** Cycle a habit chain's day status (`null -> done -> skipped -> wont -> null`) and persist. */
-export function cycleHabitDayStatus(habitId, dateKey) {
+export function cycleHabitDayStatus(
+  habitId,
+  dateKey,
+  todayKey = toDayStr(Date.now()),
+) {
   if (!isValidHabitDateKey(dateKey)) {
     return { ok: false, error: "Invalid habit date" };
+  }
+  if (isValidHabitDateKey(todayKey) && dateKey > todayKey) {
+    return { ok: false, error: "Cannot mark future dates" };
   }
   return commitHabitsMutation(() => {
     const habit = getHabitById(habitId);

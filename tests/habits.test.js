@@ -5,6 +5,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   activateHabitTrackerView,
+  addDays,
   currentStreak,
   deactivateHabitTrackerView,
   getMonthStatusCounts,
@@ -69,17 +70,18 @@ test("weekDates and monthCells compute Monday-first calendars accurately", () =>
   assert.equal(febLeapCells[31], "2024-02-29");
 });
 
-test("currentStreak counts active consecutive done days and breaks on skipped/wont/gaps", () => {
+test("currentStreak counts active consecutive done days and ignores future entries", () => {
   const today = new Date(2026, 11, 23, 12, 0);
   assert.equal(currentStreak({}, today), 0);
 
-  // Active ending today.
+  // Active ending today (stray future entry does not break or inflate streak).
   assert.equal(
     currentStreak(
       {
         "2026-12-21": "done",
         "2026-12-22": true,
         "2026-12-23": "done",
+        "2026-12-25": "done",
       },
       today,
     ),
@@ -113,7 +115,7 @@ test("currentStreak counts active consecutive done days and breaks on skipped/wo
   );
 });
 
-test("getMonthStatusCounts aggregates only the active month counts", () => {
+test("getMonthStatusCounts aggregates only active month days up through today", () => {
   const dec = new Date(2026, 11, 23);
   assert.deepEqual(
     getMonthStatusCounts(
@@ -124,6 +126,7 @@ test("getMonthStatusCounts aggregates only the active month counts", () => {
         "2026-12-03": "skipped",
         "2026-12-04": "wont",
         "2026-12-05": "wont",
+        "2026-12-28": "done",
       },
       dec,
     ),
@@ -131,7 +134,42 @@ test("getMonthStatusCounts aggregates only the active month counts", () => {
   );
 });
 
-test("index.html places 'Habit chains' under reorder layout and defines habit views and menus", () => {
+test("renderHabitTrackerHTML disables future dates and suppresses month row-wrap links", () => {
+  // Dec 2026: Dec 6 is Sunday (row 1 col 7), Dec 7 is Monday (row 2 col 1).
+  const anchor = new Date(2026, 11, 10, 12, 0);
+  const html = renderHabitTrackerHTML(
+    {
+      id: "h1",
+      name: "Read",
+      color: "#10b981",
+      done: {
+        "2026-12-06": "done",
+        "2026-12-07": "done",
+        "2026-12-15": "done",
+      },
+    },
+    anchor,
+  );
+
+  // Future date Dec 11 and stray Dec 15 render disabled without toggle attributes.
+  assert.match(html, /disabled title="Future date" aria-label="2026-12-11: Future date"/);
+  assert.match(html, /disabled title="Future date" aria-label="2026-12-15: Future date"/);
+  assert.doesNotMatch(html, /data-date="2026-12-11"/);
+  assert.match(html, /2 done/);
+
+  // Sunday Dec 6 must not get a right-side stub, and Monday Dec 7 must not get a left-side stub.
+  const sunCellMatch = html.match(
+    /<div class="habit-chain-cell is-month">([\s\S]*?data-date="2026-12-06"[\s\S]*?)<\/div>/,
+  );
+  const monCellMatch = html.match(
+    /<div class="habit-chain-cell is-month">([\s\S]*?data-date="2026-12-07"[\s\S]*?)<\/div>/,
+  );
+  assert.ok(sunCellMatch && monCellMatch);
+  assert.doesNotMatch(sunCellMatch[1], /habit-link is-right/);
+  assert.doesNotMatch(monCellMatch[1], /habit-link is-left/);
+});
+
+test("index.html places 'Habit chains' under reorder layout and omits title from tracker header", () => {
   const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
   const reorderIdx = html.indexOf('id="menuReorderBtn"');
   const habitsBtnIdx = html.indexOf('id="menuHabitChainsBtn"');
@@ -154,7 +192,6 @@ test("index.html places 'Habit chains' under reorder layout and defines habit vi
     "habitsAddBtn",
     "habitDetailView",
     "habitDetailBackBtn",
-    "habitDetailTitle",
     "habitDetailMenuBtn",
     "habitTrackerContainer",
     "habitDetailMenuSheet",
@@ -164,9 +201,10 @@ test("index.html places 'Habit chains' under reorder layout and defines habit vi
   ]) {
     assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
   }
+  assert.equal(html.includes('id="habitDetailTitle"'), false);
 });
 
-test("renderHabitList and dedicated habit tracker isolate each habit and cycle status cleanly", () => {
+test("renderHabitList and dedicated habit tracker isolate each habit, block future taps, and preserve focus", () => {
   globalThis.localStorage = createMemoryStorage();
   setActiveWorkspace(null);
   loadState();
@@ -181,61 +219,81 @@ test("renderHabitList and dedicated habit tracker isolate each habit and cycle s
   assert.match(listContainer.innerHTML, /Read &lt;20&gt; pages/);
   assert.match(listContainer.innerHTML, /Workout/);
 
-  const todayStr = isoDate(new Date());
-  cycleHabitDayStatus(habitA.id, todayStr);
-  const htmlA = renderHabitTrackerHTML(habitA, new Date());
-  const htmlB = renderHabitTrackerHTML(habitB, new Date());
+  const now = new Date();
+  const todayStr = isoDate(now);
+  const tomorrowStr = isoDate(addDays(now, 1));
+  cycleHabitDayStatus(habitA.id, todayStr, todayStr);
+  const htmlA = renderHabitTrackerHTML(habitA, now);
+  const htmlB = renderHabitTrackerHTML(habitB, now);
   assert.match(htmlA, /1 done/);
   assert.match(htmlA, /1 day streak/);
   assert.match(htmlB, /0 done/);
   assert.match(htmlB, /0 days streak/);
 
-  // Exercise DOM click handler integration for dedicated tracker container.
+  let focusedSelector = null;
   const listeners = new Map();
+  const fakeTodayNode = {
+    dataset: { habitToggle: habitB.id, date: todayStr, grid: "week" },
+    disabled: false,
+  };
   const trackerEl = {
     innerHTML: "",
     addEventListener: (type, fn) => listeners.set(type, fn),
+    contains: (el) => el === fakeTodayNode,
+    querySelector: (selector) => ({
+      focus: () => {
+        focusedSelector = selector;
+      },
+    }),
   };
-  const titleEl = { textContent: "" };
-  const elements = new Map([
-    ["habitTrackerContainer", trackerEl],
-    ["habitDetailTitle", titleEl],
-  ]);
+  const elements = new Map([["habitTrackerContainer", trackerEl]]);
   const prevDoc = globalThis.document;
   globalThis.document = {
+    hidden: false,
+    activeElement: fakeTodayNode,
     getElementById: (id) => elements.get(id) || null,
+    addEventListener: () => {},
   };
 
   try {
     initHabitTrackerView();
     activateHabitTrackerView(habitB.id);
-    assert.equal(titleEl.textContent, "Workout");
     assert.match(trackerEl.innerHTML, /0 done/);
 
-    // Simulate clicking today's node in Workout: null -> done -> skipped -> wont.
     const onClick = listeners.get("click");
-    const fakeToggle = {
-      dataset: { habitToggle: habitB.id, date: todayStr },
-    };
-    const fakeEvent = {
+    const todayEvent = {
       target: {
-        closest: (sel) => (sel === "[data-habit-toggle]" ? fakeToggle : null),
+        closest: (sel) => (sel === "[data-habit-toggle]" ? fakeTodayNode : null),
       },
     };
-    onClick(fakeEvent);
+    onClick(todayEvent);
     assert.match(trackerEl.innerHTML, /1 done/);
     assert.match(trackerEl.innerHTML, /1 day streak/);
+    assert.equal(
+      focusedSelector,
+      `[data-habit-toggle][data-grid="week"][data-date="${todayStr}"]`,
+    );
 
-    onClick(fakeEvent);
+    onClick(todayEvent);
     assert.match(trackerEl.innerHTML, /1 skipped/);
     assert.match(trackerEl.innerHTML, /0 days streak/);
 
-    onClick(fakeEvent);
+    onClick(todayEvent);
+    assert.match(trackerEl.innerHTML, /1 won't do/);
+
+    // Future date clicks are ignored even if dispatched programmatically.
+    onClick({
+      target: {
+        closest: () => ({
+          dataset: { habitToggle: habitB.id, date: tomorrowStr, grid: "week" },
+          disabled: false,
+        }),
+      },
+    });
     assert.match(trackerEl.innerHTML, /1 won't do/);
 
     deactivateHabitTrackerView();
     assert.equal(trackerEl.innerHTML, "");
-    assert.equal(titleEl.textContent, "");
   } finally {
     globalThis.document = prevDoc;
   }
