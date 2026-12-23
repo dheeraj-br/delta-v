@@ -17,6 +17,7 @@ import {
   moveTask,
   promoteSubtaskToTask,
   reorderCategories,
+  reorderCountdowns,
   reorderSubtasks,
   reorderTasksInCategory,
 } from "./store.js";
@@ -50,9 +51,12 @@ function placeIndicator(indicatorEl, container, siblings, index) {
 
   const containerRect = anchorEl.getBoundingClientRect();
   const isEmptyAddSub = anchorEl.classList.contains("add-sub");
+  const isCountdownList = container.id === "countdownsList";
   const taskRect = isEmptyAddSub
     ? anchorEl.closest(".task")?.getBoundingClientRect()
     : null;
+  const firstCardRect =
+    isCountdownList && siblings[0] ? siblings[0].getBoundingClientRect() : null;
 
   let top;
   if (isHiddenTimeline) {
@@ -61,17 +65,29 @@ function placeIndicator(indicatorEl, container, siblings, index) {
     top = containerRect.top - 2;
   } else if (siblings.length === 0) {
     top = containerRect.top + Math.min(12, containerRect.height / 2);
+  } else if (isCountdownList) {
+    if (index >= siblings.length) {
+      top = siblings[siblings.length - 1].getBoundingClientRect().bottom + 4;
+    } else if (index === 0) {
+      top = siblings[0].getBoundingClientRect().top - 6;
+    } else {
+      const prevBottom = siblings[index - 1].getBoundingClientRect().bottom;
+      const nextTop = siblings[index].getBoundingClientRect().top;
+      top = (prevBottom + nextTop) / 2 - 1;
+    }
   } else if (index >= siblings.length) {
     top = siblings[siblings.length - 1].getBoundingClientRect().bottom + 2;
   } else {
     top = siblings[index].getBoundingClientRect().top - 2;
   }
 
-  indicatorEl.style.left = `${containerRect.left}px`;
+  indicatorEl.style.left = `${firstCardRect ? firstCardRect.left : containerRect.left}px`;
   indicatorEl.style.width = `${
     taskRect
       ? Math.max(containerRect.width, taskRect.right - containerRect.left)
-      : containerRect.width
+      : firstCardRect
+        ? firstCardRect.width
+        : containerRect.width
   }px`;
   indicatorEl.style.top = `${top}px`;
   indicatorEl.classList.add("visible");
@@ -249,10 +265,17 @@ function commitDrop(drag, drop) {
 }
 
 /**
- * Initialize unified drag-and-drop on `listEl`.
- * Returns `{ cancelActiveDrag, handleKeyboardReorder }`.
+ * Create a pointer drag-and-drop controller for a reorderable list container.
+ * Shared by both the task list manager and the countdowns list manager.
  */
-export function initDragManager(listEl, onRender) {
+function createDragController({
+  listEl,
+  canDrag,
+  extractDrag,
+  resolveDrop,
+  commitDrop,
+  onRender,
+}) {
   let activeDrag = null;
   let lastHighlight = null;
 
@@ -303,7 +326,7 @@ export function initDragManager(listEl, onRender) {
     const dx = clientX - activeDrag.startX;
     activeDrag.itemEl.style.transform = `translate(${dx}px, ${dy}px)`;
 
-    const drop = resolveDropTarget(activeDrag, clientX, clientY, listEl);
+    const drop = resolveDrop(activeDrag, clientX, clientY, listEl);
     activeDrag.currentDrop = drop;
 
     if (lastHighlight && lastHighlight !== drop?.container) {
@@ -359,7 +382,7 @@ export function initDragManager(listEl, onRender) {
     drag.itemEl.style.transform = "";
     document.body.classList.remove("is-dragging");
 
-    if (!commit || !isReorderMode() || !drag.currentDrop) {
+    if (!commit || !canDrag() || !drag.currentDrop) {
       onRender();
       return;
     }
@@ -384,31 +407,15 @@ export function initDragManager(listEl, onRender) {
   }
 
   listEl.addEventListener("pointerdown", (e) => {
-    if (activeDrag || !isReorderMode()) return;
+    if (activeDrag || !canDrag()) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
     if (!(e.target instanceof Element)) return;
 
     const handle = e.target.closest(".drag-handle");
     if (!handle) return;
 
-    const isCategory = handle.classList.contains("category-drag-handle");
-    const isSub = !isCategory && handle.classList.contains("sub-drag-handle");
-    const itemEl = handle.closest(
-      isCategory ? ".section" : isSub ? ".subtask" : ".task",
-    );
-    if (!itemEl) return;
-
-    const itemId = isCategory
-      ? itemEl.dataset.category
-      : isSub
-        ? itemEl.dataset.sub
-        : itemEl.dataset.id;
-    const sourceTaskId = isSub ? itemEl.closest(".task")?.dataset.id : null;
-    const hasSourceCategory =
-      isCategory || isSub || Boolean(itemEl.closest(".section")?.dataset.category);
-    if (!itemId || (isSub && !sourceTaskId) || !hasSourceCategory) {
-      return;
-    }
+    const spec = extractDrag(handle);
+    if (!spec) return;
 
     e.preventDefault();
     e.stopPropagation();
@@ -419,16 +426,12 @@ export function initDragManager(listEl, onRender) {
       // Ignore synthetic events lacking active pointer capture.
     }
 
-    itemEl.classList.add("dragging");
+    spec.itemEl.classList.add("dragging");
     document.body.classList.add("is-dragging");
 
     activeDrag = {
       pointerId: e.pointerId,
-      kind: isCategory ? "category" : isSub ? "sub" : "task",
-      itemEl,
-      itemId,
-      sourceTaskId,
-      hasSubs: !isCategory && !isSub && itemEl.dataset.hasSubs === "true",
+      ...spec,
       startX: e.clientX,
       startY: e.clientY,
       lastClientX: e.clientX,
@@ -442,6 +445,52 @@ export function initDragManager(listEl, onRender) {
     window.addEventListener("pointercancel", onPointerCancel);
     window.addEventListener("blur", onWindowBlur);
     ensureAutoScroll();
+  });
+
+  return {
+    cancelActiveDrag: () => finishDrag(false),
+  };
+}
+
+/**
+ * Initialize unified drag-and-drop on `listEl`.
+ * Returns `{ cancelActiveDrag, handleKeyboardReorder }`.
+ */
+export function initDragManager(listEl, onRender) {
+  const { cancelActiveDrag } = createDragController({
+    listEl,
+    canDrag: isReorderMode,
+    extractDrag: (handle) => {
+      const isCategory = handle.classList.contains("category-drag-handle");
+      const isSub = !isCategory && handle.classList.contains("sub-drag-handle");
+      const itemEl = handle.closest(
+        isCategory ? ".section" : isSub ? ".subtask" : ".task",
+      );
+      if (!itemEl) return null;
+
+      const itemId = isCategory
+        ? itemEl.dataset.category
+        : isSub
+          ? itemEl.dataset.sub
+          : itemEl.dataset.id;
+      const sourceTaskId = isSub ? itemEl.closest(".task")?.dataset.id : null;
+      const hasSourceCategory =
+        isCategory || isSub || Boolean(itemEl.closest(".section")?.dataset.category);
+      if (!itemId || (isSub && !sourceTaskId) || !hasSourceCategory) {
+        return null;
+      }
+
+      return {
+        kind: isCategory ? "category" : isSub ? "sub" : "task",
+        itemEl,
+        itemId,
+        sourceTaskId,
+        hasSubs: !isCategory && !isSub && itemEl.dataset.hasSubs === "true",
+      };
+    },
+    resolveDrop: resolveDropTarget,
+    commitDrop,
+    onRender,
   });
 
   /** Move a category, task, or subtask up/down by one slot via keyboard arrow keys. */
@@ -511,7 +560,80 @@ export function initDragManager(listEl, onRender) {
   }
 
   return {
-    cancelActiveDrag: () => finishDrag(false),
+    cancelActiveDrag,
+    handleKeyboardReorder,
+  };
+}
+
+/**
+ * Initialize pointer drag-and-drop and keyboard reordering for `#countdownsList`.
+ * Returns `{ cancelActiveDrag, handleKeyboardReorder }`.
+ */
+export function initCountdownDragManager(listEl, onRender) {
+  const { cancelActiveDrag } = createDragController({
+    listEl,
+    canDrag: () => true,
+    extractDrag: (handle) => {
+      if (!handle.classList.contains("countdown-drag-handle")) return null;
+      const cardEl = handle.closest(".countdown-card");
+      const countdownId = cardEl?.dataset.countdownId;
+      if (!cardEl || !countdownId) return null;
+      return {
+        kind: "countdown",
+        itemEl: cardEl,
+        itemId: countdownId,
+      };
+    },
+    resolveDrop: (drag, _clientX, clientY, container) => {
+      const siblings = [...container.querySelectorAll(":scope > .countdown-card")].filter(
+        (node) => node !== drag.itemEl,
+      );
+      return {
+        container,
+        siblings,
+        index: computeInsertIndex(siblings, clientY),
+      };
+    },
+    commitDrop: (drag, drop) => {
+      const ids = drop.siblings
+        .map((el) => el.dataset.countdownId)
+        .filter(Boolean);
+      ids.splice(drop.index, 0, drag.itemId);
+      return reorderCountdowns(ids);
+    },
+    onRender,
+  });
+
+  /** Move a countdown card up/down by one slot via keyboard arrow keys. */
+  function handleKeyboardReorder(handle, dir) {
+    if (!handle.classList.contains("countdown-drag-handle")) return;
+    const cardEl = handle.closest(".countdown-card");
+    if (!cardEl) return;
+
+    const siblings = [...listEl.querySelectorAll(":scope > .countdown-card")];
+    const ids = siblings.map((el) => el.dataset.countdownId).filter(Boolean);
+    const id = cardEl.dataset.countdownId;
+    const idx = ids.indexOf(id);
+    const nextIdx = idx + dir;
+    if (idx === -1 || nextIdx < 0 || nextIdx >= ids.length) return;
+
+    [ids[idx], ids[nextIdx]] = [ids[nextIdx], ids[idx]];
+    const res = reorderCountdowns(ids);
+    if (!res.ok) {
+      toast(res.error);
+      return;
+    }
+
+    onRender();
+    listEl
+      .querySelector(
+        `.countdown-card[data-countdown-id="${CSS.escape(id)}"] .countdown-drag-handle`,
+      )
+      ?.focus();
+  }
+
+  return {
+    cancelActiveDrag,
     handleKeyboardReorder,
   };
 }

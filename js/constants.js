@@ -58,6 +58,10 @@ export const UNCATEGORIZED_COLOR = "#9b9eaa";
 /** Default display author for locally created comments and replies. */
 export const DEFAULT_AUTHOR = "You";
 
+/** Shared 6-dot grip icon markup for reorder drag handles. */
+export const DRAG_HANDLE_ICON =
+  '<svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="3" r="1.45"/><circle cx="10.5" cy="3" r="1.45"/><circle cx="5.5" cy="8" r="1.45"/><circle cx="10.5" cy="8" r="1.45"/><circle cx="5.5" cy="13" r="1.45"/><circle cx="10.5" cy="13" r="1.45"/></svg>';
+
 /** Preset neon/dark-theme accent colors matching the delta-v visual identity. */
 export const COLOR_PALETTE = [
   "#e7ee4a",

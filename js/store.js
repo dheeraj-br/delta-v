@@ -1848,3 +1848,13 @@ export function deleteCountdown(countdownId) {
     return { ok: true };
   });
 }
+
+/** Reorder countdown events and persist the updated sequence. */
+export function reorderCountdowns(orderedCountdownIds) {
+  return commitCountdownsMutation(() => {
+    const check = reorderByIds(countdowns, orderedCountdownIds);
+    if (!check.ok) return check;
+    countdowns = check.reordered;
+    return { ok: true };
+  });
+}

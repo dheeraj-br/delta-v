@@ -43,6 +43,7 @@ import {
   loadState,
   moveTask,
   promoteSubtaskToTask,
+  reorderCountdowns,
   setActiveWorkspace,
   setReorderMode,
   toggleCategoryCollapsed,
@@ -577,7 +578,23 @@ test("countdowns CRUD, normalization, backup compatibility, and rollback", () =>
     false,
   );
   assert.equal(getCountdownById(created.countdown.id).title, "Product Launch");
+  const prevOrder = getCountdowns().map((c) => c.id);
+  assert.equal(reorderCountdowns([...prevOrder].reverse()).ok, false);
+  assert.deepEqual(
+    getCountdowns().map((c) => c.id),
+    prevOrder,
+  );
   storage.setFailKey(null);
+
+  // Reorder countdowns persists valid order and rejects malformed ID lists.
+  const reversedOrder = [...prevOrder].reverse();
+  assert.equal(reorderCountdowns(["missing-id"]).ok, false);
+  assert.equal(reorderCountdowns([prevOrder[0], prevOrder[0], prevOrder[1]]).ok, false);
+  assert.equal(reorderCountdowns(reversedOrder).ok, true);
+  assert.deepEqual(
+    getCountdowns().map((c) => c.id),
+    reversedOrder,
+  );
 
   assert.equal(deleteCountdown("missing-id").ok, false);
   assert.equal(deleteCountdown(created.countdown.id).ok, true);

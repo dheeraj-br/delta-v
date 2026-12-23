@@ -8,7 +8,7 @@ import {
   DEFAULT_AUTHOR,
   STORAGE_KEYS,
 } from "./constants.js";
-import { initDragManager } from "./dragManager.js";
+import { initCountdownDragManager, initDragManager } from "./dragManager.js";
 import {
   activateCountdownsView,
   deactivateCountdownsView,
@@ -135,7 +135,12 @@ let activeRoute = {
 let selectedCountdownId = null;
 let deletingItem = false;
 let importingBackup = false;
-let cancelActiveDrag = () => {};
+let cancelTaskDrag = () => {};
+let cancelCountdownDrag = () => {};
+const cancelActiveDrag = () => {
+  cancelTaskDrag();
+  cancelCountdownDrag();
+};
 let replyToCommentId = null;
 let animateCommentId = null;
 let animateLikeId = null;
@@ -1281,6 +1286,11 @@ function bindHabitEvents() {
 /** Bind countdowns page navigation, header menu, card tap action sheet, and delete flow. */
 function bindCountdownEvents() {
   const listEl = $("countdownsList");
+  const countdownDragManager = initCountdownDragManager(
+    listEl,
+    refreshCountdownsView,
+  );
+  cancelCountdownDrag = countdownDragManager.cancelActiveDrag;
 
   $("countdownsBackBtn").addEventListener("click", () => navigate(""));
 
@@ -1314,17 +1324,21 @@ function bindCountdownEvents() {
   };
 
   listEl.addEventListener("click", (e) => {
-    const card = e.target.closest(".countdown-card");
+    const menuBtn = e.target.closest(".countdown-card-menu-btn");
+    if (!menuBtn) return;
+    const card = menuBtn.closest(".countdown-card");
     if (card) openActionsForCard(card);
   });
 
   listEl.addEventListener("keydown", (e) => {
-    if (e.key !== "Enter" && e.key !== " ") return;
-    if (e.target.closest("button")) return;
-    const card = e.target.closest(".countdown-card");
-    if (!card) return;
-    e.preventDefault();
-    openActionsForCard(card);
+    const dragHandle = e.target.closest(".countdown-drag-handle");
+    if (dragHandle && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      e.preventDefault();
+      countdownDragManager.handleKeyboardReorder(
+        dragHandle,
+        e.key === "ArrowUp" ? -1 : 1,
+      );
+    }
   });
 
   $("countdownEditBtn").addEventListener("click", () => {
@@ -1372,7 +1386,7 @@ function bindCountdownEvents() {
 function bindTaskListEvents() {
   const listEl = $("list");
   const dragManager = initDragManager(listEl, () => renderTaskList(listEl));
-  cancelActiveDrag = dragManager.cancelActiveDrag;
+  cancelTaskDrag = dragManager.cancelActiveDrag;
 
   listEl.addEventListener("click", (e) => {
     // Category collapse/expand toggle.

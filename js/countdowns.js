@@ -3,7 +3,10 @@
  * live second-by-second card updates, and semantic state styling.
  */
 
-import { COUNTDOWN_HAPPENING_WINDOW_MS } from "./constants.js";
+import {
+  COUNTDOWN_HAPPENING_WINDOW_MS,
+  DRAG_HANDLE_ICON,
+} from "./constants.js";
 import { getCountdowns } from "./store.js";
 import { $, esc, parseLocalInput } from "./utils.js";
 
@@ -98,12 +101,20 @@ export function renderCountdownCardHTML(countdown, nowMs = Date.now()) {
           <span class="countdown-live-dot" aria-hidden="true"></span>
           <span class="countdown-status-label">${esc(parts.statusLabel)}</span>
         </span>
-        <button
-          class="icon-btn countdown-card-menu-btn"
-          type="button"
-          aria-label="${esc(`Options for ${countdown.title}`)}"
-          aria-haspopup="dialog"
-        >⋮</button>
+        <div class="countdown-card-actions">
+          <button
+            class="drag-handle countdown-drag-handle"
+            type="button"
+            aria-keyshortcuts="ArrowUp ArrowDown"
+            aria-label="${esc(`Reorder ${countdown.title}`)}"
+          >${DRAG_HANDLE_ICON}</button>
+          <button
+            class="icon-btn countdown-card-menu-btn"
+            type="button"
+            aria-label="${esc(`Options for ${countdown.title}`)}"
+            aria-haspopup="dialog"
+          >⋮</button>
+        </div>
       </div>
       <div class="countdown-head">
         <h2 class="countdown-title">${esc(countdown.title)}</h2>

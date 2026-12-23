@@ -87,6 +87,9 @@ test("formatCountdownDateTime and renderCountdownCardHTML format date+time and e
     nowMs,
   );
   assert.match(html, /class="countdown-card is-upcoming"/);
+  assert.doesNotMatch(html, /<article[^>]*role="button"/);
+  assert.match(html, /class="drag-handle countdown-drag-handle"/);
+  assert.match(html, /Reorder Launch &lt;Alpha&gt; &amp; &quot;Beta&quot;/);
   assert.match(html, /class="icon-btn countdown-card-menu-btn"/);
   assert.match(html, /Options for Launch &lt;Alpha&gt; &amp; &quot;Beta&quot;/);
   assert.match(html, /data-countdown-id="cd-1"/);
