@@ -8,6 +8,7 @@ export const REORDER_LAYOUT_STORAGE_KEY = "delta-v-reorder-layout";
 export const COLLAPSED_CATS_STORAGE_KEY = "delta-v-collapsed-cats";
 export const WORKSPACES_STORAGE_KEY = "delta-v-workspaces";
 export const MEMENTO_CONFIG_STORAGE_KEY = "delta-v-memento-config";
+export const HABITS_STORAGE_KEY = "delta-v-habits";
 
 /** All localStorage keys owned by delta-v. */
 export const STORAGE_KEYS = [
@@ -17,7 +18,17 @@ export const STORAGE_KEYS = [
   COLLAPSED_CATS_STORAGE_KEY,
   WORKSPACES_STORAGE_KEY,
   MEMENTO_CONFIG_STORAGE_KEY,
+  HABITS_STORAGE_KEY,
 ];
+
+/** Habit chain status progression and default completed accent color. */
+export const HABIT_DEFAULT_COLOR = "#10b981";
+export const HABIT_STATUS_CYCLE = Object.freeze([
+  null,
+  "done",
+  "skipped",
+  "wont",
+]);
 
 /** Default Memento mori life parameters and accepted integer bounds. */
 export const MEMENTO_DEFAULTS = Object.freeze({

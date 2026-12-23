@@ -12,6 +12,9 @@ import {
   COMMENT_MAX,
   DEFAULT_AUTHOR,
   DESC_MAX,
+  HABIT_DEFAULT_COLOR,
+  HABIT_STATUS_CYCLE,
+  HABITS_STORAGE_KEY,
   MEMENTO_BOUNDS,
   MEMENTO_CONFIG_STORAGE_KEY,
   MEMENTO_DEFAULTS,
@@ -46,6 +49,7 @@ let mainScope = createDefaultScope();
 let workspaces = [];
 let activeWorkspaceId = null;
 let mementoConfig = { ...MEMENTO_DEFAULTS };
+let habits = [];
 
 /** Return the active state scope (main list or currently open workspace). */
 function getActiveScope() {
@@ -300,6 +304,78 @@ function restoreWorkspacesSnapshot(jsonStr) {
   }));
 }
 
+/** Validate a YYYY-MM-DD local calendar day key. */
+function isValidHabitDateKey(key) {
+  return (
+    typeof key === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(key) &&
+    parseLocalInput(`${key}T12:00`) != null
+  );
+}
+
+/** Validate and normalize a hex color string for habit chains. */
+function normalizeHabitColor(hex) {
+  return /^#[0-9a-fA-F]{6}$/.test(String(hex ?? ""))
+    ? String(hex)
+    : HABIT_DEFAULT_COLOR;
+}
+
+/** Normalize a raw habit day status value (`"done" | "skipped" | "wont" | null`). */
+function normalizeHabitStatus(val) {
+  if (val === true || val === "done") return "done";
+  if (val === "skipped" || val === "wont") return val;
+  return null;
+}
+
+/** Normalize a habit's `done` day-status map. */
+function normalizeHabitDoneMap(rawDone) {
+  if (!rawDone || typeof rawDone !== "object" || Array.isArray(rawDone)) {
+    return {};
+  }
+  const clean = {};
+  for (const [key, val] of Object.entries(rawDone)) {
+    if (!isValidHabitDateKey(key)) continue;
+    const status = normalizeHabitStatus(val);
+    if (status) clean[key] = status;
+  }
+  return clean;
+}
+
+/** Normalize a raw habit chain entry loaded from storage or backups. */
+function normalizeHabit(raw, seenHabitIds) {
+  if (!raw || typeof raw !== "object") return null;
+  const name = normalizeSingleLine(raw.name, NAME_MAX);
+  if (!name) return null;
+
+  return {
+    id: ensureUniqueId(raw.id, seenHabitIds),
+    name,
+    color: normalizeHabitColor(raw.color),
+    done: normalizeHabitDoneMap(raw.done),
+  };
+}
+
+/** Convert a habit chain into a JSON-serializable object. */
+function serializeHabit(habit) {
+  return {
+    id: habit.id,
+    name: habit.name,
+    color: habit.color,
+    done: { ...(habit.done || {}) },
+  };
+}
+
+/** Restore the habits array from a serialized snapshot string. */
+function restoreHabitsSnapshot(jsonStr) {
+  const rawList = JSON.parse(jsonStr);
+  habits = rawList.map((raw) => ({
+    id: raw.id,
+    name: raw.name,
+    color: normalizeHabitColor(raw.color),
+    done: normalizeHabitDoneMap(raw.done),
+  }));
+}
+
 /** Write a serialized entry to localStorage with quota/security error protection. */
 function persistItem(key, value, label, errorMessage) {
   try {
@@ -404,6 +480,16 @@ function persistWorkspaces() {
   );
 }
 
+/** Persist all habit chains to localStorage. */
+function persistHabits() {
+  return persistItem(
+    HABITS_STORAGE_KEY,
+    JSON.stringify(habits.map(serializeHabit)),
+    "habit chains",
+    "Could not save habit chains to device storage",
+  );
+}
+
 function persistScopeTasks(scope) {
   return scope === mainScope ? persistMainTasks() : persistWorkspaces();
 }
@@ -475,6 +561,23 @@ function commitWorkspacesMutation(mutate) {
   const res = persistWorkspaces();
   if (!res.ok) {
     restoreWorkspacesSnapshot(prevWorkspacesJson);
+    return res;
+  }
+  return { ...outcome, ...res };
+}
+
+/** Execute a habit chain mutation atomically, rolling back in-memory state if persistence fails. */
+function commitHabitsMutation(mutate) {
+  const prevHabitsJson = JSON.stringify(habits.map(serializeHabit));
+  const outcome = mutate();
+  if (!outcome.ok) {
+    restoreHabitsSnapshot(prevHabitsJson);
+    return outcome;
+  }
+
+  const res = persistHabits();
+  if (!res.ok) {
+    restoreHabitsSnapshot(prevHabitsJson);
     return res;
   }
   return { ...outcome, ...res };
@@ -634,6 +737,16 @@ export function loadState() {
   } catch {
     mementoConfig = { ...MEMENTO_DEFAULTS };
   }
+
+  try {
+    const rawHabits = JSON.parse(localStorage.getItem(HABITS_STORAGE_KEY));
+    const habitIds = new Set();
+    habits = Array.isArray(rawHabits)
+      ? rawHabits.map((h) => normalizeHabit(h, habitIds)).filter(Boolean)
+      : [];
+  } catch {
+    habits = [];
+  }
 }
 
 /** Return the approximate UTF-16 storage footprint of all delta-v localStorage keys. */
@@ -660,6 +773,7 @@ export function exportState() {
     tasks: mainScope.tasks,
     categories: mainScope.categories,
     workspaces: workspaces.map(serializeWorkspace),
+    habits: habits.map(serializeHabit),
     reorderMode: mainScope.reorderMode,
     collapsedCategories: [...mainScope.collapsedCategories],
     mementoConfig: { ...mementoConfig },
@@ -687,6 +801,7 @@ export function importState(raw) {
     tasks: JSON.stringify(mainScope.tasks),
     categories: JSON.stringify(mainScope.categories),
     workspaces: JSON.stringify(workspaces.map(serializeWorkspace)),
+    habits: JSON.stringify(habits.map(serializeHabit)),
     reorderMode: mainScope.reorderMode,
     collapsedCategories: [...mainScope.collapsedCategories],
     activeWorkspaceId,
@@ -708,6 +823,13 @@ export function importState(raw) {
         .filter(Boolean)
     : [];
 
+  const habitIds = new Set();
+  habits = Array.isArray(raw.habits)
+    ? raw.habits
+        .map((habit) => normalizeHabit(habit, habitIds))
+        .filter(Boolean)
+    : [];
+
   if (raw.mementoConfig !== undefined) {
     mementoConfig = normalizeMementoConfig(raw.mementoConfig);
   }
@@ -720,6 +842,7 @@ export function importState(raw) {
     persistMainTasks(),
     persistMainCategories(),
     persistWorkspaces(),
+    persistHabits(),
     persistMainReorderMode(),
     persistMainCollapsedCategories(),
     persistMementoConfig(),
@@ -741,6 +864,7 @@ export function importState(raw) {
       collapsedCategories: new Set(previous.collapsedCategories),
     };
     restoreWorkspacesSnapshot(previous.workspaces);
+    restoreHabitsSnapshot(previous.habits);
     activeWorkspaceId = previous.activeWorkspaceId;
     mementoConfig = previous.mementoConfig;
     return failure;
@@ -1483,4 +1607,84 @@ export function updateMementoConfig(updates = {}) {
     return res;
   }
   return { ok: true, config: { ...mementoConfig } };
+}
+
+/** Return the in-memory list of all habit chains. */
+export function getHabits() {
+  return habits;
+}
+
+/** Find a habit chain by ID, or return null if missing. */
+export function getHabitById(habitId) {
+  return habits.find((h) => h.id === habitId) || null;
+}
+
+/** Create and persist a new habit chain. */
+export function createHabit({ name, color } = {}) {
+  const cleanName = normalizeSingleLine(name, NAME_MAX);
+  if (!cleanName) return { ok: false, error: "Enter a habit chain name" };
+  const habit = {
+    id: generateId(),
+    name: cleanName,
+    color: normalizeHabitColor(color),
+    done: {},
+  };
+  return commitHabitsMutation(() => {
+    habits.push(habit);
+    return { ok: true, habit };
+  });
+}
+
+/** Rename or recolor and persist an existing habit chain. */
+export function updateHabit(habitId, updates = {}) {
+  return commitHabitsMutation(() => {
+    const habit = getHabitById(habitId);
+    if (!habit) return { ok: false, error: "Habit chain no longer exists" };
+
+    if (updates.name !== undefined) {
+      const cleanName = normalizeSingleLine(updates.name, NAME_MAX);
+      if (!cleanName) return { ok: false, error: "Enter a habit chain name" };
+      habit.name = cleanName;
+    }
+    if (updates.color !== undefined) {
+      habit.color = normalizeHabitColor(updates.color);
+    }
+    return { ok: true, habit };
+  });
+}
+
+/** Delete and persist a habit chain. */
+export function deleteHabit(habitId) {
+  return commitHabitsMutation(() => {
+    const prevLen = habits.length;
+    habits = habits.filter((h) => h.id !== habitId);
+    if (habits.length === prevLen) {
+      return { ok: false, error: "Habit chain was already deleted" };
+    }
+    return { ok: true };
+  });
+}
+
+/** Cycle a habit chain's day status (`null -> done -> skipped -> wont -> null`) and persist. */
+export function cycleHabitDayStatus(habitId, dateKey) {
+  if (!isValidHabitDateKey(dateKey)) {
+    return { ok: false, error: "Invalid habit date" };
+  }
+  return commitHabitsMutation(() => {
+    const habit = getHabitById(habitId);
+    if (!habit) return { ok: false, error: "Habit chain no longer exists" };
+
+    const doneMap =
+      habit.done && typeof habit.done === "object" ? { ...habit.done } : {};
+    const current = normalizeHabitStatus(doneMap[dateKey]);
+    const currentIdx = HABIT_STATUS_CYCLE.indexOf(current);
+    const next =
+      HABIT_STATUS_CYCLE[(currentIdx + 1) % HABIT_STATUS_CYCLE.length];
+
+    if (next) doneMap[dateKey] = next;
+    else delete doneMap[dateKey];
+
+    habit.done = doneMap;
+    return { ok: true, status: next };
+  });
 }

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   CATEGORIES_STORAGE_KEY,
+  HABIT_DEFAULT_COLOR,
+  HABITS_STORAGE_KEY,
   MEMENTO_CONFIG_STORAGE_KEY,
   MEMENTO_DEFAULTS,
   TASKS_STORAGE_KEY,
@@ -11,14 +13,19 @@ import {
 import {
   addCategory,
   convertTaskToSubtask,
+  createHabit,
   createSubtask,
   createTask,
   createWorkspace,
+  cycleHabitDayStatus,
   deleteCategory,
+  deleteHabit,
   deleteWorkspace,
   exportState,
   getActiveWorkspaceId,
   getCategories,
+  getHabitById,
+  getHabits,
   getMementoConfig,
   getStorageUsageBytes,
   getTaskById,
@@ -34,6 +41,7 @@ import {
   setActiveWorkspace,
   setReorderMode,
   toggleCategoryCollapsed,
+  updateHabit,
   updateMementoConfig,
   updateSubtask,
   updateTask,
@@ -378,4 +386,93 @@ test("mementoConfig normalizes, validates, rolls back on write error, and round-
     birthYear: 1992,
     lifeExpectancy: 80,
   });
+});
+
+test("habit chains CRUD, normalization, status cycling, backup compatibility, and rollback", () => {
+  const storage = resetStore({
+    [HABITS_STORAGE_KEY]: JSON.stringify([
+      {
+        id: "h1",
+        name: "  Read\n20 pages  ",
+        color: "not-a-color",
+        done: {
+          "2026-12-23": true,
+          "2026-12-22": "skipped",
+          "2026-12-21": "wont",
+          "2026-12-20": "invalid",
+          "2026-02-31": "done",
+        },
+      },
+      { id: "h1", name: "Duplicate ID" },
+      { id: "h2", name: "   " },
+    ]),
+  });
+
+  assert.equal(getHabits().length, 2);
+  assert.equal(getHabits()[0].name, "Read 20 pages");
+  assert.equal(getHabits()[0].color, HABIT_DEFAULT_COLOR);
+  assert.deepEqual(getHabits()[0].done, {
+    "2026-12-23": "done",
+    "2026-12-22": "skipped",
+    "2026-12-21": "wont",
+  });
+  assert.notEqual(getHabits()[0].id, getHabits()[1].id);
+
+  assert.equal(createHabit({ name: "   " }).ok, false);
+  const created = createHabit({ name: "Meditate" });
+  assert.equal(created.ok, true);
+  assert.equal(created.habit.name, "Meditate");
+  assert.equal(created.habit.color, HABIT_DEFAULT_COLOR);
+
+  // Day status cycles: null -> done -> skipped -> wont -> null.
+  assert.equal(cycleHabitDayStatus(created.habit.id, "2026-02-31").ok, false);
+  assert.deepEqual(cycleHabitDayStatus(created.habit.id, "2026-12-23"), {
+    ok: true,
+    status: "done",
+  });
+  assert.deepEqual(cycleHabitDayStatus(created.habit.id, "2026-12-23"), {
+    ok: true,
+    status: "skipped",
+  });
+  assert.deepEqual(cycleHabitDayStatus(created.habit.id, "2026-12-23"), {
+    ok: true,
+    status: "wont",
+  });
+  assert.deepEqual(cycleHabitDayStatus(created.habit.id, "2026-12-23"), {
+    ok: true,
+    status: null,
+  });
+  assert.equal("2026-12-23" in getHabitById(created.habit.id).done, false);
+
+  assert.equal(updateHabit(created.habit.id, { name: "  " }).ok, false);
+  assert.equal(
+    updateHabit(created.habit.id, { name: "Evening Walk" }).ok,
+    true,
+  );
+  assert.equal(getHabitById(created.habit.id).name, "Evening Walk");
+
+  // Backup round-trip and legacy compatibility.
+  cycleHabitDayStatus(created.habit.id, "2026-12-23");
+  const backup = exportState();
+  assert.equal(backup.habits.length, 3);
+
+  const { habits: _omitted, ...legacyBackup } = backup;
+  assert.equal(importState(legacyBackup).ok, true);
+  assert.equal(getHabits().length, 0);
+
+  assert.equal(importState(backup).ok, true);
+  assert.equal(getHabits().length, 3);
+  assert.equal(getHabitById(created.habit.id).done["2026-12-23"], "done");
+
+  // Storage failure rolls back in-memory habit state.
+  storage.setFailKey(HABITS_STORAGE_KEY);
+  assert.equal(createHabit({ name: "Rollback" }).ok, false);
+  assert.equal(getHabits().length, 3);
+  assert.equal(cycleHabitDayStatus(created.habit.id, "2026-12-23").ok, false);
+  assert.equal(getHabitById(created.habit.id).done["2026-12-23"], "done");
+  storage.setFailKey(null);
+
+  assert.equal(deleteHabit("missing-id").ok, false);
+  assert.equal(deleteHabit(created.habit.id).ok, true);
+  assert.equal(getHabits().length, 2);
 });

@@ -5,6 +5,7 @@
 import {
   getCategories,
   getCategoryColor,
+  getHabits,
   getTasks,
   getWorkspaces,
   isCategoryCollapsed,
@@ -166,6 +167,26 @@ export function renderWorkspaceList(container) {
     .map(
       (workspace) => `<button class="workspace-card" type="button" data-workspace-id="${esc(workspace.id)}">
         <div class="workspace-title">${esc(workspace.name)}</div>
+      </button>`,
+    )
+    .join("");
+}
+
+/** Render the list of habit chains as full-width bordered cards matching workspaces. */
+export function renderHabitList(container) {
+  if (!container) return;
+  const habits = getHabits();
+
+  if (!habits.length) {
+    container.innerHTML =
+      '<div class="empty">No habit chains yet. Open <strong>⋮</strong> to add your first habit chain.</div>';
+    return;
+  }
+
+  container.innerHTML = habits
+    .map(
+      (habit) => `<button class="workspace-card habit-card" type="button" data-habit-id="${esc(habit.id)}">
+        <div class="workspace-title habit-title">${esc(habit.name)}</div>
       </button>`,
     )
     .join("");

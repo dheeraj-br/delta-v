@@ -212,6 +212,51 @@
         </div>
       </section>
 
+      <!-- Habit Chains List View -->
+      <section id="habitsView" class="hidden">
+        <div class="top detail-top">
+          <div class="detail-top-left">
+            <button class="btn" type="button" id="habitsBackBtn">← Back</button>
+          </div>
+          <div class="detail-top-actions">
+            <button
+              class="icon-btn"
+              id="habitsMenuBtn"
+              type="button"
+              aria-label="Habit chains options"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+            >
+              ⋮
+            </button>
+          </div>
+        </div>
+        <div class="list-wrap workspace-list" id="habitsList"></div>
+      </section>
+
+      <!-- Dedicated Habit Tracker View -->
+      <section id="habitDetailView" class="hidden">
+        <div class="top detail-top">
+          <div class="detail-top-left habit-top-left">
+            <button class="btn" type="button" id="habitDetailBackBtn">← Back</button>
+            <h2 class="habit-header-title" id="habitDetailTitle"></h2>
+          </div>
+          <div class="detail-top-actions">
+            <button
+              class="icon-btn"
+              id="habitDetailMenuBtn"
+              type="button"
+              aria-label="Habit chain options"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+            >
+              ⋮
+            </button>
+          </div>
+        </div>
+        <div class="habit-tracker-body" id="habitTrackerContainer"></div>
+      </section>
+
       <!-- Memento Mori View -->
       <section id="mementoView" class="mori-view hidden">
         <div class="top detail-top mori-top">
@@ -348,6 +393,9 @@
                 <span class="menu-switch-thumb"></span>
               </span>
             </button>
+            <button class="sheet-menu-item" type="button" id="menuHabitChainsBtn">
+              <span>Habit chains</span>
+            </button>
             <button class="sheet-menu-item" type="button" id="menuStatsBtn">
               <span>Todo list stats</span>
             </button>
@@ -424,6 +472,67 @@
           <div class="sheet-menu-group">
             <button class="sheet-menu-item" type="button" id="workspacesAddBtn">
               <span>Add new workspace</span>
+            </button>
+          </div>
+        </div>
+        <div class="sheet-handle"></div>
+      </div>
+    </div>
+
+    <!-- Habit Chains Header Menu Tray -->
+    <div class="sheet-backdrop hidden" id="habitsMenuSheet">
+      <div
+        class="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Habit chains menu"
+      >
+        <div class="sheet-head">
+          <span class="sheet-title">Habit chains</span>
+          <button class="btn sm ghost" type="button" id="closeHabitsMenuSheet">
+            Close
+          </button>
+        </div>
+        <div class="sheet-body">
+          <div class="sheet-menu-group">
+            <button class="sheet-menu-item" type="button" id="habitsAddBtn">
+              <span>Add new habit chain</span>
+            </button>
+          </div>
+        </div>
+        <div class="sheet-handle"></div>
+      </div>
+    </div>
+
+    <!-- Dedicated Habit Tracker Menu Tray -->
+    <div class="sheet-backdrop hidden" id="habitDetailMenuSheet">
+      <div
+        class="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Habit chain actions"
+      >
+        <div class="sheet-head">
+          <span class="sheet-title">Habit chain</span>
+          <button
+            class="btn sm ghost"
+            type="button"
+            id="closeHabitDetailMenuSheet"
+          >
+            Close
+          </button>
+        </div>
+        <div class="sheet-body">
+          <div class="sheet-menu-group">
+            <button class="sheet-menu-item" type="button" id="habitRenameBtn">
+              <span>Rename habit chain</span>
+            </button>
+            <button
+              class="sheet-menu-item danger"
+              type="button"
+              id="habitDeleteBtn"
+            >
+              <span>Delete habit chain</span>
             </button>
           </div>
         </div>
