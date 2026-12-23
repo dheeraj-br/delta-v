@@ -1,0 +1,434 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { TASKS_STORAGE_KEY } from "../js/constants.js";
+import {
+  activateStatsView,
+  buildDailyStats,
+  buildDayBuckets,
+  buildMonthlyStats,
+  classifyCompletion,
+  deactivateStatsView,
+  getItemDaySpan,
+  initStatsView,
+  refreshStatsView,
+  shouldShowMonthlyLabel,
+} from "../js/stats.js";
+import { createTask, loadState, setActiveWorkspace, toggleTaskDone } from "../js/store.js";
+import { toLocalInput } from "../js/utils.js";
+
+const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+test("getItemDaySpan excludes missing/invalid dates and normalizes single & multi-day spans", () => {
+  assert.equal(getItemDaySpan(null), null);
+  assert.equal(getItemDaySpan({ startDue: "", endDue: "" }), null);
+  assert.equal(
+    getItemDaySpan({ startDue: "bad", endDue: "2026-02-31T10:00" }),
+    null,
+  );
+
+  assert.deepEqual(
+    getItemDaySpan({ startDue: "2026-12-23T09:00", endDue: "" }),
+    { startDay: "2026-12-23", endDay: "2026-12-23" },
+  );
+  assert.deepEqual(
+    getItemDaySpan({ startDue: "", endDue: "2026-12-23T18:00" }),
+    { startDay: "2026-12-23", endDay: "2026-12-23" },
+  );
+  assert.deepEqual(
+    getItemDaySpan({
+      startDue: "2026-12-20T09:00",
+      endDue: "2026-12-23T18:00",
+    }),
+    { startDay: "2026-12-20", endDay: "2026-12-23" },
+  );
+  assert.deepEqual(
+    getItemDaySpan({
+      startDue: "2026-12-24T09:00",
+      endDue: "2026-12-22T09:00",
+    }),
+    { startDay: "2026-12-22", endDay: "2026-12-24" },
+  );
+});
+
+test("buildDayBuckets counts tasks and subtasks across every spanned day and excludes dateless items", () => {
+  const days = [
+    "2026-12-20",
+    "2026-12-21",
+    "2026-12-22",
+    "2026-12-23",
+  ];
+  const tasks = [
+    {
+      id: "no-date",
+      done: true,
+      startDue: "",
+      endDue: "",
+      subs: [
+        { id: "sub-no-date", done: true, startDue: "", endDue: "" },
+        {
+          id: "sub-with-date",
+          done: true,
+          startDue: "2026-12-22T08:00",
+          endDue: "",
+        },
+      ],
+    },
+    {
+      id: "multi-day",
+      done: false,
+      startDue: "2026-12-18T09:00",
+      endDue: "2026-12-22T17:00",
+      subs: [
+        {
+          id: "sub-multi",
+          done: true,
+          startDue: "2026-12-21T10:00",
+          endDue: "2026-12-22T12:00",
+        },
+        { id: "sub-undated", done: false, startDue: "", endDue: "" },
+      ],
+    },
+    {
+      id: "single-day-done",
+      done: true,
+      startDue: "",
+      endDue: "2026-12-23T11:00",
+      subs: [],
+    },
+    {
+      id: "out-of-window",
+      done: true,
+      startDue: "2026-12-25T09:00",
+      endDue: "2026-12-26T09:00",
+      subs: [],
+    },
+  ];
+
+  const buckets = buildDayBuckets(tasks, days);
+  assert.deepEqual(buckets.get("2026-12-20"), { planned: 1, done: 0 });
+  assert.deepEqual(buckets.get("2026-12-21"), { planned: 2, done: 1 });
+  assert.deepEqual(buckets.get("2026-12-22"), { planned: 3, done: 2 });
+  assert.deepEqual(buckets.get("2026-12-23"), { planned: 1, done: 1 });
+});
+
+test("buildDailyStats produces 7-day rolling series newest-first and accurate weekly averages", () => {
+  const now = new Date(2026, 11, 23, 14, 0, 0, 0); // Wed Dec 23 2026
+  const empty = buildDailyStats([], now);
+  assert.equal(empty.items.length, 7);
+  assert.equal(empty.items[0].dayStr, "2026-12-23");
+  assert.equal(empty.items[0].isToday, true);
+  assert.equal(empty.items[6].dayStr, "2026-12-17");
+  assert.equal(empty.items[6].isToday, false);
+  assert.equal(empty.avgDone, 0);
+  assert.equal(empty.avgPlanned, 0);
+  assert.equal(empty.maxVal, 1);
+
+  const tasks = [
+    {
+      id: "t1",
+      done: true,
+      startDue: "2026-12-21T09:00",
+      endDue: "2026-12-23T17:00",
+      subs: [
+        {
+          id: "s1",
+          done: false,
+          startDue: "2026-12-23T10:00",
+          endDue: "2026-12-23T12:00",
+        },
+      ],
+    },
+    {
+      id: "t2",
+      done: true,
+      startDue: "",
+      endDue: "",
+      subs: [],
+    },
+  ];
+
+  const stats = buildDailyStats(tasks, now);
+  assert.equal(stats.items[0].planned, 2);
+  assert.equal(stats.items[0].done, 1);
+  assert.equal(stats.items[1].planned, 1);
+  assert.equal(stats.items[1].done, 1);
+  assert.equal(stats.items[2].planned, 1);
+  assert.equal(stats.items[2].done, 1);
+  assert.equal(stats.items[3].planned, 0);
+  assert.equal(stats.avgPlanned, 4 / 7);
+  assert.equal(stats.avgDone, 3 / 7);
+  assert.equal(stats.maxVal, 2);
+});
+
+test("buildMonthlyStats covers exact month lengths including leap years and monthly averages", () => {
+  const febLeap = buildMonthlyStats([], new Date(2024, 1, 15, 12, 0, 0, 0));
+  assert.equal(febLeap.items.length, 29);
+  assert.equal(febLeap.items[14].isToday, true);
+
+  const febCommon = buildMonthlyStats([], new Date(2026, 1, 10, 12, 0, 0, 0));
+  assert.equal(febCommon.items.length, 28);
+
+  const decNow = new Date(2026, 11, 23, 18, 0, 0, 0);
+  const decStats = buildMonthlyStats(
+    [
+      {
+        id: "m1",
+        done: true,
+        startDue: "2026-12-01T08:00",
+        endDue: "2026-12-03T18:00",
+        subs: [],
+      },
+      {
+        id: "m2",
+        done: false,
+        startDue: "2026-12-23T09:00",
+        endDue: "",
+        subs: [],
+      },
+    ],
+    decNow,
+  );
+
+  assert.equal(decStats.items.length, 31);
+  assert.equal(decStats.todayDay, 23);
+  assert.equal(decStats.items[0].planned, 1);
+  assert.equal(decStats.items[0].done, 1);
+  assert.equal(decStats.items[2].planned, 1);
+  assert.equal(decStats.items[2].done, 1);
+  assert.equal(decStats.items[22].isToday, true);
+  assert.equal(decStats.items[22].planned, 1);
+  assert.equal(decStats.items[22].done, 0);
+  assert.equal(decStats.avgPlanned, 4 / 31);
+  assert.equal(decStats.avgDone, 3 / 31);
+});
+
+test("classifyCompletion maps completion ratios to accurate bands and deltas", () => {
+  assert.deepEqual(classifyCompletion(0, 0), { band: "on-track", deltaPct: 0 });
+  assert.deepEqual(classifyCompletion(5, 5), { band: "on-track", deltaPct: 0 });
+  assert.deepEqual(classifyCompletion(6, 5), { band: "on-track", deltaPct: 20 });
+  assert.deepEqual(classifyCompletion(3, 6), { band: "caution", deltaPct: -50 });
+  assert.deepEqual(classifyCompletion(1, 4), { band: "warning", deltaPct: -75 });
+  assert.deepEqual(classifyCompletion(1, 5), { band: "critical", deltaPct: -80 });
+  assert.deepEqual(classifyCompletion(0, 4), { band: "critical", deltaPct: -100 });
+});
+
+test("shouldShowMonthlyLabel spaces narrow-screen x-axis ticks cleanly around today", () => {
+  assert.equal(shouldShowMonthlyLabel(22, 21, 23, 640), true);
+  assert.equal(shouldShowMonthlyLabel(22, 21, 22, 380), true);
+  assert.equal(shouldShowMonthlyLabel(21, 20, 22, 380), false);
+  assert.equal(shouldShowMonthlyLabel(23, 22, 22, 380), false);
+  assert.equal(shouldShowMonthlyLabel(19, 18, 22, 380), true);
+});
+
+test("index.html places 'Todo list stats' directly under reorder layout and defines statsView elements", () => {
+  const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
+  const reorderIdx = html.indexOf('id="menuReorderBtn"');
+  const statsBtnIdx = html.indexOf('id="menuStatsBtn"');
+  const workspacesBtnIdx = html.indexOf('id="menuWorkspacesBtn"');
+
+  assert.ok(reorderIdx !== -1 && statsBtnIdx !== -1 && workspacesBtnIdx !== -1);
+  assert.ok(reorderIdx < statsBtnIdx && statsBtnIdx < workspacesBtnIdx);
+  assert.match(
+    html,
+    /id="menuStatsBtn"[\s\S]*?>\s*<span>Todo list stats<\/span>\s*<\/button>/,
+  );
+
+  for (const id of [
+    "statsView",
+    "statsBackBtn",
+    "statsDailyLegend",
+    "statsDailyDoneLegend",
+    "statsDailyPlanLegend",
+    "statsDailyList",
+    "statsMonthlyLegend",
+    "statsMonthlyDoneLegend",
+    "statsMonthlyPlanLegend",
+    "statsMonthlyReadout",
+    "statsMonthlySvg",
+  ]) {
+    assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
+  }
+});
+
+test("stats view renders daily/monthly DOM, excludes undated tasks, and toggles monthly readout on tap", () => {
+  const makeClassList = () => {
+    const set = new Set();
+    return {
+      add: (...cls) => cls.forEach((c) => set.add(c)),
+      remove: (...cls) => cls.forEach((c) => set.delete(c)),
+      toggle: (c, force) => {
+        if (force === undefined) {
+          if (set.has(c)) set.delete(c);
+          else set.add(c);
+        } else if (force) set.add(c);
+        else set.delete(c);
+      },
+      contains: (c) => set.has(c),
+    };
+  };
+
+  const createEl = () => {
+    const listeners = new Map();
+    const attrs = new Map();
+    return {
+      textContent: "",
+      innerHTML: "",
+      classList: makeClassList(),
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null,
+      getBoundingClientRect: () => ({ width: 380, height: 224 }),
+      addEventListener: (type, fn) => listeners.set(type, fn),
+      querySelector: () => null,
+      dispatch: (type, event) => listeners.get(type)?.(event),
+    };
+  };
+
+  const elements = new Map([
+    ["statsDailyList", createEl()],
+    ["statsDailyDoneLegend", createEl()],
+    ["statsDailyPlanLegend", createEl()],
+    ["statsMonthlyLegend", createEl()],
+    ["statsMonthlyDoneLegend", createEl()],
+    ["statsMonthlyPlanLegend", createEl()],
+    ["statsMonthlyReadout", createEl()],
+    ["statsMonthlySvg", createEl()],
+  ]);
+  elements.get("statsMonthlyReadout").classList.add("hidden");
+
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevStorage = globalThis.localStorage;
+  const storageMap = new Map();
+
+  globalThis.document = {
+    getElementById: (id) => elements.get(id) || null,
+  };
+  globalThis.window = {
+    addEventListener: () => {},
+  };
+  globalThis.localStorage = {
+    getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+    setItem: (k, v) => storageMap.set(k, String(v)),
+    removeItem: (k) => storageMap.delete(k),
+  };
+
+  try {
+    setActiveWorkspace(null);
+    loadState();
+
+    const now = new Date();
+    const todayNoon = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+      12,
+      0,
+      0,
+      0,
+    ).getTime();
+    const todayStamp = toLocalInput(todayNoon);
+    const daysInMonth = new Date(
+      now.getFullYear(),
+      now.getMonth() + 1,
+      0,
+    ).getDate();
+
+    const dated = createTask({
+      title: "Scheduled task",
+      category: "Uncategorized",
+      startDue: todayStamp,
+      endDue: todayStamp,
+      description: "",
+    });
+    assert.equal(dated.ok, true);
+    toggleTaskDone(dated.task.id, true);
+
+    const undated = createTask({
+      title: "Undated task",
+      category: "Uncategorized",
+      startDue: "",
+      endDue: "",
+      description: "",
+    });
+    assert.equal(undated.ok, true);
+    toggleTaskDone(undated.task.id, true);
+
+    initStatsView();
+    activateStatsView();
+
+    assert.equal(
+      elements.get("statsDailyDoneLegend").textContent,
+      `done ${(1 / 7).toFixed(1)}`,
+    );
+    assert.equal(
+      elements.get("statsDailyPlanLegend").textContent,
+      `plan ${(1 / 7).toFixed(1)}`,
+    );
+    assert.equal(
+      elements.get("statsMonthlyDoneLegend").textContent,
+      `done ${(1 / daysInMonth).toFixed(1)}`,
+    );
+    assert.equal(
+      elements.get("statsMonthlyPlanLegend").textContent,
+      `plan ${(1 / daysInMonth).toFixed(1)}`,
+    );
+
+    const dailyHtml = elements.get("statsDailyList").innerHTML;
+    assert.match(dailyHtml, /plan 1 · act 1/);
+    assert.doesNotMatch(dailyHtml, /plan 2/);
+
+    const svgEl = elements.get("statsMonthlySvg");
+    const todayIdx = now.getDate() - 1;
+    assert.match(svgEl.innerHTML, new RegExp(`data-m-idx="${todayIdx}"`));
+
+    // Simulate tapping today's bar group in Monthly SVG.
+    svgEl.dispatch("click", {
+      target: {
+        closest: () => ({ dataset: { mIdx: String(todayIdx) } }),
+      },
+    });
+    assert.equal(
+      elements.get("statsMonthlyLegend").classList.contains("hidden"),
+      true,
+    );
+    assert.equal(
+      elements.get("statsMonthlyReadout").classList.contains("hidden"),
+      false,
+    );
+    assert.equal(
+      elements.get("statsMonthlyReadout").textContent,
+      "1 planned vs 1 actual",
+    );
+
+    // Tapping the same bar again restores the Monthly average legend pill.
+    svgEl.dispatch("click", {
+      target: {
+        closest: () => ({ dataset: { mIdx: String(todayIdx) } }),
+      },
+    });
+    assert.equal(
+      elements.get("statsMonthlyLegend").classList.contains("hidden"),
+      false,
+    );
+    assert.equal(
+      elements.get("statsMonthlyReadout").classList.contains("hidden"),
+      true,
+    );
+
+    // Updating a task refreshes stats cleanly when active.
+    toggleTaskDone(dated.task.id, false);
+    refreshStatsView();
+    assert.equal(elements.get("statsDailyDoneLegend").textContent, "done 0.0");
+
+    deactivateStatsView();
+    assert.equal(storageMap.has(TASKS_STORAGE_KEY), true);
+  } finally {
+    deactivateStatsView();
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.localStorage = prevStorage;
+  }
+});

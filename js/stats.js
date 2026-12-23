@@ -1,0 +1,458 @@
+/**
+ * Todo list completion stats view: pure daily/monthly task & subtask aggregation,
+ * completion band classification, and synchronized Daily + Monthly chart rendering.
+ */
+
+import { getTasks } from "./store.js";
+import { $, esc, parseLocalInput, shiftDay, toDayStr } from "./utils.js";
+
+const DAILY_WINDOW_DAYS = 7;
+
+let initialized = false;
+let isActive = false;
+let selectedMonthlyIdx = null;
+let lastMonthlyStats = null;
+let resizeObserver = null;
+
+function pad2(value) {
+  return String(value).padStart(2, "0");
+}
+
+function formatDailyAxisLabel(dayStr) {
+  const [y, m, d] = dayStr.split("-").map(Number);
+  const date = new Date(y, m - 1, d, 12, 0, 0, 0);
+  const weekday = date.toLocaleDateString(undefined, { weekday: "short" });
+  return `${weekday} ${d}`;
+}
+
+/**
+ * Resolve the inclusive local calendar-day span `[startDay, endDay]` for a task or subtask.
+ * Returns null when neither `startDue` nor `endDue` contains a valid date.
+ */
+export function getItemDaySpan(item) {
+  const startMs = parseLocalInput(item?.startDue);
+  const endMs = parseLocalInput(item?.endDue);
+  if (startMs == null && endMs == null) return null;
+
+  const a = startMs != null ? toDayStr(startMs) : toDayStr(endMs);
+  const b = endMs != null ? toDayStr(endMs) : a;
+  return a <= b ? { startDay: a, endDay: b } : { startDay: b, endDay: a };
+}
+
+function accumulateItemIntoBuckets(
+  buckets,
+  item,
+  windowStartDay,
+  windowEndDay,
+) {
+  const span = getItemDaySpan(item);
+  if (!span) return;
+
+  const fromDay =
+    span.startDay > windowStartDay ? span.startDay : windowStartDay;
+  const toDay = span.endDay < windowEndDay ? span.endDay : windowEndDay;
+  if (fromDay > toDay) return;
+
+  const isDone = Boolean(item?.done);
+  for (let day = fromDay; day <= toDay; day = shiftDay(day, 1)) {
+    const bucket = buckets.get(day);
+    if (!bucket) break;
+    bucket.planned += 1;
+    if (isDone) bucket.done += 1;
+  }
+}
+
+/**
+ * Aggregate planned and done counts per calendar day across top-level tasks
+ * and subtasks for the requested `days` list, ignoring items without a valid date.
+ */
+export function buildDayBuckets(tasks, days) {
+  const buckets = new Map();
+  for (const day of days) {
+    buckets.set(day, { planned: 0, done: 0 });
+  }
+  if (!days.length || !Array.isArray(tasks)) return buckets;
+
+  const first = days[0];
+  const last = days[days.length - 1];
+  const windowStartDay = first <= last ? first : last;
+  const windowEndDay = first <= last ? last : first;
+
+  for (const task of tasks) {
+    if (!task || typeof task !== "object") continue;
+    accumulateItemIntoBuckets(buckets, task, windowStartDay, windowEndDay);
+    if (Array.isArray(task.subs)) {
+      for (const sub of task.subs) {
+        if (!sub || typeof sub !== "object") continue;
+        accumulateItemIntoBuckets(buckets, sub, windowStartDay, windowEndDay);
+      }
+    }
+  }
+
+  return buckets;
+}
+
+/**
+ * Classify completion ratio into semantic color bands matching the stats graphs:
+ * - >= 100%: on-track (green)
+ * - >= 50%:  caution  (amber)
+ * - >= 25%:  warning  (coral)
+ * - < 25%:   critical (red)
+ */
+export function classifyCompletion(done, planned) {
+  const ratio = planned > 0 ? done / planned : 1;
+  const deltaPct = Math.round((ratio - 1) * 100);
+
+  if (ratio >= 1) return { band: "on-track", deltaPct };
+  if (ratio >= 0.5) return { band: "caution", deltaPct };
+  if (ratio >= 0.25) return { band: "warning", deltaPct };
+  return { band: "critical", deltaPct };
+}
+
+/** Build the rolling 7-day (weekly) completion series ending on `now`'s local calendar day. */
+export function buildDailyStats(tasks, now = new Date()) {
+  const todayStr = toDayStr(now.getTime());
+  const days = [];
+  for (let i = 0; i < DAILY_WINDOW_DAYS; i++) {
+    days.push(shiftDay(todayStr, -i));
+  }
+
+  const buckets = buildDayBuckets(tasks, days);
+  const items = days.map((dayStr, idx) => {
+    const counts = buckets.get(dayStr) || { planned: 0, done: 0 };
+    return {
+      dayStr,
+      label: formatDailyAxisLabel(dayStr),
+      isToday: idx === 0,
+      planned: counts.planned,
+      done: counts.done,
+    };
+  });
+
+  const totalDone = items.reduce((sum, item) => sum + item.done, 0);
+  const totalPlanned = items.reduce((sum, item) => sum + item.planned, 0);
+  const maxVal = Math.max(
+    ...items.flatMap((item) => [item.done, item.planned]),
+    1,
+  );
+
+  return {
+    items,
+    avgDone: totalDone / items.length,
+    avgPlanned: totalPlanned / items.length,
+    maxVal,
+  };
+}
+
+/** Build the current calendar month's day-by-day completion series. */
+export function buildMonthlyStats(tasks, now = new Date()) {
+  const year = now.getFullYear();
+  const monthIndex = now.getMonth();
+  const todayDay = now.getDate();
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  const monthShort = now.toLocaleDateString(undefined, { month: "short" });
+  const monthPrefix = `${year}-${pad2(monthIndex + 1)}`;
+
+  const days = [];
+  for (let dayNum = 1; dayNum <= daysInMonth; dayNum++) {
+    days.push(`${monthPrefix}-${pad2(dayNum)}`);
+  }
+
+  const buckets = buildDayBuckets(tasks, days);
+  const items = days.map((dayStr, idx) => {
+    const dayNum = idx + 1;
+    const counts = buckets.get(dayStr) || { planned: 0, done: 0 };
+    return {
+      dayStr,
+      dayNum,
+      label: `${monthShort} ${dayNum}`,
+      isToday: dayNum === todayDay,
+      planned: counts.planned,
+      done: counts.done,
+    };
+  });
+
+  const totalDone = items.reduce((sum, item) => sum + item.done, 0);
+  const totalPlanned = items.reduce((sum, item) => sum + item.planned, 0);
+  const maxVal = Math.max(
+    ...items.flatMap((item) => [item.done, item.planned]),
+    1,
+  );
+
+  return {
+    items,
+    todayDay,
+    avgDone: totalDone / items.length,
+    avgPlanned: totalPlanned / items.length,
+    maxVal,
+  };
+}
+
+/** Determine whether a day number label should render on the Monthly x-axis. */
+export function shouldShowMonthlyLabel(dayNum, idx, todayDay, width) {
+  if (width >= 540) return true;
+  if (dayNum === todayDay) return true;
+  if (Math.abs(dayNum - todayDay) === 1) return false;
+  return idx % 2 === 0;
+}
+
+function renderDaily(tasks, now) {
+  const listEl = $("statsDailyList");
+  const doneLegendEl = $("statsDailyDoneLegend");
+  const planLegendEl = $("statsDailyPlanLegend");
+  if (!listEl) return;
+
+  const { items, avgDone, avgPlanned, maxVal } = buildDailyStats(tasks, now);
+
+  if (doneLegendEl) {
+    doneLegendEl.textContent = `done ${avgDone.toFixed(1)}`;
+  }
+  if (planLegendEl) {
+    planLegendEl.textContent = `plan ${avgPlanned.toFixed(1)}`;
+  }
+
+  const avgDonePct = Math.min(100, Math.max(0, (avgDone / maxVal) * 100));
+  const avgPlanPct = Math.min(100, Math.max(0, (avgPlanned / maxVal) * 100));
+
+  const rowsHtml = items
+    .map((item, idx) => {
+      const risk = classifyCompletion(item.done, item.planned);
+      const pct = Math.min(100, Math.max(0, (item.done / maxVal) * 100));
+      const planPct = Math.min(100, Math.max(0, (item.planned / maxVal) * 100));
+      const shortfallPct = Math.max(0, planPct - pct);
+
+      const fillHtml =
+        item.done > 0
+          ? `<div class="stats-track-fill is-${risk.band}" style="width:${pct}%"></div>`
+          : "";
+      const shortfallHtml =
+        shortfallPct > 0
+          ? `<div class="stats-track-shortfall" style="left:${pct}%; width:${shortfallPct}%"></div>`
+          : "";
+
+      return `
+        <div class="stats-daily-row" data-daily-idx="${idx}">
+          <div class="stats-daily-meta">
+            <span class="stats-daily-label${item.isToday ? " is-today" : ""}">${esc(item.label)}</span>
+            <span class="stats-daily-counts">plan ${item.planned} · act ${item.done}</span>
+          </div>
+          <div class="stats-track">
+            ${fillHtml}
+            ${shortfallHtml}
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  const overlayHtml = `
+    <div class="stats-daily-overlay" aria-hidden="true">
+      <div class="stats-daily-overlay-inner">
+        <div class="stats-avg-line is-plan" style="left:${avgPlanPct}%"></div>
+        <div class="stats-avg-line is-done" style="left:${avgDonePct}%"></div>
+      </div>
+    </div>
+  `;
+
+  listEl.innerHTML = rowsHtml + overlayHtml;
+}
+
+function updateMonthlyHeader(stats) {
+  const legendEl = $("statsMonthlyLegend");
+  const doneLegendEl = $("statsMonthlyDoneLegend");
+  const planLegendEl = $("statsMonthlyPlanLegend");
+  const readoutEl = $("statsMonthlyReadout");
+
+  if (doneLegendEl) {
+    doneLegendEl.textContent = `done ${stats.avgDone.toFixed(1)}`;
+  }
+  if (planLegendEl) {
+    planLegendEl.textContent = `plan ${stats.avgPlanned.toFixed(1)}`;
+  }
+
+  const selectedItem =
+    selectedMonthlyIdx != null && stats.items[selectedMonthlyIdx]
+      ? stats.items[selectedMonthlyIdx]
+      : null;
+
+  if (selectedItem) {
+    legendEl?.classList.add("hidden");
+    if (readoutEl) {
+      readoutEl.textContent = `${selectedItem.planned} planned vs ${selectedItem.done} actual`;
+      readoutEl.classList.remove("hidden");
+    }
+  } else {
+    selectedMonthlyIdx = null;
+    readoutEl?.classList.add("hidden");
+    if (readoutEl) readoutEl.textContent = "";
+    legendEl?.classList.remove("hidden");
+  }
+}
+
+function renderMonthlySvg(stats) {
+  const svg = $("statsMonthlySvg");
+  if (!svg) return;
+
+  const rect = svg.getBoundingClientRect();
+  const width = Math.max(260, Math.round(rect.width || 380));
+  const height = Math.max(180, Math.round(rect.height || 224));
+  const pad = { top: 14, right: 12, bottom: 26, left: 12 };
+  const plotW = Math.max(1, width - pad.left - pad.right);
+  const plotH = Math.max(1, height - pad.top - pad.bottom);
+
+  const { items, todayDay, avgDone, avgPlanned, maxVal } = stats;
+  const n = items.length;
+  const avgY = pad.top + plotH - (avgDone / maxVal) * plotH;
+  const avgPlanY = pad.top + plotH - (avgPlanned / maxVal) * plotH;
+  const step = plotW / n;
+  const barW = Math.max(4, Math.min(18, step * 0.78));
+
+  const gridSvg = [0, 0.5, 1]
+    .map((t) => {
+      const y = pad.top + plotH * (1 - t);
+      return `<line class="stats-svg-grid" x1="${pad.left}" y1="${y}" x2="${width - pad.right}" y2="${y}" />`;
+    })
+    .join("");
+
+  const baselineSvg = `
+    <line class="stats-svg-avg-plan" x1="${pad.left}" y1="${avgPlanY}" x2="${width - pad.right}" y2="${avgPlanY}" />
+    <line class="stats-svg-avg-done" x1="${pad.left}" y1="${avgY}" x2="${width - pad.right}" y2="${avgY}" />
+  `;
+
+  let barsSvg = "";
+  let labelsSvg = "";
+
+  items.forEach((item, idx) => {
+    const x = pad.left + idx * step + step / 2;
+    const rawH = item.done > 0 ? (item.done / maxVal) * plotH : 0;
+    const h = item.done > 0 ? Math.max(3, rawH) : 0;
+    const y = pad.top + plotH - h;
+    const risk = classifyCompletion(item.done, item.planned);
+    const isSelected = selectedMonthlyIdx === idx;
+    const ariaLabel = `${item.label}: ${item.planned} planned, ${item.done} actual`;
+
+    const selectedGuide = isSelected
+      ? `<line class="stats-svg-select-guide" x1="${x}" y1="${pad.top}" x2="${x}" y2="${pad.top + plotH}" />`
+      : "";
+
+    barsSvg += `
+      <g
+        class="stats-svg-bar-group${isSelected ? " is-selected" : ""}"
+        data-m-idx="${idx}"
+        tabindex="0"
+        role="button"
+        aria-pressed="${isSelected ? "true" : "false"}"
+        aria-label="${esc(ariaLabel)}"
+      >
+        <title>${esc(`${item.label}: planned ${item.planned} / actual ${item.done}`)}</title>
+        <rect
+          class="stats-svg-hit"
+          x="${pad.left + idx * step}"
+          y="${pad.top}"
+          width="${step}"
+          height="${plotH}"
+        />
+        ${selectedGuide}
+        <rect
+          class="stats-svg-bar is-${risk.band}${isSelected ? " is-selected" : ""}"
+          x="${x - barW / 2}"
+          y="${y}"
+          width="${barW}"
+          height="${h}"
+          rx="2"
+        />
+      </g>
+    `;
+
+    if (shouldShowMonthlyLabel(item.dayNum, idx, todayDay, width)) {
+      labelsSvg += `<text class="stats-svg-label${item.isToday ? " is-today" : ""}" x="${x}" y="${height - 6}" text-anchor="middle">${item.dayNum}</text>`;
+    }
+  });
+
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.innerHTML = gridSvg + baselineSvg + barsSvg + labelsSvg;
+  updateMonthlyHeader(stats);
+}
+
+function renderMonthly(tasks, now) {
+  lastMonthlyStats = buildMonthlyStats(tasks, now);
+  renderMonthlySvg(lastMonthlyStats);
+}
+
+function renderAll(now = new Date()) {
+  const tasks = getTasks();
+  renderDaily(tasks, now);
+  renderMonthly(tasks, now);
+}
+
+function toggleMonthlyBar(idx, { restoreFocus = false } = {}) {
+  if (!Number.isInteger(idx) || idx < 0) return;
+  selectedMonthlyIdx = selectedMonthlyIdx === idx ? null : idx;
+  if (lastMonthlyStats) {
+    renderMonthlySvg(lastMonthlyStats);
+  } else {
+    renderAll(new Date());
+  }
+  if (restoreFocus) {
+    const svg = $("statsMonthlySvg");
+    const target = svg?.querySelector(`[data-m-idx="${idx}"]`);
+    target?.focus();
+  }
+}
+
+/** Initialize interactive listeners and responsive resize tracking for the stats view once. */
+export function initStatsView() {
+  if (initialized) return;
+  const svg = $("statsMonthlySvg");
+  if (!svg) return;
+
+  initialized = true;
+
+  svg.addEventListener("click", (e) => {
+    const group = e.target.closest("[data-m-idx]");
+    if (!group) return;
+    toggleMonthlyBar(Number(group.dataset.mIdx));
+  });
+
+  svg.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const group = e.target.closest("[data-m-idx]");
+    if (!group) return;
+    e.preventDefault();
+    toggleMonthlyBar(Number(group.dataset.mIdx), { restoreFocus: true });
+  });
+
+  if (typeof ResizeObserver === "function") {
+    resizeObserver = new ResizeObserver(() => {
+      if (isActive && lastMonthlyStats) {
+        renderMonthlySvg(lastMonthlyStats);
+      }
+    });
+    resizeObserver.observe(svg);
+  } else {
+    window.addEventListener("resize", () => {
+      if (isActive && lastMonthlyStats) {
+        renderMonthlySvg(lastMonthlyStats);
+      }
+    });
+  }
+}
+
+/** Activate the stats view, resetting any bar selection and rendering fresh task stats. */
+export function activateStatsView() {
+  isActive = true;
+  selectedMonthlyIdx = null;
+  renderAll(new Date());
+}
+
+/** Deactivate the stats view and clear transient bar selection. */
+export function deactivateStatsView() {
+  isActive = false;
+  selectedMonthlyIdx = null;
+}
+
+/** Re-render the stats view if it is currently visible (e.g. after storage sync or backup import). */
+export function refreshStatsView() {
+  if (!isActive) return;
+  renderAll(new Date());
+}
