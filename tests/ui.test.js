@@ -345,6 +345,10 @@ test("all top-level view sections start hidden and .app avoids redundant bottom 
   assert.match(moriBlock, /flex:\s*1/);
   assert.doesNotMatch(moriBlock, /100dvh/);
 
+  const moriTimelinesBlock =
+    css.match(/\.mori-timelines\s*\{[\s\S]*?\}/)?.[0] || "";
+  assert.doesNotMatch(moriTimelinesBlock, /justify-content:\s*center/);
+
   const sheetBlock = css.match(/\.sheet\s*\{[\s\S]*?\}/)?.[0] || "";
   assert.doesNotMatch(sheetBlock, /max-width:\s*430px/);
   assert.match(css, /@media\s*\(hover:\s*hover\)/);
