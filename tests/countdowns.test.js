@@ -81,6 +81,7 @@ test("formatCountdownDateTime and renderCountdownCardHTML format date+time and e
     },
     nowMs,
   );
+  assert.match(html, /class="countdown-card"/);
   assert.match(html, /data-countdown-id="cd-1"/);
   assert.match(html, /Launch &lt;Alpha&gt; &amp; &quot;Beta&quot;/);
   assert.match(html, /Counting Down To/);

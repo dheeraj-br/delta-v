@@ -1542,68 +1542,55 @@ body.is-dragging {
   }
 }
 
-/* Countdowns & Elapsed Timer view */
-.countdowns-view {
-  display: flex;
-  flex-direction: column;
-  min-height: calc(100dvh - 32px - env(safe-area-inset-bottom));
-  background-image:
-    radial-gradient(36rem 18rem at 12% 0%, rgba(124, 58, 237, 0.11), transparent 62%),
-    radial-gradient(34rem 18rem at 88% 100%, rgba(217, 119, 6, 0.11), transparent 62%);
-}
-
-@media (min-width: 520px) {
-  .countdowns-view {
-    min-height: calc(100dvh - 66px - env(safe-area-inset-bottom));
-  }
-}
-
+/* Countdowns & Elapsed Timer cards */
 .countdowns-list {
-  flex: 1;
   display: flex;
   flex-direction: column;
+  gap: 10px;
+  padding: 12px 12px 18px;
 }
 
 .countdowns-list .empty {
-  margin: 16px 14px;
+  margin: 4px 0;
 }
 
-.countdown-band {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
+.countdown-card {
+  display: block;
   width: 100%;
-  padding: 26px 16px;
-  background: rgba(24, 24, 27, 0.72);
-  border-top: 1px solid rgba(39, 39, 42, 0.9);
-  cursor: pointer;
   text-align: left;
-  transition: background 0.15s ease;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 15px 16px;
+  box-shadow: 0 8px 20px #0000004d;
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    border-color 0.15s,
+    transform 0.1s;
 }
 
-.countdown-band:first-child {
-  border-top: 0;
+.countdown-card:hover {
+  background: var(--surface2);
+  border-color: var(--line-strong);
 }
 
-.countdown-band:hover {
-  background: rgba(31, 32, 41, 0.85);
+.countdown-card:active {
+  background: var(--surface2);
+  border-color: var(--line-strong);
+  transform: scale(0.99);
 }
 
-.countdown-band:active {
-  background: rgba(36, 37, 48, 0.95);
-}
-
-.countdown-band:focus-visible {
+.countdown-card:focus-visible {
   outline: 2px solid var(--blue);
-  outline-offset: -2px;
+  outline-offset: 2px;
 }
 
-.countdown-band-inner {
+.countdown-card-inner {
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
 }
 
 .countdown-head {
@@ -1629,11 +1616,12 @@ body.is-dragging {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 12px;
+  padding: 4px 10px;
   border-radius: 9999px;
-  font-size: 12px;
+  font-size: 11.5px;
+  line-height: 1.2;
   font-weight: var(--weight-semibold);
-  letter-spacing: 0.025em;
+  letter-spacing: 0.02em;
 }
 
 .countdown-status-pill.is-upcoming {
@@ -1673,27 +1661,27 @@ body.is-dragging {
 
 .countdown-title {
   margin: 0;
-  font-size: 26px;
-  line-height: 1.18;
+  font-size: 20px;
+  line-height: 1.3;
   font-weight: var(--weight-bold);
-  letter-spacing: -0.025em;
+  letter-spacing: -0.02em;
   color: var(--text);
   overflow-wrap: anywhere;
 }
 
 .countdown-date {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 13px;
   line-height: 1.35;
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-semibold);
   color: var(--muted);
 }
 
 .countdown-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  border-radius: 16px;
-  padding: 18px 0;
+  border-radius: 12px;
+  padding: 14px 0;
   text-align: center;
 }
 
@@ -1713,9 +1701,9 @@ body.is-dragging {
 }
 
 .countdown-unit {
-  padding: 0 6px;
+  padding: 0 4px;
   min-width: 0;
-  border-left: 1px solid rgba(39, 39, 42, 0.9);
+  border-left: 1px solid var(--line);
 }
 
 .countdown-unit:first-child {
@@ -1723,7 +1711,7 @@ body.is-dragging {
 }
 
 .countdown-unit-val {
-  font-size: clamp(22px, 6.4vw, 30px);
+  font-size: clamp(20px, 5.8vw, 26px);
   line-height: 1.1;
   font-weight: var(--weight-heavy);
   letter-spacing: -0.025em;
@@ -1745,12 +1733,12 @@ body.is-dragging {
 }
 
 .countdown-unit-label {
-  margin-top: 6px;
+  margin-top: 5px;
   font-size: 10px;
   line-height: 1.2;
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-bold);
   text-transform: uppercase;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   color: var(--muted);
 }
 
@@ -1766,6 +1754,14 @@ body.is-dragging {
 @media (prefers-reduced-motion: reduce) {
   .countdown-live-dot {
     animation: none;
+  }
+
+  .countdown-card {
+    transition: none;
+  }
+
+  .countdown-card:active {
+    transform: none;
   }
 }
 

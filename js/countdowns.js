@@ -84,15 +84,15 @@ export function computeCountdownParts(targetAt, nowMs = Date.now()) {
   };
 }
 
-/** Build HTML markup for a single countdown or elapsed-time band. */
+/** Build HTML markup for a single countdown or elapsed-time card. */
 export function renderCountdownCardHTML(countdown, nowMs = Date.now()) {
   const parts = computeCountdownParts(countdown?.targetAt, nowMs);
   if (!parts) return "";
   const dateText = formatCountdownDateTime(countdown.targetAt);
   const stateClass = STATE_META[parts.state].className;
 
-  return `<article class="countdown-band" role="button" tabindex="0" data-countdown-id="${esc(countdown.id)}" aria-label="${esc(`${countdown.title}, ${dateText}. Tap for options`)}">
-    <div class="countdown-band-inner">
+  return `<article class="countdown-card" role="button" tabindex="0" data-countdown-id="${esc(countdown.id)}" aria-label="${esc(`${countdown.title}, ${dateText}. Tap for options`)}">
+    <div class="countdown-card-inner">
       <div class="countdown-head">
         <span class="countdown-status-pill ${stateClass}">
           <span class="countdown-live-dot" aria-hidden="true"></span>
@@ -163,7 +163,7 @@ function renderAllCountdowns(nowMs = Date.now()) {
     .join("");
 
   if (typeof listEl.querySelectorAll === "function") {
-    const cardEls = listEl.querySelectorAll(".countdown-band");
+    const cardEls = listEl.querySelectorAll(".countdown-card");
     mountedCards = [...cardEls]
       .map((cardEl) => {
         const id = cardEl.dataset?.countdownId;

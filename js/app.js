@@ -1311,13 +1311,13 @@ function bindCountdownEvents() {
   };
 
   listEl.addEventListener("click", (e) => {
-    const card = e.target.closest(".countdown-band");
+    const card = e.target.closest(".countdown-card");
     if (card) openActionsForCard(card);
   });
 
   listEl.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" && e.key !== " ") return;
-    const card = e.target.closest(".countdown-band");
+    const card = e.target.closest(".countdown-card");
     if (!card) return;
     e.preventDefault();
     openActionsForCard(card);
