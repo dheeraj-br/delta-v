@@ -390,6 +390,7 @@ test("detailView places status badge button next to detailMenuBtn and style.css 
     css,
     /\.detail-status-btn\.is-doing,\s*\.task-status-dot\.is-doing\s*\{\s*--status-color:\s*#FACC15;/i,
   );
+  assert.match(css, /\.due\.is-doing\s*\{\s*color:\s*#FACC15;/i);
   assert.match(
     css,
     /\.task-status-dot\s*\{[\s\S]*?align-self:\s*center[\s\S]*?width:\s*8px[\s\S]*?height:\s*8px[\s\S]*?border-radius:\s*50%[\s\S]*?background:\s*transparent[\s\S]*?border:\s*1\.5px solid var\(--status-color\)/,

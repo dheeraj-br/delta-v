@@ -1181,6 +1181,10 @@ body.is-dragging {
   color: var(--text-secondary);
 }
 
+.due.is-doing {
+  color: #FACC15;
+}
+
 .task-status-dot {
   display: inline-block;
   align-self: center;
