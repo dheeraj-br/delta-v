@@ -4,8 +4,14 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { buildDetailCommentsHTML, renderDetailStatus } from "../js/app.js";
+import { UNCATEGORIZED_ID } from "../js/constants.js";
 import { dateLabel } from "../js/utils.js";
 import { renderTaskList } from "../js/renderer.js";
+import {
+  initCategoryManager,
+  openCategoryManager,
+  renderCategoryChips,
+} from "../js/sheets/categorySheet.js";
 import {
   closeAllTrays,
   closeTray,
@@ -13,6 +19,7 @@ import {
   openTray,
 } from "../js/sheets/trayManager.js";
 import {
+  addCategory,
   addComment,
   createSubtask,
   createTask,
@@ -495,5 +502,217 @@ test("renderDetailStatus updates detail status badge label, class, and dot color
     }
   } finally {
     globalThis.document = prevDoc;
+  }
+});
+
+test("renderTaskList and category chips show total tasks + subtasks, limits, and duplicate-named categories separately", () => {
+  globalThis.localStorage = createMemoryStorage();
+  setActiveWorkspace(null);
+  loadState();
+
+  const catA = addCategory("Focus", "#58b9dc", 4).category;
+  const catB = addCategory("Focus", "#ff6b78").category;
+
+  // Uncategorized: 1 task + 1 subtask = 2 total (unlimited).
+  const uTask = createTask({ title: "Uncat main" }).task;
+  setReorderMode(true);
+  createSubtask(uTask.id, { title: "Uncat sub" });
+
+  // Focus (catA, limit 4): 2 tasks + 2 subtasks = 4 total -> "4 / 4" and at limit.
+  const a1 = createTask({ title: "A1", categoryId: catA.id }).task;
+  createSubtask(a1.id, { title: "A1 sub 1" });
+  createSubtask(a1.id, { title: "A1 sub 2" });
+  createTask({ title: "A2", categoryId: catA.id });
+
+  // Duplicate-named Focus (catB, unlimited): 1 task + 2 subtasks = 3 total -> "3".
+  const b1 = createTask({ title: "B1", categoryId: catB.id }).task;
+  createSubtask(b1.id, { title: "B1 sub 1" });
+  createSubtask(b1.id, { title: "B1 sub 2" });
+  setReorderMode(false);
+
+  const listEl = {
+    innerHTML: "",
+    classList: { toggle: () => {} },
+  };
+  renderTaskList(listEl);
+
+  assert.match(listEl.innerHTML, /<span class="section-count">2<\/span>/);
+  assert.match(
+    listEl.innerHTML,
+    new RegExp(
+      `data-category-id="${catA.id}"[\\s\\S]*?<span class="section-count is-at-limit">4 \\/ 4<\\/span>`,
+    ),
+  );
+  assert.match(
+    listEl.innerHTML,
+    new RegExp(
+      `data-category-id="${catB.id}"[\\s\\S]*?<span class="section-count">3<\\/span>`,
+    ),
+  );
+  assert.ok(listEl.innerHTML.includes(`style="--accent:${catA.color}"`));
+  assert.ok(listEl.innerHTML.includes(`style="--accent:${catB.color}"`));
+
+  // Category chips also render combined task + subtask counts and limits.
+  const chipContainer = {
+    innerHTML: "",
+    dataset: {},
+    addEventListener: () => {},
+  };
+  renderCategoryChips(chipContainer, catA.id, () => {}, () => {});
+  assert.match(
+    chipContainer.innerHTML,
+    new RegExp(`data-cat="${UNCATEGORIZED_ID}"[\\s\\S]*?<span class="cat-chip-count">2<\\/span>`),
+  );
+  assert.match(
+    chipContainer.innerHTML,
+    new RegExp(`data-cat="${catA.id}"[\\s\\S]*?<span class="cat-chip-count is-at-limit">4\\/4<\\/span>`),
+  );
+  assert.match(
+    chipContainer.innerHTML,
+    new RegExp(`data-cat="${catB.id}"[\\s\\S]*?<span class="cat-chip-count">3<\\/span>`),
+  );
+
+  // Category manager HTML in index.html includes #catLimitInput in the Add section.
+  const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
+  assert.ok(html.includes('id="catLimitInput"'));
+});
+
+test("Category Manager renders Edit next to Delete, disables both for Uncategorized, and opens inline edit menu", () => {
+  const prevDoc = globalThis.document;
+  const prevHTMLElement = globalThis.HTMLElement;
+  const prevCSS = globalThis.CSS;
+
+  class FakeHTMLElement {}
+  globalThis.HTMLElement = FakeHTMLElement;
+  globalThis.CSS = { escape: (s) => String(s) };
+  globalThis.localStorage = createMemoryStorage();
+  setActiveWorkspace(null);
+  loadState();
+
+  const customCat = addCategory("Errands", "#5ed394", 5).category;
+  const t = createTask({ title: "Milk", categoryId: customCat.id }).task;
+  setReorderMode(true);
+  createSubtask(t.id, { title: "Oat" });
+  setReorderMode(false);
+
+  const makeBox = (extra = {}) => {
+    const box = Object.assign(
+      new FakeHTMLElement(),
+      makeFakeElement({ style: {}, value: "", ...extra }),
+    );
+    box.listeners = new Map();
+    box.addEventListener = (ev, fn) => box.listeners.set(ev, fn);
+    return box;
+  };
+
+  const catSheet = makeBox({
+    querySelector: (sel) => (sel === ".sheet" ? catSheetSheet : null),
+  });
+  const catSheetSheet = makeBox({ contains: () => true });
+  catSheet.classList.add("hidden");
+
+  const newCatColorBtn = makeBox();
+  const newCatPalette = makeBox();
+  const catNameInput = makeBox();
+  const catLimitInput = makeBox();
+  const catAddBtn = makeBox();
+  const catCloseBtn = makeBox();
+  const catList = makeBox({
+    querySelector: () => null,
+  });
+  const appEl = makeBox();
+
+  const byId = new Map([
+    ["catSheet", catSheet],
+    ["newCatColorBtn", newCatColorBtn],
+    ["newCatPalette", newCatPalette],
+    ["catNameInput", catNameInput],
+    ["catLimitInput", catLimitInput],
+    ["catAddBtn", catAddBtn],
+    ["catCloseBtn", catCloseBtn],
+    ["catList", catList],
+  ]);
+
+  globalThis.document = {
+    activeElement: null,
+    getElementById: (id) => byId.get(id) || null,
+    querySelector: (sel) => (sel === ".app" ? appEl : null),
+    addEventListener: () => {},
+  };
+
+  try {
+    initCategoryManager();
+    openCategoryManager();
+
+    // Uncategorized has Edit and Delete disabled; custom row shows combined count "2 / 5" and Edit + Delete.
+    assert.match(
+      catList.innerHTML,
+      /data-cat-id="uncategorized"[\s\S]*?disabled[\s\S]*?Edit[\s\S]*?disabled[\s\S]*?Delete/,
+    );
+    assert.match(
+      catList.innerHTML,
+      new RegExp(
+        `data-cat-id="${customCat.id}"[\\s\\S]*?<span class="cat-count">2 \\/ 5<\\/span>[\\s\\S]*?data-cat-edit="${customCat.id}"[\\s\\S]*?data-cat-del="${customCat.id}"`,
+      ),
+    );
+    assert.doesNotMatch(catList.innerHTML, /class="cat-edit-panel"/);
+
+    // Simulate clicking Edit on the custom category to open the inline edit menu.
+    const clickHandler = catList.listeners.get("click");
+    clickHandler({
+      target: {
+        closest: (sel) =>
+          sel === "[data-cat-edit]" ? { dataset: { catEdit: customCat.id } } : null,
+      },
+    });
+
+    assert.match(catList.innerHTML, /class="cat-edit-panel"/);
+    assert.match(catList.innerHTML, /class="title-input cat-edit-name-input"[^>]*value="Errands"/);
+    assert.match(catList.innerHTML, /class="mori-param-input cat-limit-input cat-edit-limit-input"[^>]*value="5"/);
+    assert.match(catList.innerHTML, /data-edit-save="true"/);
+
+    // Edit name, custom border color swatch, and limit inside the inline edit menu and save.
+    const inputHandler = catList.listeners.get("input");
+    const nameTarget = makeBox({ value: "Shopping" });
+    nameTarget.classList.add("cat-edit-name-input");
+    inputHandler({ target: nameTarget });
+
+    const limitTarget = makeBox({ value: "8" });
+    limitTarget.classList.add("cat-edit-limit-input");
+    inputHandler({ target: limitTarget });
+
+    clickHandler({
+      target: {
+        closest: (sel) =>
+          sel === "[data-edit-color-toggle]" ? { dataset: {} } : null,
+      },
+    });
+    assert.match(catList.innerHTML, /data-target="edit-draft"/);
+
+    clickHandler({
+      target: {
+        closest: (sel) =>
+          sel === "[data-swatch]"
+            ? { dataset: { target: "edit-draft", swatch: "#ff6b78" } }
+            : null,
+      },
+    });
+
+    clickHandler({
+      target: {
+        closest: (sel) =>
+          sel === "[data-edit-save]" ? { dataset: {} } : null,
+      },
+    });
+
+    assert.doesNotMatch(catList.innerHTML, /class="cat-edit-panel"/);
+    assert.match(catList.innerHTML, /Shopping/);
+    assert.match(catList.innerHTML, /background:#ff6b78/);
+    assert.match(catList.innerHTML, /<span class="cat-count">2 \/ 8<\/span>/);
+  } finally {
+    closeAllTrays();
+    globalThis.document = prevDoc;
+    globalThis.HTMLElement = prevHTMLElement;
+    globalThis.CSS = prevCSS;
   }
 });

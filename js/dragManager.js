@@ -210,7 +210,7 @@ function resolveDropTarget(drag, clientX, clientY, listEl) {
   // 3) Otherwise, target the enclosing category section (or nearest section across margins).
   const section = el.closest(".section") || findNearestSection(listEl, clientY);
   if (!section) return null;
-  const targetCategory = section.dataset.category;
+  const targetCategory = section.dataset.categoryId || section.dataset.category;
   const timeline = section.querySelector(":scope > .timeline");
   if (!targetCategory || !timeline) return null;
 
@@ -235,9 +235,11 @@ function commitDrop(drag, drop) {
   if (!drop) return { ok: true, changed: false };
 
   if (drag.kind === "category") {
-    const names = drop.siblings.map((el) => el.dataset.category);
-    names.splice(drop.index, 0, drag.itemId);
-    return reorderCategories(names);
+    const ids = drop.siblings.map(
+      (el) => el.dataset.categoryId || el.dataset.category,
+    );
+    ids.splice(drop.index, 0, drag.itemId);
+    return reorderCategories(ids);
   }
 
   if (drag.kind === "task") {
@@ -469,13 +471,16 @@ export function initDragManager(listEl, onRender) {
       if (!itemEl) return null;
 
       const itemId = isCategory
-        ? itemEl.dataset.category
+        ? itemEl.dataset.categoryId || itemEl.dataset.category
         : isSub
           ? itemEl.dataset.sub
           : itemEl.dataset.id;
       const sourceTaskId = isSub ? itemEl.closest(".task")?.dataset.id : null;
+      const sectionEl = itemEl.closest(".section");
       const hasSourceCategory =
-        isCategory || isSub || Boolean(itemEl.closest(".section")?.dataset.category);
+        isCategory ||
+        isSub ||
+        Boolean(sectionEl?.dataset.categoryId || sectionEl?.dataset.category);
       if (!itemId || (isSub && !sourceTaskId) || !hasSourceCategory) {
         return null;
       }
@@ -500,13 +505,13 @@ export function initDragManager(listEl, onRender) {
       const sectionEl = handle.closest(".section");
       if (!sectionEl) return;
       const sections = [...listEl.querySelectorAll(":scope > .section")];
-      const names = sections.map((el) => el.dataset.category);
-      const name = sectionEl.dataset.category;
-      const idx = names.indexOf(name);
+      const ids = sections.map((el) => el.dataset.categoryId || el.dataset.category);
+      const id = sectionEl.dataset.categoryId || sectionEl.dataset.category;
+      const idx = ids.indexOf(id);
       const nextIdx = idx + dir;
-      if (idx === -1 || nextIdx < 0 || nextIdx >= names.length) return;
-      [names[idx], names[nextIdx]] = [names[nextIdx], names[idx]];
-      const res = reorderCategories(names);
+      if (idx === -1 || nextIdx < 0 || nextIdx >= ids.length) return;
+      [ids[idx], ids[nextIdx]] = [ids[nextIdx], ids[idx]];
+      const res = reorderCategories(ids);
       if (!res.ok) {
         toast(res.error);
         return;
@@ -514,7 +519,7 @@ export function initDragManager(listEl, onRender) {
       onRender();
       listEl
         .querySelector(
-          `.section[data-category="${CSS.escape(name)}"] .category-drag-handle`,
+          `.section[data-category-id="${CSS.escape(id)}"] .category-drag-handle`,
         )
         ?.focus();
       return;
@@ -539,8 +544,9 @@ export function initDragManager(listEl, onRender) {
     [ids[idx], ids[nextIdx]] = [ids[nextIdx], ids[idx]];
 
     const taskId = isSub ? itemEl.closest(".task")?.dataset.id : null;
-    const category = !isSub
-      ? itemEl.closest(".section")?.dataset.category
+    const sectionEl = !isSub ? itemEl.closest(".section") : null;
+    const category = sectionEl
+      ? sectionEl.dataset.categoryId || sectionEl.dataset.category
       : null;
 
     const res = isSub

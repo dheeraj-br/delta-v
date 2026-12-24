@@ -1,20 +1,24 @@
 /**
- * Category chips and Category Manager tray (create, pick, color palette,
- * and safe delete moving tasks to "Uncategorized").
+ * Category chips and Category Manager tray (create, edit name/border color/limit,
+ * pick, color palette, and safe delete moving tasks to "Uncategorized").
  */
 
 import {
+  CAT_MAX,
   COLOR_PALETTE,
   UNCATEGORIZED_COLOR,
+  UNCATEGORIZED_ID,
   UNCATEGORIZED_NAME,
 } from "../constants.js";
 import {
   addCategory,
   deleteCategory,
   getCategories,
+  getCategoryById,
   getTasks,
   isReservedCategory,
-  resolveCategoryName,
+  resolveCategoryId,
+  updateCategory,
   updateCategoryColor,
 } from "../store.js";
 import { $, esc } from "../utils.js";
@@ -22,7 +26,9 @@ import { askConfirm, toast } from "./modalSheets.js";
 import { bindTrayClose, closeTray, isTrayOpen, openTray } from "./trayManager.js";
 
 let catCtx = null;
-let catEditingColor = null;
+let catEditingColorId = null;
+let catEditingId = null;
+let catEditDraft = null;
 let newCatPaletteOpen = false;
 let newCatColor = COLOR_PALETTE[0];
 let busyAction = false;
@@ -38,14 +44,25 @@ function nextAvailableColor() {
   );
 }
 
+/** Count combined tasks + subtasks per category ID in the active scope. */
+function buildCategoryCountMap() {
+  const counts = new Map();
+  for (const t of getTasks()) {
+    const key = t.categoryId || t.category;
+    const itemCount = 1 + (Array.isArray(t.subs) ? t.subs.length : 0);
+    counts.set(key, (counts.get(key) || 0) + itemCount);
+  }
+  return counts;
+}
+
 /** Build the preset color swatch row + custom native color picker. */
-function paletteHTML(currentColor, mode, catName = "") {
+function paletteHTML(currentColor, mode, catId = "") {
   const cur = (currentColor || "").toLowerCase();
   const inPreset = COLOR_PALETTE.some((hex) => hex.toLowerCase() === cur);
   const ownerAttrs =
     mode === "new"
       ? 'data-target="new"'
-      : `data-target="edit" data-cat-name="${esc(catName)}"`;
+      : `data-target="${esc(mode)}" data-cat-id="${esc(catId)}"`;
 
   const swatches = COLOR_PALETTE.map(
     (hex) =>
@@ -56,13 +73,77 @@ function paletteHTML(currentColor, mode, catName = "") {
   return swatches + custom;
 }
 
+/** Sync active swatch indicator rings inside a `.cat-palette` during live custom color drags. */
+function syncPaletteActiveState(paletteEl, colorHex) {
+  if (!paletteEl) return;
+  const normalized = String(colorHex || "").toLowerCase();
+  const inPreset = COLOR_PALETTE.some((hex) => hex.toLowerCase() === normalized);
+  paletteEl
+    .querySelectorAll(".cat-swatch:not(.custom)")
+    .forEach((el) => {
+      el.classList.toggle(
+        "active",
+        (el.dataset.swatch || "").toLowerCase() === normalized,
+      );
+    });
+  paletteEl
+    .querySelector(".cat-swatch.custom")
+    ?.classList.toggle("active", !inPreset);
+}
+
+/** Build the inline Edit menu matching the Add menu layout inside `.cat-row-wrap`. */
+function editPanelHTML(cat, draft) {
+  const limitInputId = `catEditLimitInput-${cat.id}`;
+  return `<div class="cat-edit-panel">
+    <div class="field-row">
+      <button
+        class="cat-color-btn ${draft.paletteOpen ? "open" : ""}"
+        type="button"
+        style="background:${esc(draft.color)}"
+        data-edit-color-toggle="true"
+        aria-expanded="${draft.paletteOpen ? "true" : "false"}"
+        aria-label="Select border color for ${esc(draft.name || cat.name)}"
+      ></button>
+      <input
+        class="title-input cat-edit-name-input"
+        maxlength="${CAT_MAX}"
+        value="${esc(draft.name)}"
+        placeholder="Category name"
+        aria-label="Edit category name"
+      />
+      <button class="btn sm primary" type="button" data-edit-save="true">
+        Save
+      </button>
+      <button class="btn sm ghost" type="button" data-edit-cancel="true">
+        Cancel
+      </button>
+    </div>
+    <div class="field-row cat-limit-row">
+      <label class="field-label" for="${esc(limitInputId)}">Max tasks &amp; subtasks</label>
+      <input
+        class="mori-param-input cat-limit-input cat-edit-limit-input"
+        id="${esc(limitInputId)}"
+        type="number"
+        inputmode="numeric"
+        min="1"
+        step="1"
+        value="${esc(draft.limit)}"
+        placeholder="No limit"
+        aria-label="Max tasks and subtasks for ${esc(cat.name)}"
+      />
+    </div>
+    ${draft.paletteOpen ? `<div class="cat-palette">${paletteHTML(draft.color, "edit-draft", cat.id)}</div>` : ""}
+  </div>`;
+}
+
 const chipHandlers = new WeakMap();
 
 /** Render interactive category selection chips + "＋ Manage" button. */
 export function renderCategoryChips(container, selected, onSelect, onManageOpen) {
   if (!container) return;
   const cats = getCategories();
-  const validSelected = resolveCategoryName(selected);
+  const validSelectedId = resolveCategoryId(selected);
+  const counts = buildCategoryCountMap();
 
   chipHandlers.set(container, { onSelect, onManageOpen });
   if (!container.dataset.chipsBound) {
@@ -84,15 +165,22 @@ export function renderCategoryChips(container, selected, onSelect, onManageOpen)
 
   container.innerHTML =
     cats
-      .map(
-        (c) =>
-          `<button class="chip ${c.name === validSelected ? "active" : ""}" type="button" data-cat="${esc(c.name)}" aria-pressed="${c.name === validSelected ? "true" : "false"}"><span class="cat-dot" style="background:${esc(c.color)}"></span>${esc(c.name)}</button>`,
-      )
+      .map((c) => {
+        const count = counts.get(c.id) || 0;
+        const hasLimit = c.limit != null;
+        const atLimit = hasLimit && count >= c.limit;
+        const countHTML = hasLimit
+          ? `<span class="cat-chip-count${atLimit ? " is-at-limit" : ""}">${count}/${c.limit}</span>`
+          : count > 0
+            ? `<span class="cat-chip-count">${count}</span>`
+            : "";
+        return `<button class="chip ${c.id === validSelectedId ? "active" : ""}" type="button" data-cat="${esc(c.id)}" aria-pressed="${c.id === validSelectedId ? "true" : "false"}"><span class="cat-dot" style="background:${esc(c.color)}"></span><span>${esc(c.name)}</span>${countHTML}</button>`;
+      })
       .join("") +
     '<button class="chip add" type="button" data-cat="__manage">＋ Manage</button>';
 }
 
-/** Render the category list and color pickers inside `#catSheet`. */
+/** Render the category list, color pickers, and inline editor inside `#catSheet`. */
 function renderCatSheet() {
   const newBtn = $("newCatColorBtn");
   newBtn.style.background = newCatColor;
@@ -104,46 +192,62 @@ function renderCatSheet() {
     $("newCatPalette").innerHTML = paletteHTML(newCatColor, "new");
   }
 
-  const counts = new Map();
-  for (const t of getTasks()) {
-    counts.set(t.category, (counts.get(t.category) || 0) + 1);
-  }
-  const selected = catCtx?.getSelected?.();
+  const counts = buildCategoryCountMap();
+  const selectedId = catCtx?.getSelected ? resolveCategoryId(catCtx.getSelected()) : null;
 
   $("catList").innerHTML = getCategories()
     .map((c) => {
-      const reserved = isReservedCategory(c.name);
-      const count = counts.get(c.name) || 0;
-      const isPaletteOpen = !reserved && catEditingColor === c.name;
-      const isSelected = selected === c.name;
+      const reserved = isReservedCategory(c);
+      const count = counts.get(c.id) || 0;
+      const hasLimit = !reserved && c.limit != null;
+      const atLimit = hasLimit && count >= c.limit;
+      const countLabel = hasLimit
+        ? `${count} / ${c.limit}`
+        : count > 0
+          ? String(count)
+          : "";
+      const isEditing = !reserved && catEditingId === c.id && catEditDraft != null;
+      const isQuickPaletteOpen = !reserved && !isEditing && catEditingColorId === c.id;
+      const isSelected = selectedId === c.id;
 
-      return `<div class="cat-row-wrap">
+      return `<div class="cat-row-wrap ${isEditing ? "is-editing" : ""}" data-cat-id="${esc(c.id)}">
         <div class="field-row cat-item">
           <button
-            class="cat-color-btn ${isPaletteOpen ? "open" : ""}"
+            class="cat-color-btn ${isQuickPaletteOpen ? "open" : ""}"
             type="button"
             style="background:${esc(c.color)}"
-            ${reserved ? "disabled" : `data-cat-color="${esc(c.name)}" aria-expanded="${isPaletteOpen ? "true" : "false"}"`}
-            aria-label="${reserved ? "Default neutral color" : `Margin color for ${esc(c.name)}`}"
+            ${reserved ? "disabled" : `data-cat-color="${esc(c.id)}" aria-expanded="${isQuickPaletteOpen ? "true" : "false"}"`}
+            aria-label="${reserved ? "Default neutral color" : `Border color for ${esc(c.name)}`}"
           ></button>
           <button
             class="cat-name-btn ${isSelected ? "active" : ""}"
             type="button"
-            data-cat-pick="${esc(c.name)}"
+            data-cat-pick="${esc(c.id)}"
           >
             <span class="cat-name-text">${esc(c.name)}</span>
-            ${count ? `<span class="cat-count">${count}</span>` : ""}
+            ${countLabel ? `<span class="cat-count${atLimit ? " is-at-limit" : ""}">${esc(countLabel)}</span>` : ""}
           </button>
-          <button
-            class="btn sm danger"
-            type="button"
-            ${reserved ? "disabled" : `data-cat-del="${esc(c.name)}"`}
-            aria-label="${reserved ? `${esc(c.name)} cannot be deleted` : `Delete ${esc(c.name)}`}"
-          >
-            Delete
-          </button>
+          <div class="cat-actions">
+            <button
+              class="btn sm cat-edit-btn ${isEditing ? "active" : ""}"
+              type="button"
+              ${reserved ? "disabled" : `data-cat-edit="${esc(c.id)}" aria-expanded="${isEditing ? "true" : "false"}"`}
+              aria-label="${reserved ? `${esc(c.name)} cannot be edited` : `Edit ${esc(c.name)}`}"
+            >
+              Edit
+            </button>
+            <button
+              class="btn sm danger"
+              type="button"
+              ${reserved ? "disabled" : `data-cat-del="${esc(c.id)}"`}
+              aria-label="${reserved ? `${esc(c.name)} cannot be deleted` : `Delete ${esc(c.name)}`}"
+            >
+              Delete
+            </button>
+          </div>
         </div>
-        ${isPaletteOpen ? `<div class="cat-palette">${paletteHTML(c.color, "edit", c.name)}</div>` : ""}
+        ${isQuickPaletteOpen ? `<div class="cat-palette">${paletteHTML(c.color, "quick", c.id)}</div>` : ""}
+        ${isEditing ? editPanelHTML(c, catEditDraft) : ""}
       </div>`;
     })
     .join("");
@@ -152,11 +256,12 @@ function renderCatSheet() {
 /** Refresh the Category Manager list if it is currently open (e.g., on cross-tab storage sync). */
 export function refreshCategoryManager() {
   if (!isTrayOpen("catSheet")) return;
-  if (
-    catEditingColor &&
-    !getCategories().some((c) => c.name === catEditingColor)
-  ) {
-    catEditingColor = null;
+  if (catEditingColorId && !getCategoryById(catEditingColorId)) {
+    catEditingColorId = null;
+  }
+  if (catEditingId && !getCategoryById(catEditingId)) {
+    catEditingId = null;
+    catEditDraft = null;
   }
   renderCatSheet();
 }
@@ -164,19 +269,86 @@ export function refreshCategoryManager() {
 /** Open the Category Manager tray. */
 export function openCategoryManager(ctx = null) {
   catCtx = ctx;
-  catEditingColor = null;
+  catEditingColorId = null;
+  catEditingId = null;
+  catEditDraft = null;
   newCatPaletteOpen = false;
   newCatColor = nextAvailableColor();
   $("catNameInput").value = "";
+  $("catLimitInput").value = "";
   renderCatSheet();
 
   openTray("catSheet", {
     onClose: () => {
       catCtx = null;
-      catEditingColor = null;
+      catEditingColorId = null;
+      catEditingId = null;
+      catEditDraft = null;
       newCatPaletteOpen = false;
     },
   });
+}
+
+/** Commit the active inline category edit draft to the store. */
+function saveCategoryEdit() {
+  if (!catEditingId || !catEditDraft) return;
+  const res = updateCategory(catEditingId, {
+    name: catEditDraft.name,
+    color: catEditDraft.color,
+    limit: catEditDraft.limit,
+  });
+
+  if (!res.ok) {
+    toast(res.error || "Could not update category");
+    const rowWrap = $("catList")?.querySelector(
+      `.cat-row-wrap[data-cat-id="${CSS.escape(catEditingId)}"]`,
+    );
+    const targetInput =
+      res.error && res.error.toLowerCase().includes("limit")
+        ? rowWrap?.querySelector(".cat-edit-limit-input")
+        : rowWrap?.querySelector(".cat-edit-name-input");
+    targetInput?.focus();
+    return;
+  }
+
+  catEditingId = null;
+  catEditDraft = null;
+  renderCatSheet();
+  catCtx?.onChanged?.();
+  toast("Category updated");
+}
+
+/** Open or close the inline edit menu for `categoryId`. */
+function toggleCategoryEdit(categoryId) {
+  const cat = getCategoryById(categoryId);
+  if (!cat || isReservedCategory(cat)) return;
+
+  if (catEditingId === categoryId) {
+    catEditingId = null;
+    catEditDraft = null;
+    renderCatSheet();
+    return;
+  }
+
+  catEditingColorId = null;
+  newCatPaletteOpen = false;
+  catEditingId = cat.id;
+  catEditDraft = {
+    name: cat.name,
+    color: cat.color,
+    limit: cat.limit != null ? String(cat.limit) : "",
+    paletteOpen: false,
+  };
+  renderCatSheet();
+
+  const nameInput = $("catList")?.querySelector(
+    `.cat-row-wrap[data-cat-id="${CSS.escape(cat.id)}"] .cat-edit-name-input`,
+  );
+  if (nameInput) {
+    nameInput.focus();
+    const len = nameInput.value.length;
+    nameInput.setSelectionRange(len, len);
+  }
 }
 
 /** Bind static event listeners for the Category Manager tray. */
@@ -185,7 +357,9 @@ export function initCategoryManager() {
 
   $("newCatColorBtn").addEventListener("click", () => {
     newCatPaletteOpen = !newCatPaletteOpen;
-    catEditingColor = null;
+    catEditingColorId = null;
+    catEditingId = null;
+    catEditDraft = null;
     renderCatSheet();
   });
 
@@ -201,15 +375,7 @@ export function initCategoryManager() {
     if (!e.target.classList.contains("cat-custom-color")) return;
     newCatColor = e.target.value;
     $("newCatColorBtn").style.background = newCatColor;
-    const inPreset = COLOR_PALETTE.some(
-      (hex) => hex.toLowerCase() === newCatColor.toLowerCase(),
-    );
-    $("newCatPalette")
-      .querySelectorAll(".cat-swatch:not(.custom)")
-      .forEach((el) => el.classList.remove("active"));
-    $("newCatPalette")
-      .querySelector(".cat-swatch.custom")
-      ?.classList.toggle("active", !inPreset);
+    syncPaletteActiveState($("newCatPalette"), newCatColor);
   });
 
   $("newCatPalette").addEventListener("change", (e) => {
@@ -219,43 +385,75 @@ export function initCategoryManager() {
 
   $("catAddBtn").addEventListener("click", () => {
     if (busyAction) return;
-    const res = addCategory($("catNameInput").value, newCatColor);
+    const res = addCategory(
+      $("catNameInput").value,
+      newCatColor,
+      $("catLimitInput").value,
+    );
 
     if (!res.ok) {
       toast(res.error || "Enter a category name");
-      if (res.duplicate && catCtx?.onPick) {
-        catCtx.onPick(res.duplicate.name);
-        catCtx.onChanged?.();
-        renderCatSheet();
-      } else {
-        $("catNameInput").focus();
-      }
+      const targetInput =
+        res.error && res.error.toLowerCase().includes("limit")
+          ? $("catLimitInput")
+          : $("catNameInput");
+      targetInput.focus();
       return;
     }
 
     $("catNameInput").value = "";
+    $("catLimitInput").value = "";
     newCatPaletteOpen = false;
     newCatColor = nextAvailableColor();
-    if (catCtx?.onPick) catCtx.onPick(res.category.name);
+    if (catCtx?.onPick) catCtx.onPick(res.category.id);
     catCtx?.onChanged?.();
     renderCatSheet();
     toast("Category added");
   });
 
-  $("catNameInput").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      $("catAddBtn").click();
-    }
-  });
+  for (const inputId of ["catNameInput", "catLimitInput"]) {
+    $(inputId).addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        $("catAddBtn").click();
+      }
+    });
+  }
 
   $("catList").addEventListener("click", async (e) => {
     if (busyAction) return;
 
+    const editBtn = e.target.closest("[data-cat-edit]");
+    if (editBtn) {
+      toggleCategoryEdit(editBtn.dataset.catEdit);
+      return;
+    }
+
+    if (e.target.closest("[data-edit-color-toggle]")) {
+      if (!catEditDraft) return;
+      catEditDraft.paletteOpen = !catEditDraft.paletteOpen;
+      renderCatSheet();
+      return;
+    }
+
+    if (e.target.closest("[data-edit-save]")) {
+      saveCategoryEdit();
+      return;
+    }
+
+    if (e.target.closest("[data-edit-cancel]")) {
+      catEditingId = null;
+      catEditDraft = null;
+      renderCatSheet();
+      return;
+    }
+
     const colorBtn = e.target.closest("[data-cat-color]");
     if (colorBtn) {
-      const name = colorBtn.dataset.catColor;
-      catEditingColor = catEditingColor === name ? null : name;
+      const catId = colorBtn.dataset.catColor;
+      catEditingColorId = catEditingColorId === catId ? null : catId;
+      catEditingId = null;
+      catEditDraft = null;
       newCatPaletteOpen = false;
       renderCatSheet();
       return;
@@ -263,12 +461,19 @@ export function initCategoryManager() {
 
     const sw = e.target.closest("[data-swatch]");
     if (sw) {
-      const res = updateCategoryColor(sw.dataset.catName, sw.dataset.swatch);
+      if (sw.dataset.target === "edit-draft") {
+        if (!catEditDraft) return;
+        catEditDraft.color = sw.dataset.swatch;
+        catEditDraft.paletteOpen = false;
+        renderCatSheet();
+        return;
+      }
+      const res = updateCategoryColor(sw.dataset.catId, sw.dataset.swatch);
       if (!res.ok) {
         toast(res.error || "Could not update category color");
         return;
       }
-      catEditingColor = null;
+      catEditingColorId = null;
       renderCatSheet();
       catCtx?.onChanged?.();
       return;
@@ -276,12 +481,16 @@ export function initCategoryManager() {
 
     const delBtn = e.target.closest("[data-cat-del]");
     if (delBtn) {
-      const name = delBtn.dataset.catDel;
-      const usedCount = getTasks().filter((t) => t.category === name).length;
+      const catId = delBtn.dataset.catDel;
+      const cat = getCategoryById(catId);
+      if (!cat) return;
+      const usedCount = getTasks().filter(
+        (t) => (t.categoryId || t.category) === catId,
+      ).length;
       const msg =
         usedCount > 0
-          ? `Delete “${name}”? ${usedCount} ${usedCount === 1 ? "task" : "tasks"} will move to “${UNCATEGORIZED_NAME}”.`
-          : `Delete category “${name}”?`;
+          ? `Delete “${cat.name}”? ${usedCount} ${usedCount === 1 ? "task" : "tasks"} will move to “${UNCATEGORIZED_NAME}”.`
+          : `Delete category “${cat.name}”?`;
 
       let confirmed = false;
       busyAction = true;
@@ -292,15 +501,19 @@ export function initCategoryManager() {
       }
       if (!confirmed || !isTrayOpen("catSheet")) return;
 
-      const res = deleteCategory(name);
+      const res = deleteCategory(catId);
       if (!res.ok) {
         toast(res.error || "Could not delete category");
         return;
       }
 
-      if (catEditingColor === name) catEditingColor = null;
-      if (catCtx?.getSelected?.() === name) {
-        catCtx.onPick?.(UNCATEGORIZED_NAME);
+      if (catEditingColorId === catId) catEditingColorId = null;
+      if (catEditingId === catId) {
+        catEditingId = null;
+        catEditDraft = null;
+      }
+      if (catCtx?.getSelected && resolveCategoryId(catCtx.getSelected()) === catId) {
+        catCtx.onPick?.(UNCATEGORIZED_ID);
       }
       renderCatSheet();
       catCtx?.onChanged?.();
@@ -310,22 +523,49 @@ export function initCategoryManager() {
 
     const pickBtn = e.target.closest("[data-cat-pick]");
     if (pickBtn) {
-      const name = pickBtn.dataset.catPick;
+      const catId = pickBtn.dataset.catPick;
       if (catCtx?.onPick) {
-        catCtx.onPick(name);
+        catCtx.onPick(catId);
         catCtx.onChanged?.();
         closeTray("catSheet");
-      } else if (!isReservedCategory(name)) {
-        catEditingColor = catEditingColor === name ? null : name;
-        newCatPaletteOpen = false;
-        renderCatSheet();
+      } else if (!isReservedCategory(catId)) {
+        toggleCategoryEdit(catId);
       }
     }
   });
 
-  // Preview swatch color live during drag; defer localStorage write & full re-render until change.
+  $("catList").addEventListener("keydown", (e) => {
+    if (busyAction || !catEditingId || !catEditDraft) return;
+    if (!e.target.matches(".cat-edit-name-input, .cat-edit-limit-input")) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      saveCategoryEdit();
+    }
+  });
+
+  // Sync draft text/limit inputs and live-preview custom color without dropping input focus.
   $("catList").addEventListener("input", (e) => {
-    if (busyAction || !e.target.classList.contains("cat-custom-color")) return;
+    if (busyAction) return;
+    if (e.target.classList.contains("cat-edit-name-input")) {
+      if (catEditDraft) catEditDraft.name = e.target.value;
+      return;
+    }
+    if (e.target.classList.contains("cat-edit-limit-input")) {
+      if (catEditDraft) catEditDraft.limit = e.target.value;
+      return;
+    }
+    if (!e.target.classList.contains("cat-custom-color")) return;
+
+    if (e.target.dataset.target === "edit-draft") {
+      if (!catEditDraft) return;
+      catEditDraft.color = e.target.value;
+      const editPanel = e.target.closest(".cat-edit-panel");
+      const btn = editPanel?.querySelector("[data-edit-color-toggle]");
+      if (btn) btn.style.background = catEditDraft.color;
+      syncPaletteActiveState(e.target.closest(".cat-palette"), catEditDraft.color);
+      return;
+    }
+
     const btn = e.target
       .closest(".cat-row-wrap")
       ?.querySelector(".cat-color-btn");
@@ -334,8 +574,13 @@ export function initCategoryManager() {
 
   $("catList").addEventListener("change", (e) => {
     if (busyAction || !e.target.classList.contains("cat-custom-color")) return;
-    const catName = e.target.dataset.catName;
-    const res = updateCategoryColor(catName, e.target.value);
+    if (e.target.dataset.target === "edit-draft") {
+      if (catEditDraft) catEditDraft.color = e.target.value;
+      renderCatSheet();
+      return;
+    }
+    const catId = e.target.dataset.catId;
+    const res = updateCategoryColor(catId, e.target.value);
     if (!res.ok) {
       toast(res.error || "Could not update category color");
       renderCatSheet();

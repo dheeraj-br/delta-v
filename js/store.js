@@ -25,6 +25,7 @@ import {
   TASK_STATUS_CYCLE,
   TASKS_STORAGE_KEY,
   UNCATEGORIZED_COLOR,
+  UNCATEGORIZED_ID,
   UNCATEGORIZED_NAME,
   WORKSPACES_STORAGE_KEY,
 } from "./constants.js";
@@ -66,9 +67,36 @@ function getActiveScope() {
   return mainScope;
 }
 
-/** Check whether a category name matches the reserved fallback category. */
-export function isReservedCategory(name) {
-  return String(name ?? "").trim().toLowerCase() === UNCATEGORIZED_NAME.toLowerCase();
+/** Check whether a category reference or name matches the reserved fallback category. */
+export function isReservedCategory(ref) {
+  if (ref && typeof ref === "object") {
+    return ref.id === UNCATEGORIZED_ID || isReservedCategory(ref.name);
+  }
+  const clean = String(ref ?? "").trim().toLowerCase();
+  return clean === UNCATEGORIZED_ID || clean === UNCATEGORIZED_NAME.toLowerCase();
+}
+
+/** Normalize a stored category item limit into a positive integer or `null`. */
+function normalizeCategoryLimit(raw) {
+  if (raw === null || raw === undefined || raw === "") return null;
+  const num = typeof raw === "number" ? raw : Number(String(raw).trim());
+  if (!Number.isInteger(num) || num < 1) return null;
+  return num;
+}
+
+/** Parse and validate a user-entered category limit (empty = unlimited `null`). */
+function parseCategoryLimit(raw) {
+  if (raw === null || raw === undefined) return { ok: true, limit: null };
+  const str = String(raw).trim();
+  if (!str) return { ok: true, limit: null };
+  if (!/^\d+$/.test(str)) {
+    return { ok: false, error: "Limit must be a whole number of 1 or more" };
+  }
+  const num = Number(str);
+  if (!Number.isSafeInteger(num) || num < 1) {
+    return { ok: false, error: "Limit must be 1 or more" };
+  }
+  return { ok: true, limit: num };
 }
 
 /** Validate and normalize a `#RRGGBB` hex color string, falling back when invalid. */
@@ -160,6 +188,7 @@ function normalizeTask(raw, seenTaskIds) {
 
   const startDue = parseLocalInput(raw.startDue) != null ? raw.startDue : "";
   const endDue = parseLocalInput(raw.endDue) != null ? raw.endDue : "";
+  const categoryId = typeof raw.categoryId === "string" ? raw.categoryId : "";
   const category =
     normalizeSingleLine(raw.category, CAT_MAX) || UNCATEGORIZED_NAME;
   const subIds = new Set();
@@ -171,6 +200,7 @@ function normalizeTask(raw, seenTaskIds) {
   return {
     id: ensureUniqueId(raw.id, seenTaskIds),
     title,
+    categoryId,
     category,
     startDue,
     endDue,
@@ -182,31 +212,48 @@ function normalizeTask(raw, seenTaskIds) {
   };
 }
 
-/** Ensure the reserved "Uncategorized" entry is present and deduplicated. */
+/** Ensure the reserved "Uncategorized" entry is present while allowing duplicate custom names. */
 function normalizeCategories(rawList) {
-  const seen = new Set();
+  const seenIds = new Set([UNCATEGORIZED_ID]);
   const result = [];
+  let hasReserved = false;
 
   if (Array.isArray(rawList)) {
     for (const item of rawList) {
       if (!item || typeof item !== "object") continue;
       const name = normalizeSingleLine(item.name, CAT_MAX);
       if (!name) continue;
-      const key = name.toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
+
+      if (item.id === UNCATEGORIZED_ID || isReservedCategory(name)) {
+        if (hasReserved) continue;
+        hasReserved = true;
+        result.push({
+          id: UNCATEGORIZED_ID,
+          name: UNCATEGORIZED_NAME,
+          color: UNCATEGORIZED_COLOR,
+          limit: null,
+        });
+        continue;
+      }
+
+      const rawId = item.id === UNCATEGORIZED_ID ? null : item.id;
       result.push({
-        name: isReservedCategory(name) ? UNCATEGORIZED_NAME : name,
-        color: isReservedCategory(name)
-          ? UNCATEGORIZED_COLOR
-          : normalizeHexColor(item.color),
+        id: ensureUniqueId(rawId, seenIds),
+        name,
+        color: normalizeHexColor(item.color),
+        limit: normalizeCategoryLimit(item.limit),
       });
     }
   }
 
-  // Always keep "Uncategorized" as the safe fallback category at the start.
-  if (!seen.has(UNCATEGORIZED_NAME.toLowerCase())) {
-    result.unshift({ name: UNCATEGORIZED_NAME, color: UNCATEGORIZED_COLOR });
+  // Always keep "Uncategorized" as the safe fallback category at the start if absent.
+  if (!hasReserved) {
+    result.unshift({
+      id: UNCATEGORIZED_ID,
+      name: UNCATEGORIZED_NAME,
+      color: UNCATEGORIZED_COLOR,
+      limit: null,
+    });
   }
 
   return result;
@@ -233,12 +280,22 @@ function normalizeScopeData({ rawTasks, rawCats, rawReorder, rawCollapsed }) {
     catsList = normalizeCategories([]);
   }
 
-  // Ensure any task referencing a removed category still maps cleanly.
-  const catNames = new Set(catsList.map((c) => c.name));
+  // Ensure every task points to a valid category ID + synchronized name.
+  const catsById = new Map(catsList.map((c) => [c.id, c]));
+  const catsByName = new Map();
+  for (const c of catsList) {
+    if (!catsByName.has(c.name)) catsByName.set(c.name, c);
+  }
+  const fallbackCat = catsById.get(UNCATEGORIZED_ID);
   let tasksChanged = false;
   for (const t of tasksList) {
-    if (!catNames.has(t.category)) {
-      t.category = UNCATEGORIZED_NAME;
+    const matched =
+      (t.categoryId && catsById.get(t.categoryId)) ||
+      (t.category && catsByName.get(t.category)) ||
+      fallbackCat;
+    if (t.categoryId !== matched.id || t.category !== matched.name) {
+      t.categoryId = matched.id;
+      t.category = matched.name;
       tasksChanged = true;
     }
   }
@@ -247,11 +304,17 @@ function normalizeScopeData({ rawTasks, rawCats, rawReorder, rawCollapsed }) {
   try {
     const parsed =
       typeof rawCollapsed === "string" ? JSON.parse(rawCollapsed) : rawCollapsed;
-    collapsedSet = new Set(
-      Array.isArray(parsed)
-        ? parsed.filter((name) => typeof name === "string" && catNames.has(name))
-        : [],
-    );
+    collapsedSet = new Set();
+    if (Array.isArray(parsed)) {
+      for (const ref of parsed) {
+        if (typeof ref !== "string") continue;
+        if (catsById.has(ref)) {
+          collapsedSet.add(ref);
+        } else if (catsByName.has(ref)) {
+          collapsedSet.add(catsByName.get(ref).id);
+        }
+      }
+    }
   } catch {
     collapsedSet = new Set();
   }
@@ -649,12 +712,57 @@ function commitCountdownsMutation(mutate) {
   });
 }
 
-/** Return the indices and task references in `scope.tasks` belonging to `category`. */
-function getCategoryTaskSlots(scope, category) {
+/** Look up a category in `scope` by ID first, then by name; returns `null` if absent. */
+function findCategoryInScope(scope, categoryRef) {
+  if (!categoryRef || typeof categoryRef !== "string") return null;
+  return (
+    scope.categories.find((c) => c.id === categoryRef) ||
+    scope.categories.find((c) => c.name === categoryRef) ||
+    null
+  );
+}
+
+/** Resolve a category object in `scope` by ID or name, falling back to "Uncategorized". */
+function resolveCategoryInScope(scope, categoryRef) {
+  return (
+    findCategoryInScope(scope, categoryRef) ||
+    scope.categories.find((c) => c.id === UNCATEGORIZED_ID) ||
+    scope.categories[0]
+  );
+}
+
+/** Count total tasks + subtasks currently stored in `categoryId` within `scope`. */
+function countScopeCategoryItems(scope, categoryId) {
+  let total = 0;
+  for (const task of scope.tasks) {
+    if (task.categoryId !== categoryId) continue;
+    total += 1 + (Array.isArray(task.subs) ? task.subs.length : 0);
+  }
+  return total;
+}
+
+/** Validate whether adding `incomingCount` items to `category` stays within its configured limit. */
+function checkCategoryCapacity(scope, category, incomingCount = 1) {
+  if (!category || category.limit == null || incomingCount <= 0) {
+    return { ok: true };
+  }
+  const currentCount = countScopeCategoryItems(scope, category.id);
+  if (currentCount + incomingCount > category.limit) {
+    const noun = category.limit === 1 ? "item" : "items";
+    return {
+      ok: false,
+      error: `“${category.name}” is limited to ${category.limit} ${noun} (${currentCount}/${category.limit})`,
+    };
+  }
+  return { ok: true };
+}
+
+/** Return the indices and task references in `scope.tasks` belonging to `categoryId`. */
+function getCategoryTaskSlots(scope, categoryId) {
   const indices = [];
   const items = [];
   for (let i = 0; i < scope.tasks.length; i++) {
-    if (scope.tasks[i].category === category) {
+    if (scope.tasks[i].categoryId === categoryId) {
       indices.push(i);
       items.push(scope.tasks[i]);
     }
@@ -662,10 +770,12 @@ function getCategoryTaskSlots(scope, category) {
   return { indices, items };
 }
 
-/** Insert a main task into `scope.tasks` inside `category` at `targetIndex` (or end if omitted). */
-function insertTaskAtCategoryIndex(scope, task, category, targetIndex = null) {
-  task.category = resolveCategoryName(category);
-  const { indices } = getCategoryTaskSlots(scope, task.category);
+/** Insert a main task into `scope.tasks` inside `categoryRef` at `targetIndex` (or end if omitted). */
+function insertTaskAtCategoryIndex(scope, task, categoryRef, targetIndex = null) {
+  const resolved = resolveCategoryInScope(scope, categoryRef);
+  task.categoryId = resolved.id;
+  task.category = resolved.name;
+  const { indices } = getCategoryTaskSlots(scope, resolved.id);
   const clamped =
     targetIndex == null
       ? indices.length
@@ -731,11 +841,14 @@ export function getActiveWorkspaceId() {
   return activeWorkspaceId;
 }
 
+/** Resolve a valid category ID in the active scope, falling back to "Uncategorized". */
+export function resolveCategoryId(categoryRef) {
+  return resolveCategoryInScope(getActiveScope(), categoryRef).id;
+}
+
 /** Resolve a valid category name in the active scope, falling back to "Uncategorized". */
-export function resolveCategoryName(category) {
-  return getActiveScope().categories.some((c) => c.name === category)
-    ? category
-    : UNCATEGORIZED_NAME;
+export function resolveCategoryName(categoryRef) {
+  return resolveCategoryInScope(getActiveScope(), categoryRef).name;
 }
 
 /**
@@ -979,18 +1092,22 @@ export function setReorderMode(enabled) {
 }
 
 /** Return whether a category section is currently collapsed in the active scope. */
-export function isCategoryCollapsed(categoryName) {
-  return getActiveScope().collapsedCategories.has(categoryName);
+export function isCategoryCollapsed(categoryRef) {
+  const scope = getActiveScope();
+  const cat = findCategoryInScope(scope, categoryRef);
+  return cat ? scope.collapsedCategories.has(cat.id) : false;
 }
 
 /** Toggle and persist the collapsed state for a category section in the active scope. */
-export function toggleCategoryCollapsed(categoryName) {
+export function toggleCategoryCollapsed(categoryRef) {
   const scope = getActiveScope();
+  const cat = findCategoryInScope(scope, categoryRef);
+  if (!cat) return { ok: false, error: "Category no longer exists" };
   const prev = new Set(scope.collapsedCategories);
-  if (scope.collapsedCategories.has(categoryName)) {
-    scope.collapsedCategories.delete(categoryName);
+  if (scope.collapsedCategories.has(cat.id)) {
+    scope.collapsedCategories.delete(cat.id);
   } else {
-    scope.collapsedCategories.add(categoryName);
+    scope.collapsedCategories.add(cat.id);
   }
   const res = persistScopeCollapsedCategories(scope);
   if (!res.ok) scope.collapsedCategories = prev;
@@ -998,11 +1115,12 @@ export function toggleCategoryCollapsed(categoryName) {
 }
 
 /** Ensure a category section is expanded (used when adding or moving a task into it). */
-function expandCategory(categoryName) {
+function expandCategory(categoryRef) {
   const scope = getActiveScope();
-  if (!scope.collapsedCategories.has(categoryName)) return { ok: true };
+  const cat = findCategoryInScope(scope, categoryRef);
+  if (!cat || !scope.collapsedCategories.has(cat.id)) return { ok: true };
   const prev = new Set(scope.collapsedCategories);
-  scope.collapsedCategories.delete(categoryName);
+  scope.collapsedCategories.delete(cat.id);
   const res = persistScopeCollapsedCategories(scope);
   if (!res.ok) scope.collapsedCategories = prev;
   return res;
@@ -1018,6 +1136,26 @@ export function getCategories() {
   return getActiveScope().categories;
 }
 
+/** Find a category by ID in the active scope, or return null if missing. */
+export function getCategoryById(categoryId) {
+  return getActiveScope().categories.find((c) => c.id === categoryId) || null;
+}
+
+/** Return the combined count of tasks + subtasks in a category in the active scope. */
+export function getCategoryItemCount(categoryRef) {
+  const scope = getActiveScope();
+  const cat = findCategoryInScope(scope, categoryRef);
+  if (!cat) return 0;
+  return countScopeCategoryItems(scope, cat.id);
+}
+
+/** Check whether `incomingCount` more items can be added to a category without exceeding its limit. */
+export function canAddToCategory(categoryRef, incomingCount = 1) {
+  const scope = getActiveScope();
+  const cat = resolveCategoryInScope(scope, categoryRef);
+  return checkCategoryCapacity(scope, cat, incomingCount);
+}
+
 /** Find a main task by ID in the active scope, or return null if missing. */
 export function getTaskById(taskId) {
   return getActiveScope().tasks.find((t) => t.id === taskId) || null;
@@ -1031,9 +1169,9 @@ export function getSubtaskById(taskId, subId) {
   return { task, sub };
 }
 
-/** Resolve the accent hex color for a category name in the active scope. */
-export function getCategoryColor(categoryName) {
-  const found = getActiveScope().categories.find((c) => c.name === categoryName);
+/** Resolve the accent hex color for a category ID or name in the active scope. */
+export function getCategoryColor(categoryRef) {
+  const found = findCategoryInScope(getActiveScope(), categoryRef);
   return found ? found.color : UNCATEGORIZED_COLOR;
 }
 
@@ -1105,6 +1243,7 @@ function mutateItemStatus({ taskId, subId = null, nextStatus = null, cycle = fal
 /** Create and persist a new main task in the active scope. */
 export function createTask({
   title,
+  categoryId,
   category,
   startDue,
   endDue,
@@ -1114,55 +1253,71 @@ export function createTask({
 }) {
   const cleanTitle = normalizeSingleLine(title, NAME_MAX);
   if (!cleanTitle) return { ok: false, error: "Enter a task name" };
-  const safeCat = resolveCategoryName(category);
   const status = normalizeTaskStatus(rawStatus, rawDone);
-  const task = {
-    id: generateId(),
-    title: cleanTitle,
-    category: safeCat,
-    startDue: startDue || "",
-    endDue: endDue || "",
-    description: normalizeMultiline(description, DESC_MAX),
-    status,
-    done: status === "done",
-    subs: [],
-    comments: [],
-  };
+  let targetCatId = null;
   return commitTasksMutation(
     (scope) => {
-      insertTaskAtCategoryIndex(scope, task, safeCat, null);
+      const targetCat = resolveCategoryInScope(scope, categoryId ?? category);
+      const cap = checkCategoryCapacity(scope, targetCat, 1);
+      if (!cap.ok) return cap;
+
+      const task = {
+        id: generateId(),
+        title: cleanTitle,
+        categoryId: targetCat.id,
+        category: targetCat.name,
+        startDue: startDue || "",
+        endDue: endDue || "",
+        description: normalizeMultiline(description, DESC_MAX),
+        status,
+        done: status === "done",
+        subs: [],
+        comments: [],
+      };
+      insertTaskAtCategoryIndex(scope, task, targetCat.id, null);
+      targetCatId = targetCat.id;
       return { ok: true, task };
     },
-    () => safeCat,
+    () => targetCatId,
   );
 }
 
 /** Update and persist an existing main task in the active scope. */
 export function updateTask(taskId, updates) {
-  let movedToCat = null;
+  let movedToCatId = null;
   return commitTasksMutation(
     (scope) => {
       const task = getTaskById(taskId);
       if (!task) return { ok: false, error: "Task no longer exists" };
 
-      const prevCat = task.category;
+      const prevCatId = task.categoryId;
+
+      if (updates.categoryId !== undefined || updates.category !== undefined) {
+        const nextCat = resolveCategoryInScope(
+          scope,
+          updates.categoryId ?? updates.category,
+        );
+        if (nextCat.id !== prevCatId) {
+          const incoming = 1 + (Array.isArray(task.subs) ? task.subs.length : 0);
+          const cap = checkCategoryCapacity(scope, nextCat, incoming);
+          if (!cap.ok) return cap;
+        }
+        task.categoryId = nextCat.id;
+        task.category = nextCat.name;
+      }
 
       const updateRes = applyCommonItemUpdates(task, updates, "Enter a task name");
       if (!updateRes.ok) return updateRes;
 
-      if (updates.category !== undefined) {
-        task.category = resolveCategoryName(updates.category);
-      }
-
-      if (task.category !== prevCat) {
+      if (task.categoryId !== prevCatId) {
         scope.tasks = scope.tasks.filter((t) => t.id !== task.id);
-        insertTaskAtCategoryIndex(scope, task, task.category, null);
-        movedToCat = task.category;
+        insertTaskAtCategoryIndex(scope, task, task.categoryId, null);
+        movedToCatId = task.categoryId;
       }
 
       return { ok: true };
     },
-    () => movedToCat,
+    () => movedToCatId,
   );
 }
 
@@ -1197,10 +1352,11 @@ export function cycleTaskStatus(taskId) {
 }
 
 /** Reorder tasks within a category regardless of timestamps (when reorder layout is on). */
-export function reorderTasksInCategory(category, orderedTaskIds) {
+export function reorderTasksInCategory(categoryRef, orderedTaskIds) {
   if (!isReorderMode()) return { ok: false, error: "Turn on reorder layout to rearrange tasks" };
   return commitTasksMutation((scope) => {
-    const { indices, items } = getCategoryTaskSlots(scope, category);
+    const cat = resolveCategoryInScope(scope, categoryRef);
+    const { indices, items } = getCategoryTaskSlots(scope, cat.id);
     const check = reorderByIds(items, orderedTaskIds);
     if (!check.ok) return check;
 
@@ -1212,19 +1368,28 @@ export function reorderTasksInCategory(category, orderedTaskIds) {
 }
 
 /** Move a task to any category at `targetIndex` (handles same-category reorder too). */
-export function moveTask(taskId, targetCategory, targetIndex = null) {
+export function moveTask(taskId, targetCategoryRef, targetIndex = null) {
   if (!isReorderMode()) return { ok: false, error: "Turn on reorder layout to move tasks" };
-  const safeCat = resolveCategoryName(targetCategory);
+  let targetCatId = null;
   return commitTasksMutation(
     (scope) => {
       const idx = scope.tasks.findIndex((t) => t.id === taskId);
       if (idx === -1) return { ok: false, error: "Task no longer exists" };
 
-      const [task] = scope.tasks.splice(idx, 1);
-      insertTaskAtCategoryIndex(scope, task, safeCat, targetIndex);
+      const task = scope.tasks[idx];
+      const targetCat = resolveCategoryInScope(scope, targetCategoryRef);
+      if (targetCat.id !== task.categoryId) {
+        const incoming = 1 + (Array.isArray(task.subs) ? task.subs.length : 0);
+        const cap = checkCategoryCapacity(scope, targetCat, incoming);
+        if (!cap.ok) return cap;
+      }
+
+      scope.tasks.splice(idx, 1);
+      insertTaskAtCategoryIndex(scope, task, targetCat.id, targetIndex);
+      targetCatId = targetCat.id;
       return { ok: true };
     },
-    () => safeCat,
+    () => targetCatId,
   );
 }
 
@@ -1239,9 +1404,13 @@ export function createSubtask(
   const cleanTitle = normalizeSingleLine(title, NAME_MAX);
   if (!cleanTitle) return { ok: false, error: "Enter a subtask name" };
   const status = normalizeTaskStatus(rawStatus, rawDone);
-  return commitTasksMutation(() => {
+  return commitTasksMutation((scope) => {
     const parent = getTaskById(parentId);
     if (!parent) return { ok: false, error: "Parent task no longer exists" };
+
+    const parentCat = resolveCategoryInScope(scope, parent.categoryId);
+    const cap = checkCategoryCapacity(scope, parentCat, 1);
+    if (!cap.ok) return cap;
 
     const sub = {
       id: generateId(),
@@ -1318,9 +1487,9 @@ export function reorderSubtasks(taskId, orderedSubIds) {
 /** Move a subtask to any task (including tasks with zero subtasks) at `targetIndex`. */
 export function moveSubtask(sourceTaskId, subId, targetTaskId, targetIndex = null) {
   if (!isReorderMode()) return { ok: false, error: "Turn on reorder layout to move subtasks" };
-  let targetCat = null;
+  let targetCatId = null;
   return commitTasksMutation(
-    () => {
+    (scope) => {
       const source = getTaskById(sourceTaskId);
       const target = getTaskById(targetTaskId);
       if (!source || !target) return { ok: false, error: "Task no longer exists" };
@@ -1330,6 +1499,11 @@ export function moveSubtask(sourceTaskId, subId, targetTaskId, targetIndex = nul
 
       const candidate = source.subs[subIdx];
       if (sourceTaskId !== targetTaskId) {
+        if (source.categoryId !== target.categoryId) {
+          const targetCat = resolveCategoryInScope(scope, target.categoryId);
+          const cap = checkCategoryCapacity(scope, targetCat, 1);
+          if (!cap.ok) return cap;
+        }
         const bounds = validateSubtaskAgainstParent(
           target,
           candidate.startDue,
@@ -1340,10 +1514,10 @@ export function moveSubtask(sourceTaskId, subId, targetTaskId, targetIndex = nul
 
       const [sub] = source.subs.splice(subIdx, 1);
       insertSubtaskAtIndex(target, sub, targetIndex);
-      targetCat = target.category;
+      targetCatId = target.categoryId;
       return { ok: true };
     },
-    () => targetCat,
+    () => targetCatId,
   );
 }
 
@@ -1354,7 +1528,7 @@ export function convertTaskToSubtask(taskId, targetTaskId, targetIndex = null) {
     return { ok: false, error: "Cannot move a task inside itself" };
   }
 
-  let targetCat = null;
+  let targetCatId = null;
   return commitTasksMutation(
     (scope) => {
       const taskIdx = scope.tasks.findIndex((t) => t.id === taskId);
@@ -1364,6 +1538,12 @@ export function convertTaskToSubtask(taskId, targetTaskId, targetIndex = null) {
       const task = scope.tasks[taskIdx];
       if (Array.isArray(task.subs) && task.subs.length > 0) {
         return { ok: false, error: "Only tasks without subtasks can become a subtask" };
+      }
+
+      if (task.categoryId !== target.categoryId) {
+        const targetCat = resolveCategoryInScope(scope, target.categoryId);
+        const cap = checkCategoryCapacity(scope, targetCat, 1);
+        if (!cap.ok) return cap;
       }
 
       const bounds = validateSubtaskAgainstParent(target, task.startDue, task.endDue);
@@ -1386,22 +1566,22 @@ export function convertTaskToSubtask(taskId, targetTaskId, targetIndex = null) {
         comments: Array.isArray(task.comments) ? task.comments : [],
       };
       insertSubtaskAtIndex(target, sub, targetIndex);
-      targetCat = target.category;
+      targetCatId = target.categoryId;
       return { ok: true };
     },
-    () => targetCat,
+    () => targetCatId,
   );
 }
 
-/** Convert a subtask into a main task in `targetCategory` at `targetIndex`. */
+/** Convert a subtask into a main task in `targetCategoryRef` at `targetIndex`. */
 export function promoteSubtaskToTask(
   sourceTaskId,
   subId,
-  targetCategory,
+  targetCategoryRef,
   targetIndex = null,
 ) {
   if (!isReorderMode()) return { ok: false, error: "Turn on reorder layout to move subtasks" };
-  let safeCat = null;
+  let targetCatId = null;
   return commitTasksMutation(
     (scope) => {
       const source = getTaskById(sourceTaskId);
@@ -1410,7 +1590,15 @@ export function promoteSubtaskToTask(
       const subIdx = source.subs.findIndex((s) => s.id === subId);
       if (subIdx === -1) return { ok: false, error: "Subtask no longer exists" };
 
-      safeCat = resolveCategoryName(targetCategory || source.category);
+      const targetCat = resolveCategoryInScope(
+        scope,
+        targetCategoryRef || source.categoryId,
+      );
+      if (targetCat.id !== source.categoryId) {
+        const cap = checkCategoryCapacity(scope, targetCat, 1);
+        if (!cap.ok) return cap;
+      }
+
       const [sub] = source.subs.splice(subIdx, 1);
       const promotedId = ensureUniqueId(
         sub.id,
@@ -1420,7 +1608,8 @@ export function promoteSubtaskToTask(
       const task = {
         id: promotedId,
         title: sub.title,
-        category: safeCat,
+        categoryId: targetCat.id,
+        category: targetCat.name,
         startDue: sub.startDue || "",
         endDue: sub.endDue || "",
         description: sub.description || "",
@@ -1429,10 +1618,11 @@ export function promoteSubtaskToTask(
         subs: [],
         comments: Array.isArray(sub.comments) ? sub.comments : [],
       };
-      insertTaskAtCategoryIndex(scope, task, safeCat, targetIndex);
+      insertTaskAtCategoryIndex(scope, task, targetCat.id, targetIndex);
+      targetCatId = targetCat.id;
       return { ok: true };
     },
-    () => safeCat,
+    () => targetCatId,
   );
 }
 
@@ -1538,58 +1728,179 @@ export function deleteItemComment({
   });
 }
 
-/** Add a new custom category in the active scope if it does not already exist (case-insensitive). */
-export function addCategory(rawName, color) {
-  return commitCategoriesMutation((scope) => {
-    const name = normalizeSingleLine(rawName, CAT_MAX);
-    if (!name) return { ok: false, error: "Enter a category name" };
+/**
+ * Atomically execute a mutation that touches both `scope.categories` and `scope.tasks`
+ * (and optionally `scope.collapsedCategories`), rolling back storage and memory on failure.
+ */
+function commitCategoryAndTaskMutation(mutate) {
+  const scope = getActiveScope();
+  const prevCatsJson = JSON.stringify(scope.categories);
+  const prevTasksJson = JSON.stringify(scope.tasks);
+  const prevCollapsed = new Set(scope.collapsedCategories);
 
-    const existing = scope.categories.find(
-      (c) => c.name.toLowerCase() === name.toLowerCase(),
-    );
-    if (existing) {
-      return { ok: false, duplicate: existing, error: "Category already exists" };
+  const rollbackMemory = () => {
+    scope.categories = JSON.parse(prevCatsJson);
+    scope.tasks = JSON.parse(prevTasksJson);
+    scope.collapsedCategories = prevCollapsed;
+  };
+
+  const outcome = mutate(scope);
+  if (!outcome.ok) {
+    rollbackMemory();
+    return outcome;
+  }
+
+  if (scope !== mainScope) {
+    const wsRes = persistWorkspaces();
+    if (!wsRes.ok) {
+      rollbackMemory();
+      return wsRes;
     }
+    return outcome;
+  }
 
-    const category = { name, color: normalizeHexColor(color) };
+  if (outcome.tasksTouched) {
+    const taskRes = persistMainTasks();
+    if (!taskRes.ok) {
+      rollbackMemory();
+      return taskRes;
+    }
+  }
+
+  const catRes = persistMainCategories();
+  if (!catRes.ok) {
+    if (outcome.tasksTouched) {
+      persistItem(
+        TASKS_STORAGE_KEY,
+        prevTasksJson,
+        "tasks rollback",
+        "Could not restore tasks after failed category change",
+      );
+    }
+    rollbackMemory();
+    return catRes;
+  }
+
+  if (outcome.collapsedTouched) {
+    const collapseRes = persistMainCollapsedCategories();
+    if (!collapseRes.ok) {
+      scope.collapsedCategories = prevCollapsed;
+    }
+  }
+
+  return outcome;
+}
+
+/** Add a new custom category in the active scope (duplicate custom names are allowed). */
+export function addCategory(rawName, color, rawLimit = null) {
+  const name = normalizeSingleLine(rawName, CAT_MAX);
+  if (!name) return { ok: false, error: "Enter a category name" };
+  if (isReservedCategory(name)) {
+    return { ok: false, error: `"${UNCATEGORIZED_NAME}" is reserved` };
+  }
+  const limitCheck = parseCategoryLimit(rawLimit);
+  if (!limitCheck.ok) return limitCheck;
+
+  return commitCategoriesMutation((scope) => {
+    const seenIds = new Set(scope.categories.map((c) => c.id));
+    seenIds.add(UNCATEGORIZED_ID);
+    const category = {
+      id: ensureUniqueId(null, seenIds),
+      name,
+      color: normalizeHexColor(color),
+      limit: limitCheck.limit,
+    };
     scope.categories.push(category);
     return { ok: true, category };
   });
 }
 
-/** Update the color of an existing custom category in the active scope. */
-export function updateCategoryColor(name, color) {
-  if (isReservedCategory(name)) {
-    return { ok: false, error: `"${UNCATEGORIZED_NAME}" color cannot be changed` };
-  }
-  return commitCategoriesMutation((scope) => {
-    const cat = scope.categories.find((c) => c.name === name);
+/** Update a custom category's name, border color, and/or item limit in the active scope. */
+export function updateCategory(categoryRef, updates = {}) {
+  return commitCategoryAndTaskMutation((scope) => {
+    const cat = findCategoryInScope(scope, categoryRef);
     if (!cat) return { ok: false, error: "Category no longer exists" };
-    cat.color = normalizeHexColor(color);
-    return { ok: true };
+    if (isReservedCategory(cat)) {
+      return { ok: false, error: `"${UNCATEGORIZED_NAME}" cannot be edited` };
+    }
+
+    let nextName = cat.name;
+    if (updates.name !== undefined) {
+      const cleanName = normalizeSingleLine(updates.name, CAT_MAX);
+      if (!cleanName) return { ok: false, error: "Enter a category name" };
+      if (isReservedCategory(cleanName)) {
+        return { ok: false, error: `"${UNCATEGORIZED_NAME}" is reserved` };
+      }
+      nextName = cleanName;
+    }
+
+    let nextLimit = cat.limit;
+    if (updates.limit !== undefined) {
+      const limitCheck = parseCategoryLimit(updates.limit);
+      if (!limitCheck.ok) return limitCheck;
+      nextLimit = limitCheck.limit;
+    }
+
+    const nextColor =
+      updates.color !== undefined
+        ? normalizeHexColor(updates.color, cat.color)
+        : cat.color;
+
+    const nameChanged = nextName !== cat.name;
+    cat.name = nextName;
+    cat.color = nextColor;
+    cat.limit = nextLimit;
+
+    let tasksTouched = false;
+    if (nameChanged) {
+      for (const task of scope.tasks) {
+        if (task.categoryId === cat.id && task.category !== nextName) {
+          task.category = nextName;
+          tasksTouched = true;
+        }
+      }
+    }
+
+    return { ok: true, category: cat, tasksTouched };
   });
 }
 
+/** Update the color of an existing custom category in the active scope. */
+export function updateCategoryColor(categoryRef, color) {
+  const cat = findCategoryInScope(getActiveScope(), categoryRef);
+  if (cat && isReservedCategory(cat)) {
+    return { ok: false, error: `"${UNCATEGORIZED_NAME}" color cannot be changed` };
+  }
+  if (!cat && isReservedCategory(categoryRef)) {
+    return { ok: false, error: `"${UNCATEGORIZED_NAME}" color cannot be changed` };
+  }
+  return updateCategory(categoryRef, { color });
+}
+
 /** Reorder categories in any user-defined order (when reorder layout is on). */
-export function reorderCategories(orderedNames) {
+export function reorderCategories(orderedRefs) {
   if (!isReorderMode()) return { ok: false, error: "Turn on reorder layout to rearrange categories" };
   return commitCategoriesMutation((scope) => {
-    if (!Array.isArray(orderedNames) || orderedNames.length === 0) {
+    if (!Array.isArray(orderedRefs) || orderedRefs.length === 0) {
       return { ok: false, error: "Invalid category order" };
     }
 
-    const byName = new Map(scope.categories.map((c) => [c.name, c]));
-    const seen = new Set();
+    const byId = new Map(scope.categories.map((c) => [c.id, c]));
+    const seenIds = new Set();
     const reordered = [];
 
-    for (const name of orderedNames) {
-      if (seen.has(name) || !byName.has(name)) continue;
-      seen.add(name);
-      reordered.push(byName.get(name));
+    for (const ref of orderedRefs) {
+      let match = byId.get(ref);
+      if (!match) {
+        match = scope.categories.find((c) => !seenIds.has(c.id) && c.name === ref);
+      }
+      if (!match || seenIds.has(match.id)) continue;
+      seenIds.add(match.id);
+      reordered.push(match);
     }
     // Keep any hidden/empty categories not currently rendered in their original relative order.
     for (const cat of scope.categories) {
-      if (!seen.has(cat.name)) reordered.push(cat);
+      if (!seenIds.has(cat.id)) reordered.push(cat);
     }
 
     scope.categories = reordered;
@@ -1601,75 +1912,37 @@ export function reorderCategories(orderedNames) {
  * Delete a custom category in the active scope and reassign affected tasks to "Uncategorized".
  * Rolls back in-memory state and best-effort reverts storage if persistence fails.
  */
-export function deleteCategory(name) {
-  if (isReservedCategory(name)) {
-    return { ok: false, error: `"${UNCATEGORIZED_NAME}" cannot be deleted` };
-  }
-
-  const scope = getActiveScope();
-  if (!scope.categories.some((c) => c.name === name)) {
-    return { ok: false, error: "Category no longer exists" };
-  }
-
-  const prevCatsJson = JSON.stringify(scope.categories);
-  const prevTasksJson = JSON.stringify(scope.tasks);
-  const prevCollapsed = new Set(scope.collapsedCategories);
-
-  scope.categories = scope.categories.filter((c) => c.name !== name);
-  let movedCount = 0;
-  for (const t of scope.tasks) {
-    if (t.category === name) {
-      t.category = UNCATEGORIZED_NAME;
-      movedCount++;
+export function deleteCategory(categoryRef) {
+  return commitCategoryAndTaskMutation((scope) => {
+    const cat = findCategoryInScope(scope, categoryRef);
+    if (!cat) {
+      if (isReservedCategory(categoryRef)) {
+        return { ok: false, error: `"${UNCATEGORIZED_NAME}" cannot be deleted` };
+      }
+      return { ok: false, error: "Category no longer exists" };
     }
-  }
-  const collapsedChanged = scope.collapsedCategories.delete(name);
-
-  if (scope !== mainScope) {
-    const wsRes = persistWorkspaces();
-    if (!wsRes.ok) {
-      scope.categories = JSON.parse(prevCatsJson);
-      scope.tasks = JSON.parse(prevTasksJson);
-      scope.collapsedCategories = prevCollapsed;
-      return wsRes;
+    if (isReservedCategory(cat)) {
+      return { ok: false, error: `"${UNCATEGORIZED_NAME}" cannot be deleted` };
     }
-    return { ok: true, movedCount };
-  }
 
-  if (movedCount > 0) {
-    const taskRes = persistMainTasks();
-    if (!taskRes.ok) {
-      scope.categories = JSON.parse(prevCatsJson);
-      scope.tasks = JSON.parse(prevTasksJson);
-      scope.collapsedCategories = prevCollapsed;
-      return taskRes;
+    scope.categories = scope.categories.filter((c) => c.id !== cat.id);
+    let movedCount = 0;
+    for (const t of scope.tasks) {
+      if (t.categoryId === cat.id) {
+        t.categoryId = UNCATEGORIZED_ID;
+        t.category = UNCATEGORIZED_NAME;
+        movedCount++;
+      }
     }
-  }
+    const collapsedTouched = scope.collapsedCategories.delete(cat.id);
 
-  const catRes = persistMainCategories();
-  if (!catRes.ok) {
-    if (movedCount > 0) {
-      persistItem(
-        TASKS_STORAGE_KEY,
-        prevTasksJson,
-        "tasks rollback",
-        "Could not restore tasks after failed category delete",
-      );
-    }
-    scope.categories = JSON.parse(prevCatsJson);
-    scope.tasks = JSON.parse(prevTasksJson);
-    scope.collapsedCategories = prevCollapsed;
-    return catRes;
-  }
-
-  if (collapsedChanged) {
-    const collapseRes = persistMainCollapsedCategories();
-    if (!collapseRes.ok) {
-      scope.collapsedCategories = prevCollapsed;
-    }
-  }
-
-  return { ok: true, movedCount };
+    return {
+      ok: true,
+      movedCount,
+      tasksTouched: movedCount > 0,
+      collapsedTouched,
+    };
+  });
 }
 
 /** Return the in-memory list of all workspaces. */

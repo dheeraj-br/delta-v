@@ -64,7 +64,7 @@ function timeFooterHTML(item, nowMs = Date.now()) {
 /** Build the HTML markup for a single task and its subtasks. */
 function taskHTML(task, locked, nowMs = Date.now()) {
   const subs = Array.isArray(task.subs) ? task.subs : [];
-  const accent = getCategoryColor(task.category);
+  const accent = getCategoryColor(task.categoryId || task.category);
   const hasSubs = subs.length > 0;
   const taskMeta = getTaskStatusMeta(task?.status, task?.done);
 
@@ -121,44 +121,63 @@ export function renderTaskList(container, nowMs = Date.now()) {
     return;
   }
 
-  const byCategory = new Map();
+  const byCategoryId = new Map();
   for (const task of tasks) {
-    if (!byCategory.has(task.category)) byCategory.set(task.category, []);
-    byCategory.get(task.category).push(task);
+    const key = task.categoryId || task.category;
+    if (!byCategoryId.has(key)) byCategoryId.set(key, []);
+    byCategoryId.get(key).push(task);
   }
 
-  // Keep category order stable based on defined categories (with any unexpected names appended).
-  const orderedNames = [];
+  // Keep category order stable based on defined categories (with any unexpected IDs appended).
+  const orderedCategories = [];
+  const seenKeys = new Set();
   for (const cat of categories) {
-    if (byCategory.has(cat.name)) orderedNames.push(cat.name);
+    if (byCategoryId.has(cat.id)) {
+      orderedCategories.push(cat);
+      seenKeys.add(cat.id);
+    }
   }
-  for (const name of byCategory.keys()) {
-    if (!orderedNames.includes(name)) orderedNames.push(name);
+  for (const key of byCategoryId.keys()) {
+    if (!seenKeys.has(key)) {
+      orderedCategories.push({
+        id: key,
+        name: byCategoryId.get(key)[0]?.category || key,
+        color: getCategoryColor(key),
+        limit: null,
+      });
+    }
   }
 
-  container.innerHTML = orderedNames
-    .map((name) => {
-      const items = byCategory.get(name);
-      const collapsed = isCategoryCollapsed(name);
+  container.innerHTML = orderedCategories
+    .map((cat) => {
+      const items = byCategoryId.get(cat.id);
+      const totalItems = items.reduce(
+        (sum, t) => sum + 1 + (Array.isArray(t.subs) ? t.subs.length : 0),
+        0,
+      );
+      const countText =
+        cat.limit != null ? `${totalItems} / ${cat.limit}` : String(totalItems);
+      const atLimit = cat.limit != null && totalItems >= cat.limit;
+      const collapsed = isCategoryCollapsed(cat.id);
       const catHandleHTML = locked
         ? ""
-        : `<button class="drag-handle category-drag-handle" type="button" aria-keyshortcuts="ArrowUp ArrowDown" aria-label="Reorder category ${esc(name)}">${DRAG_HANDLE_ICON}</button>`;
-      return `<section class="section ${collapsed ? "collapsed" : ""}" style="--accent:${esc(getCategoryColor(name))}" data-category="${esc(name)}">
+        : `<button class="drag-handle category-drag-handle" type="button" aria-keyshortcuts="ArrowUp ArrowDown" aria-label="Reorder category ${esc(cat.name)}">${DRAG_HANDLE_ICON}</button>`;
+      return `<section class="section ${collapsed ? "collapsed" : ""}" style="--accent:${esc(cat.color)}" data-category="${esc(cat.name)}" data-category-id="${esc(cat.id)}">
         <h2 class="section-head">
           ${catHandleHTML}
           <button
             class="section-toggle"
             type="button"
             aria-expanded="${collapsed ? "false" : "true"}"
-            aria-label="${collapsed ? `Expand ${esc(name)}` : `Collapse ${esc(name)}`}"
+            aria-label="${collapsed ? `Expand ${esc(cat.name)}` : `Collapse ${esc(cat.name)}`}"
           >
             <span class="section-chevron" aria-hidden="true">${CHEVRON_ICON}</span>
-            <span class="section-name">${esc(name)}</span>
+            <span class="section-name">${esc(cat.name)}</span>
             <span class="section-line" aria-hidden="true"></span>
-            <span class="section-count">${items.length}</span>
+            <span class="section-count${atLimit ? " is-at-limit" : ""}">${esc(countText)}</span>
           </button>
         </h2>
-        <div class="timeline ${collapsed ? "hidden" : ""}" data-category="${esc(name)}">${items.map((t) => taskHTML(t, locked, nowMs)).join("")}</div>
+        <div class="timeline ${collapsed ? "hidden" : ""}" data-category="${esc(cat.name)}" data-category-id="${esc(cat.id)}">${items.map((t) => taskHTML(t, locked, nowMs)).join("")}</div>
       </section>`;
     })
     .join("");

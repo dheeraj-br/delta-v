@@ -83,6 +83,7 @@ export const COMMENT_MAX = 1000;
 export const CAT_MAX = 40;
 
 /** Reserved fallback category used when custom categories are deleted or missing. */
+export const UNCATEGORIZED_ID = "uncategorized";
 export const UNCATEGORIZED_NAME = "Uncategorized";
 export const UNCATEGORIZED_COLOR = "#9b9eaa";
 

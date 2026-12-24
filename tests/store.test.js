@@ -8,11 +8,14 @@ import {
   MEMENTO_CONFIG_STORAGE_KEY,
   MEMENTO_DEFAULTS,
   TASKS_STORAGE_KEY,
+  UNCATEGORIZED_COLOR,
+  UNCATEGORIZED_ID,
   UNCATEGORIZED_NAME,
   WORKSPACES_STORAGE_KEY,
 } from "../js/constants.js";
 import {
   addCategory,
+  canAddToCategory,
   convertTaskToSubtask,
   createCountdown,
   createHabit,
@@ -29,6 +32,8 @@ import {
   exportState,
   getActiveWorkspaceId,
   getCategories,
+  getCategoryById,
+  getCategoryItemCount,
   getCountdownById,
   getCountdowns,
   getHabitById,
@@ -44,6 +49,7 @@ import {
   isCategoryCollapsed,
   isReorderMode,
   loadState,
+  moveSubtask,
   moveTask,
   promoteSubtaskToTask,
   reorderCountdowns,
@@ -54,6 +60,8 @@ import {
   toggleCategoryCollapsed,
   toggleSubtaskDone,
   toggleTaskDone,
+  updateCategory,
+  updateCategoryColor,
   updateCountdown,
   updateHabit,
   updateMementoConfig,
@@ -710,4 +718,151 @@ test("task & subtask status cycling, checkbox sync, conversions, persistence, an
   loadState();
   setActiveWorkspace(ws.id);
   assert.equal(getTaskById(wsTask.id).status, "doing");
+});
+
+test("categories allow duplicate names, support editing name/color/limit, keep Uncategorized immutable, and enforce limits across tasks + subtasks", () => {
+  const storage = resetStore();
+
+  // Reserved "Uncategorized" stays unaffected and cannot be created/edited/deleted.
+  assert.equal(addCategory("  uncategorized  ", "#58b9dc", 5).ok, false);
+  assert.equal(updateCategory(UNCATEGORIZED_ID, { name: "Other" }).ok, false);
+  assert.equal(updateCategory(UNCATEGORIZED_ID, { color: "#58b9dc" }).ok, false);
+  assert.equal(updateCategory(UNCATEGORIZED_ID, { limit: 3 }).ok, false);
+  assert.equal(updateCategoryColor(UNCATEGORIZED_NAME, "#58b9dc").ok, false);
+  const uncat = getCategoryById(UNCATEGORIZED_ID);
+  assert.equal(uncat.name, UNCATEGORIZED_NAME);
+  assert.equal(uncat.color, UNCATEGORIZED_COLOR);
+  assert.equal(uncat.limit, null);
+
+  // Invalid limits and blank names are rejected.
+  assert.equal(addCategory("   ", "#58b9dc").ok, false);
+  assert.equal(addCategory("Work", "#58b9dc", 0).ok, false);
+  assert.equal(addCategory("Work", "#58b9dc", -2).ok, false);
+  assert.equal(addCategory("Work", "#58b9dc", "2.5").ok, false);
+
+  // Duplicate category names are allowed and isolated by unique IDs.
+  const cat1Res = addCategory("Work", "#58b9dc", 3);
+  const cat2Res = addCategory("Work", "#e7ee4a", "");
+  assert.equal(cat1Res.ok, true);
+  assert.equal(cat2Res.ok, true);
+  const cat1 = cat1Res.category;
+  const cat2 = cat2Res.category;
+  assert.notEqual(cat1.id, cat2.id);
+  assert.equal(cat1.limit, 3);
+  assert.equal(cat2.limit, null);
+
+  // Collapse state is tracked per category ID, even when names match.
+  assert.equal(toggleCategoryCollapsed(cat1.id).ok, true);
+  assert.equal(isCategoryCollapsed(cat1.id), true);
+  assert.equal(isCategoryCollapsed(cat2.id), false);
+
+  // Add tasks + subtasks up to cat1's limit of 3 (1 task + 2 subtasks = 3 total).
+  setReorderMode(true);
+  const t1 = createTask({ title: "Main 1", categoryId: cat1.id }).task;
+  const s1 = createSubtask(t1.id, { title: "Sub 1" }).sub;
+  const s2 = createSubtask(t1.id, { title: "Sub 2" }).sub;
+  setTaskStatus(t1.id, "done");
+  setSubtaskStatus(t1.id, s1.id, "wont-do");
+  assert.equal(getCategoryItemCount(cat1.id), 3);
+
+  // Done / wont-do items still count toward the total limit.
+  assert.equal(canAddToCategory(cat1.id, 1).ok, false);
+  assert.equal(createTask({ title: "Overflow", categoryId: cat1.id }).ok, false);
+  assert.equal(createSubtask(t1.id, { title: "Sub overflow" }).ok, false);
+
+  // Editing an existing task inside the full category without changing category succeeds.
+  assert.equal(updateTask(t1.id, { title: "Main 1 edited" }).ok, true);
+
+  // Moving/promoting/converting within the same category stays allowed (0 net change),
+  // while cross-category moves into a full category are blocked.
+  const t2 = createTask({ title: "Cat2 task", categoryId: cat2.id }).task;
+  const t2Sub = createSubtask(t2.id, { title: "Cat2 sub" }).sub;
+  assert.equal(getCategoryItemCount(cat2.id), 2);
+  assert.equal(moveTask(t2.id, cat1.id).ok, false);
+  assert.equal(updateTask(t2.id, { categoryId: cat1.id }).ok, false);
+  assert.equal(moveSubtask(t2.id, t2Sub.id, t1.id).ok, false);
+  assert.equal(promoteSubtaskToTask(t2.id, t2Sub.id, cat1.id).ok, false);
+
+  const soloCat2 = createTask({ title: "Solo", categoryId: cat2.id }).task;
+  assert.equal(convertTaskToSubtask(soloCat2.id, t1.id).ok, false);
+
+  // Same-category promote/convert preserves exact net total and works even at limit.
+  assert.equal(promoteSubtaskToTask(t1.id, s2.id, cat1.id).ok, true);
+  assert.equal(getCategoryItemCount(cat1.id), 3);
+  const promotedT1 = getTasks().find((t) => t.title === "Sub 2");
+  assert.equal(convertTaskToSubtask(promotedT1.id, t1.id).ok, true);
+  assert.equal(getCategoryItemCount(cat1.id), 3);
+
+  // Edit category: rename, border color, and limit update propagate to tasks and preserve collapse.
+  assert.equal(toggleCategoryCollapsed(cat1.id).ok, true);
+  assert.equal(isCategoryCollapsed(cat1.id), true);
+  assert.equal(updateCategory(cat1.id, { name: "   " }).ok, false);
+  assert.equal(updateCategory(cat1.id, { name: "Uncategorized" }).ok, false);
+  assert.equal(updateCategory(cat1.id, { limit: 0 }).ok, false);
+
+  const updated = updateCategory(cat1.id, {
+    name: "Deep Work",
+    color: "#ff6b78",
+    limit: "5",
+  });
+  assert.equal(updated.ok, true);
+  assert.equal(getCategoryById(cat1.id).name, "Deep Work");
+  assert.equal(getCategoryById(cat1.id).color, "#ff6b78");
+  assert.equal(getCategoryById(cat1.id).limit, 5);
+  assert.equal(getTaskById(t1.id).category, "Deep Work");
+  assert.equal(isCategoryCollapsed(cat1.id), true);
+
+  // Raising limit to 5 allows moving t2 (1 task + 1 sub = 2 items -> 3 + 2 = 5).
+  assert.equal(moveTask(t2.id, cat1.id).ok, true);
+  assert.equal(getCategoryItemCount(cat1.id), 5);
+  assert.equal(getCategoryItemCount(cat2.id), 1);
+
+  // Lowering limit below existing items keeps tasks intact and blocks further additions.
+  assert.equal(updateCategory(cat1.id, { limit: 2 }).ok, true);
+  assert.equal(getCategoryItemCount(cat1.id), 5);
+  assert.equal(createTask({ title: "Blocked", categoryId: cat1.id }).ok, false);
+
+  // Clearing limit restores unlimited capacity.
+  assert.equal(updateCategory(cat1.id, { limit: "" }).ok, true);
+  assert.equal(getCategoryById(cat1.id).limit, null);
+  assert.equal(createTask({ title: "Allowed again", categoryId: cat1.id }).ok, true);
+
+  // Storage write failure rolls back category rename + task sync atomically.
+  storage.setFailKey(TASKS_STORAGE_KEY);
+  assert.equal(updateCategory(cat1.id, { name: "Rollback Name" }).ok, false);
+  assert.equal(getCategoryById(cat1.id).name, "Deep Work");
+  assert.equal(getTaskById(t1.id).category, "Deep Work");
+  storage.setFailKey(null);
+
+  // Deleting one duplicate-named category leaves the other intact.
+  const dupA = addCategory("Dup", "#58b9dc", 2).category;
+  const dupB = addCategory("Dup", "#5ed394", 4).category;
+  const tDupB = createTask({ title: "Keep in B", categoryId: dupB.id }).task;
+  assert.equal(deleteCategory(dupA.id).ok, true);
+  assert.equal(getCategoryById(dupA.id), null);
+  assert.equal(getCategoryById(dupB.id).name, "Dup");
+  assert.equal(getTaskById(tDupB.id).categoryId, dupB.id);
+
+  // Backup round-trip and reload preserve category IDs, limits, collapse state, and duplicate names.
+  assert.equal(toggleCategoryCollapsed(dupB.id).ok, true);
+  const backup = exportState();
+  resetStore();
+  assert.equal(importState(backup).ok, true);
+  loadState();
+  assert.equal(getCategoryById(cat1.id).name, "Deep Work");
+  assert.equal(getCategoryById(cat1.id).color, "#ff6b78");
+  assert.equal(getCategoryById(dupB.id).limit, 4);
+  assert.equal(isCategoryCollapsed(dupB.id), true);
+
+  // Limits & editing also work cleanly inside segregated workspaces.
+  const ws = createWorkspace({ name: "Limit WS" }).workspace;
+  setActiveWorkspace(ws.id);
+  const wsCat = addCategory("WS Sprint", "#7765ff", 1).category;
+  assert.equal(createTask({ title: "One", categoryId: wsCat.id }).ok, true);
+  assert.equal(createTask({ title: "Two", categoryId: wsCat.id }).ok, false);
+  assert.equal(
+    updateCategory(wsCat.id, { name: "WS Focus", color: "#2dd4bf", limit: 2 }).ok,
+    true,
+  );
+  assert.equal(createTask({ title: "Two", categoryId: wsCat.id }).ok, true);
 });

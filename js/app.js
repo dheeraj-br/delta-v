@@ -1479,9 +1479,10 @@ function bindTaskListEvents() {
     const sectionToggle = e.target.closest(".section-toggle");
     if (sectionToggle) {
       const section = sectionToggle.closest(".section");
-      const categoryName = section?.dataset.category;
-      if (categoryName) {
-        const res = toggleCategoryCollapsed(categoryName);
+      const categoryRef =
+        section?.dataset.categoryId || section?.dataset.category;
+      if (categoryRef) {
+        const res = toggleCategoryCollapsed(categoryRef);
         if (!res.ok) toast(res.error);
         renderTaskList(listEl);
       }

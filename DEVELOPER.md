@@ -107,7 +107,7 @@ flowchart TD
 | Key | Constant | Format | Default |
 | :--- | :--- | :--- | :--- |
 | `delta-v-tasks` | `TASKS_STORAGE_KEY` | JSON array of `Task` | `[]` |
-| `delta-v-categories` | `CATEGORIES_STORAGE_KEY` | JSON array of `Category` | `[{ name: "Uncategorized", color: "#9b9eaa" }]` |
+| `delta-v-categories` | `CATEGORIES_STORAGE_KEY` | JSON array of `Category` | `[{ id: "uncategorized", name: "Uncategorized", color: "#9b9eaa", limit: null }]` |
 | `delta-v-reorder-layout` | `REORDER_LAYOUT_STORAGE_KEY` | `"true"` \| `"false"` | `"false"` |
 | `delta-v-collapsed-cats` | `COLLAPSED_CATS_STORAGE_KEY` | JSON array of category names | `[]` |
 | `delta-v-workspaces` | `WORKSPACES_STORAGE_KEY` | JSON array of `Workspace` | `[]` |
@@ -125,7 +125,8 @@ The home menu displays an approximate UTF-16 byte footprint across all `STORAGE_
 | `DESC_MAX` | `1000` | Task & subtask descriptions |
 | `COMMENT_MAX` | `1000` | Comments & replies |
 | `CAT_MAX` | `40` | Category names |
-| `UNCATEGORIZED_NAME` | `"Uncategorized"` | Reserved fallback category (cannot be deleted or recolored) |
+| `UNCATEGORIZED_ID` | `"uncategorized"` | Reserved fallback category ID |
+| `UNCATEGORIZED_NAME` | `"Uncategorized"` | Reserved fallback category (cannot be edited, deleted, recolored, or limited) |
 | `UNCATEGORIZED_COLOR` | `"#9b9eaa"` | Reserved neutral accent color |
 | `DEFAULT_AUTHOR` | `"You"` | Default author name for locally created comments & replies |
 | `HABIT_DEFAULT_COLOR` | `"#10b981"` | Default completed-day accent color for habit chains |
@@ -164,7 +165,8 @@ interface Subtask {
 interface Task {
   id: string;
   title: string;
-  category: string;    // Matches a Category.name, fallback UNCATEGORIZED_NAME
+  categoryId: string;  // Matches a Category.id, fallback UNCATEGORIZED_ID
+  category: string;    // Display name synced with Category.name, fallback UNCATEGORIZED_NAME
   startDue: string;
   endDue: string;
   description: string;
@@ -175,8 +177,10 @@ interface Task {
 }
 
 interface Category {
-  name: string;        // Single-line, trimmed, max CAT_MAX (40), case-insensitively unique
+  id: string;          // UNCATEGORIZED_ID or generated UUID
+  name: string;        // Single-line, trimmed, max CAT_MAX (40); duplicate custom names allowed
   color: string;       // "#RRGGBB" hex string
+  limit: number | null; // Optional max combined tasks + subtasks (>= 1), or null
 }
 
 interface Workspace {

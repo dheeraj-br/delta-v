@@ -8,15 +8,16 @@
 import {
   DESC_MAX,
   NAME_MAX,
-  UNCATEGORIZED_NAME,
+  UNCATEGORIZED_ID,
 } from "../constants.js";
 import {
+  canAddToCategory,
   createSubtask,
   createTask,
   getSubtaskById,
   getTaskById,
   isReorderMode,
-  resolveCategoryName,
+  resolveCategoryId,
   updateSubtask,
   updateTask,
 } from "../store.js";
@@ -103,7 +104,7 @@ let formState = {
   description: "",
   startDue: "",
   endDue: "",
-  category: UNCATEGORIZED_NAME,
+  categoryId: UNCATEGORIZED_ID,
 };
 
 let onDataChangedCallback = null;
@@ -137,19 +138,19 @@ function syncTaskCategoryChips() {
   const cfg = MODE_CONFIG[formState.mode];
   if (!isTrayOpen("itemFormSheet") || !cfg || cfg.isSub) return;
 
-  formState.category = resolveCategoryName(formState.category);
+  formState.categoryId = resolveCategoryId(formState.categoryId);
 
   renderCategoryChips(
     $("itemFormCategoryChips"),
-    formState.category,
-    (cat) => {
-      formState.category = cat;
+    formState.categoryId,
+    (catId) => {
+      formState.categoryId = catId;
     },
     () =>
       openCategoryManager({
-        getSelected: () => formState.category,
-        onPick: (cat) => {
-          formState.category = cat;
+        getSelected: () => formState.categoryId,
+        onPick: (catId) => {
+          formState.categoryId = catId;
         },
         onChanged: () => {
           syncTaskCategoryChips();
@@ -258,7 +259,7 @@ export function openAddTaskSheet() {
     description: "",
     startDue: "",
     endDue: "",
-    category: UNCATEGORIZED_NAME,
+    categoryId: UNCATEGORIZED_ID,
   };
   openItemForm();
 }
@@ -275,6 +276,11 @@ export function openAddSubtaskSheet(parentId) {
     onDataChangedCallback?.();
     return;
   }
+  const cap = canAddToCategory(parent.categoryId || parent.category, 1);
+  if (!cap.ok) {
+    toast(cap.error);
+    return;
+  }
 
   formState = {
     mode: "add-sub",
@@ -284,7 +290,7 @@ export function openAddSubtaskSheet(parentId) {
     description: "",
     startDue: "",
     endDue: "",
-    category: "",
+    categoryId: "",
   };
   openItemForm();
 }
@@ -314,7 +320,7 @@ export function openEditSheet({ kind, taskId, subId = null }) {
       description: sub.description || "",
       startDue: sub.startDue || "",
       endDue: sub.endDue || "",
-      category: "",
+      categoryId: "",
     };
     openItemForm();
     return true;
@@ -335,7 +341,7 @@ export function openEditSheet({ kind, taskId, subId = null }) {
     description: task.description || "",
     startDue: task.startDue || "",
     endDue: task.endDue || "",
-    category: task.category || UNCATEGORIZED_NAME,
+    categoryId: task.categoryId || resolveCategoryId(task.category),
   };
   openItemForm();
   return true;
@@ -347,7 +353,7 @@ function commitFormDraft(title, description) {
     case "add-task":
       return createTask({
         title,
-        category: formState.category,
+        categoryId: formState.categoryId,
         startDue: formState.startDue,
         endDue: formState.endDue,
         description,
@@ -362,7 +368,7 @@ function commitFormDraft(title, description) {
     case "edit-task":
       return updateTask(formState.taskId, {
         title,
-        category: formState.category,
+        categoryId: formState.categoryId,
         startDue: formState.startDue,
         endDue: formState.endDue,
         description,

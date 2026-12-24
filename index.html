@@ -1067,7 +1067,7 @@
                 class="cat-color-btn"
                 type="button"
                 id="newCatColorBtn"
-                aria-label="Select margin color for new category"
+                aria-label="Select border color for new category"
               ></button>
               <input
                 class="title-input"
@@ -1079,6 +1079,21 @@
               <button class="btn sm primary" type="button" id="catAddBtn">
                 Add
               </button>
+            </div>
+            <div class="field-row cat-limit-row">
+              <label class="field-label" for="catLimitInput"
+                >Max tasks &amp; subtasks</label
+              >
+              <input
+                class="mori-param-input cat-limit-input"
+                id="catLimitInput"
+                type="number"
+                inputmode="numeric"
+                min="1"
+                step="1"
+                placeholder="No limit"
+                aria-label="Max tasks and subtasks for new category"
+              />
             </div>
             <div class="cat-palette hidden" id="newCatPalette"></div>
           </div>
