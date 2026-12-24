@@ -377,14 +377,16 @@ test("detailView places status badge button next to detailMenuBtn and style.css 
   }
   assert.match(
     css,
-    /\.task-status-pill\s*\{[\s\S]*?align-self:\s*center[\s\S]*?width:\s*8px[\s\S]*?height:\s*8px[\s\S]*?border-radius:\s*50%[\s\S]*?background:\s*var\(--status-color\)/,
+    /\.task-status-dot\s*\{[\s\S]*?align-self:\s*center[\s\S]*?width:\s*8px[\s\S]*?height:\s*8px[\s\S]*?border-radius:\s*50%[\s\S]*?background:\s*var\(--status-color\)/,
   );
-  assert.match(css, /\.item-note-icon\.has-note\s*\{\s*color:\s*var\(--text\)/);
-  assert.match(css, /\.item-note-icon\.no-note\s*\{\s*color:\s*var\(--muted\)/);
+  assert.match(css, /\.item-note-dot\.has-note\s*\{[\s\S]*?background:\s*var\(--text\)/);
+  assert.match(css, /\.item-note-dot\.no-note\s*\{[\s\S]*?background:\s*var\(--muted\)/);
   assert.equal(css.includes(".desc-dot"), false);
+  assert.equal(css.includes(".item-note-icon"), false);
+  assert.equal(css.includes(".task-status-pill"), false);
 });
 
-test("renderTaskList renders dot then outline comment icon then time, with white outline for notes/comments and gray outline otherwise", () => {
+test("renderTaskList renders status dot then note dot (white vs muted gray) then time", () => {
   globalThis.localStorage = createMemoryStorage();
   setActiveWorkspace(null);
   loadState();
@@ -435,24 +437,24 @@ test("renderTaskList renders dot then outline comment icon then time, with white
   assert.match(listEl.innerHTML, /In progress/);
   assert.ok(listEl.innerHTML.includes(dateLabel("2026-12-22T08:47")));
   assert.match(listEl.innerHTML, /No planned dates/);
-  assert.match(listEl.innerHTML, /class="task-status-pill is-todo"/);
-  assert.match(listEl.innerHTML, /class="task-status-pill is-doing"/);
-  assert.match(listEl.innerHTML, /class="task-status-pill is-done"/);
-  assert.match(listEl.innerHTML, /class="task-status-pill is-wont-do"/);
+  assert.match(listEl.innerHTML, /class="task-status-dot is-todo"/);
+  assert.match(listEl.innerHTML, /class="task-status-dot is-doing"/);
+  assert.match(listEl.innerHTML, /class="task-status-dot is-done"/);
+  assert.match(listEl.innerHTML, /class="task-status-dot is-wont-do"/);
   assert.doesNotMatch(listEl.innerHTML, /Dec 27/);
 
-  // Footer element order: [status dot] [outline comment icon] [time]
+  // Footer element order: [status dot] [note dot] [time] (no svg icon)
   assert.match(
     listEl.innerHTML,
-    /<div class="task-time"><span class="task-status-pill is-todo"[\s\S]*?<span class="item-note-icon has-note"[^>]*aria-label="Has description"[^>]*><svg[^>]*fill="none"[\s\S]*?<span class="due">3 days and 4 hours left<\/span><\/div>/,
+    /<div class="task-time"><span class="task-status-dot is-todo"[^>]*><\/span><span class="item-note-dot has-note"[^>]*aria-label="Has description"><\/span><span class="due">3 days and 4 hours left<\/span><\/div>/,
   );
   assert.match(
     listEl.innerHTML,
-    /<div class="sub-time"><span class="task-status-pill is-doing"[\s\S]*?<span class="item-note-icon has-note"[^>]*aria-label="Has comments"[^>]*><svg[^>]*fill="none"[\s\S]*?<span class="due is-doing">In progress<\/span><\/div>/,
+    /<div class="sub-time"><span class="task-status-dot is-doing"[^>]*><\/span><span class="item-note-dot has-note"[^>]*aria-label="Has comments"><\/span><span class="due is-doing">In progress<\/span><\/div>/,
   );
   assert.match(
     listEl.innerHTML,
-    /<div class="sub-time"><span class="task-status-pill is-done"[\s\S]*?<span class="item-note-icon no-note"[^>]*aria-label="No description or comments"[^>]*><svg[^>]*fill="none"[\s\S]*?<span class="due is-empty">No planned dates<\/span><\/div>/,
+    /<div class="sub-time"><span class="task-status-dot is-done"[^>]*><\/span><span class="item-note-dot no-note"[^>]*aria-label="No description or comments"><\/span><span class="due is-empty">No planned dates<\/span><\/div>/,
   );
 });
 

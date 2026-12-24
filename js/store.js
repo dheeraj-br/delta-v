@@ -1056,6 +1056,21 @@ function applyItemStatusUpdates(item, updates) {
   return { ok: true };
 }
 
+/** Apply shared title, schedule, description, and status field updates to a task or subtask. */
+function applyCommonItemUpdates(item, updates, emptyTitleError) {
+  if (updates.title !== undefined) {
+    const cleanTitle = normalizeSingleLine(updates.title, NAME_MAX);
+    if (!cleanTitle) return { ok: false, error: emptyTitleError };
+    item.title = cleanTitle;
+  }
+  if (updates.startDue !== undefined) item.startDue = updates.startDue || "";
+  if (updates.endDue !== undefined) item.endDue = updates.endDue || "";
+  if (updates.description !== undefined) {
+    item.description = normalizeMultiline(updates.description, DESC_MAX);
+  }
+  return applyItemStatusUpdates(item, updates);
+}
+
 /** Resolve an owning main task or subtask in the active scope. */
 function resolveTaskOrSubtask({ taskId, subId = null }) {
   if (subId != null) {
@@ -1132,21 +1147,12 @@ export function updateTask(taskId, updates) {
 
       const prevCat = task.category;
 
-      if (updates.title !== undefined) {
-        const cleanTitle = normalizeSingleLine(updates.title, NAME_MAX);
-        if (!cleanTitle) return { ok: false, error: "Enter a task name" };
-        task.title = cleanTitle;
-      }
+      const updateRes = applyCommonItemUpdates(task, updates, "Enter a task name");
+      if (!updateRes.ok) return updateRes;
+
       if (updates.category !== undefined) {
         task.category = resolveCategoryName(updates.category);
       }
-      if (updates.startDue !== undefined) task.startDue = updates.startDue || "";
-      if (updates.endDue !== undefined) task.endDue = updates.endDue || "";
-      if (updates.description !== undefined) {
-        task.description = normalizeMultiline(updates.description, DESC_MAX);
-      }
-      const statusRes = applyItemStatusUpdates(task, updates);
-      if (!statusRes.ok) return statusRes;
 
       if (task.category !== prevCat) {
         scope.tasks = scope.tasks.filter((t) => t.id !== task.id);
@@ -1257,18 +1263,7 @@ export function updateSubtask(taskId, subId, updates) {
   return commitTasksMutation(() => {
     const { task, sub } = getSubtaskById(taskId, subId);
     if (!task || !sub) return { ok: false, error: "Subtask no longer exists" };
-
-    if (updates.title !== undefined) {
-      const cleanTitle = normalizeSingleLine(updates.title, NAME_MAX);
-      if (!cleanTitle) return { ok: false, error: "Enter a subtask name" };
-      sub.title = cleanTitle;
-    }
-    if (updates.startDue !== undefined) sub.startDue = updates.startDue || "";
-    if (updates.endDue !== undefined) sub.endDue = updates.endDue || "";
-    if (updates.description !== undefined) {
-      sub.description = normalizeMultiline(updates.description, DESC_MAX);
-    }
-    return applyItemStatusUpdates(sub, updates);
+    return applyCommonItemUpdates(sub, updates, "Enter a subtask name");
   });
 }
 

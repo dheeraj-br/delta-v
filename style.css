@@ -232,27 +232,27 @@ input[type="checkbox"]:focus-visible,
 }
 
 .detail-status-btn,
-.task-status-pill {
+.task-status-dot {
   --status-color: #FACC15;
 }
 
 .detail-status-btn.is-todo,
-.task-status-pill.is-todo {
+.task-status-dot.is-todo {
   --status-color: #FACC15;
 }
 
 .detail-status-btn.is-doing,
-.task-status-pill.is-doing {
+.task-status-dot.is-doing {
   --status-color: #2563EB;
 }
 
 .detail-status-btn.is-done,
-.task-status-pill.is-done {
+.task-status-dot.is-done {
   --status-color: #16A34A;
 }
 
 .detail-status-btn.is-wont-do,
-.task-status-pill.is-wont-do {
+.task-status-dot.is-wont-do {
   --status-color: #9CA3AF;
 }
 
@@ -1146,9 +1146,9 @@ body.is-dragging {
 }
 
 .task.done > .task-main .due,
-.task.done > .task-main .item-note-icon,
+.task.done > .task-main .item-note-dot,
 .subtask.done .due,
-.subtask.done .item-note-icon {
+.subtask.done .item-note-dot {
   opacity: 0.65;
 }
 
@@ -1173,7 +1173,7 @@ body.is-dragging {
   color: var(--text-secondary);
 }
 
-.task-status-pill {
+.task-status-dot {
   display: inline-block;
   align-self: center;
   width: 8px;
@@ -1184,21 +1184,23 @@ body.is-dragging {
   box-shadow: 0 0 8px color-mix(in srgb, var(--status-color) 45%, transparent);
 }
 
-.item-note-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.item-note-dot {
+  display: inline-block;
   align-self: center;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
   flex-shrink: 0;
-  line-height: 1;
 }
 
-.item-note-icon.has-note {
-  color: var(--text);
+.item-note-dot.has-note {
+  background: var(--text);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--text) 35%, transparent);
 }
 
-.item-note-icon.no-note {
-  color: var(--muted);
+.item-note-dot.no-note {
+  background: var(--muted);
+  opacity: 0.55;
 }
 
 /* Subtask indentation, controls, and add-subtask trigger */

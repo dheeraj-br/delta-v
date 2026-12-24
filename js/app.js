@@ -559,6 +559,13 @@ function renderDetailTime(timeEl, item) {
 
 let listCountdownTimerId = null;
 
+function isListViewActive() {
+  return (
+    (activeRoute.type === "list" || activeRoute.type === "ws") &&
+    (typeof document === "undefined" || !document.hidden)
+  );
+}
+
 function stopListCountdownTick() {
   if (listCountdownTimerId !== null) {
     clearTimeout(listCountdownTimerId);
@@ -568,16 +575,12 @@ function stopListCountdownTick() {
 
 function scheduleListCountdownTick() {
   stopListCountdownTick();
-  if (typeof setTimeout !== "function") return;
-  if (typeof document !== "undefined" && document.hidden) return;
-  if (activeRoute.type !== "list" && activeRoute.type !== "ws") return;
+  if (typeof setTimeout !== "function" || !isListViewActive()) return;
 
-  const nowMs = Date.now();
-  const delayMs = Math.max(50, 60000 - (nowMs % 60000) + 25);
+  const delayMs = Math.max(50, 60000 - (Date.now() % 60000) + 25);
   listCountdownTimerId = setTimeout(() => {
     listCountdownTimerId = null;
-    if (typeof document !== "undefined" && document.hidden) return;
-    if (activeRoute.type !== "list" && activeRoute.type !== "ws") return;
+    if (!isListViewActive()) return;
     if (!document.body?.classList?.contains("is-dragging")) {
       refreshTaskListCountdowns(Date.now());
     }
@@ -587,7 +590,7 @@ function scheduleListCountdownTick() {
 }
 
 function syncRealtimeListRefresh() {
-  if (activeRoute.type !== "list" && activeRoute.type !== "ws") {
+  if (!isListViewActive()) {
     stopListCountdownTick();
     return;
   }

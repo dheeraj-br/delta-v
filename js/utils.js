@@ -261,17 +261,10 @@ export function getTaskCountdown(item, nowMs = Date.now()) {
     return { label: "In progress", state: "doing" };
   }
 
-  if (status === "done") {
+  if (status === "done" || status === "wont-do") {
     return {
       label: rangeLabel(item),
-      state: hasSchedule ? "done" : "empty",
-    };
-  }
-
-  if (status === "wont-do") {
-    return {
-      label: rangeLabel(item),
-      state: hasSchedule ? "wont-do" : "empty",
+      state: hasSchedule ? status : "empty",
     };
   }
 
