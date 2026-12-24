@@ -532,17 +532,159 @@
             <button
               class="sheet-menu-item"
               type="button"
-              id="menuUtilitiesBtn"
-              aria-haspopup="dialog"
-              aria-expanded="false"
+              id="menuHabitChainsBtn"
             >
-              <span>Utilities</span>
-              <span class="chev" aria-hidden="true">›</span>
+              <svg
+                class="sheet-menu-item-icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"
+                />
+                <path
+                  d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
+                />
+              </svg>
+              <span>Habit chains</span>
+            </button>
+            <button
+              class="sheet-menu-item"
+              type="button"
+              id="menuCountdownsBtn"
+            >
+              <svg
+                class="sheet-menu-item-icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M5 22h14" />
+                <path d="M5 2h14" />
+                <path
+                  d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"
+                />
+                <path
+                  d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"
+                />
+              </svg>
+              <span>Countdowns</span>
+            </button>
+            <button class="sheet-menu-item" type="button" id="menuStatsBtn">
+              <svg
+                class="sheet-menu-item-icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 3v18h18" />
+                <path d="M18 17V9" />
+                <path d="M13 17V5" />
+                <path d="M8 17v-3" />
+              </svg>
+              <span>Todo list stats</span>
+            </button>
+            <button
+              class="sheet-menu-item"
+              type="button"
+              id="menuWorkspacesBtn"
+            >
+              <svg
+                class="sheet-menu-item-icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect width="7" height="7" x="3" y="3" rx="1" />
+                <rect width="7" height="7" x="14" y="3" rx="1" />
+                <rect width="7" height="7" x="14" y="14" rx="1" />
+                <rect width="7" height="7" x="3" y="14" rx="1" />
+              </svg>
+              <span>Workspaces</span>
+            </button>
+            <button class="sheet-menu-item" type="button" id="menuMementoBtn">
+              <svg
+                class="sheet-menu-item-icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="M12 3a8 8 0 0 0-8 8c0 2.9 1.5 5.4 3.8 6.8V20a1 1 0 0 0 1 1h6.4a1 1 0 0 0 1-1v-2.2A8 8 0 0 0 20 11a8 8 0 0 0-8-8Z"
+                />
+                <circle cx="9.2" cy="11.5" r="1.4" fill="currentColor" />
+                <circle cx="14.8" cy="11.5" r="1.4" fill="currentColor" />
+                <path d="M10 17v4M14 17v4" />
+              </svg>
+              <span>Memento mori</span>
             </button>
             <button class="sheet-menu-item" type="button" id="menuExportBtn">
+              <svg
+                class="sheet-menu-item-icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
               <span>Export app data</span>
             </button>
             <button class="sheet-menu-item" type="button" id="menuImportBtn">
+              <svg
+                class="sheet-menu-item-icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
               <span>Import backup</span>
             </button>
             <input
@@ -559,54 +701,6 @@
                 <div class="data-usage-fill" id="dataUsageFill"></div>
               </div>
             </div>
-          </div>
-        </div>
-        <div class="sheet-handle"></div>
-      </div>
-    </div>
-
-    <!-- Home Utilities Top-Down Tray -->
-    <div class="sheet-backdrop hidden" id="utilitiesMenuSheet">
-      <div class="sheet" role="dialog" aria-modal="true" aria-label="Utilities">
-        <div class="sheet-head">
-          <span class="sheet-title">Utilities</span>
-          <button
-            class="btn sm ghost"
-            type="button"
-            id="closeUtilitiesMenuSheet"
-          >
-            Close
-          </button>
-        </div>
-        <div class="sheet-body">
-          <div class="sheet-menu-group">
-            <button
-              class="sheet-menu-item"
-              type="button"
-              id="menuHabitChainsBtn"
-            >
-              <span>Habit chains</span>
-            </button>
-            <button
-              class="sheet-menu-item"
-              type="button"
-              id="menuCountdownsBtn"
-            >
-              <span>Countdowns</span>
-            </button>
-            <button class="sheet-menu-item" type="button" id="menuStatsBtn">
-              <span>Todo list stats</span>
-            </button>
-            <button
-              class="sheet-menu-item"
-              type="button"
-              id="menuWorkspacesBtn"
-            >
-              <span>Workspaces</span>
-            </button>
-            <button class="sheet-menu-item" type="button" id="menuMementoBtn">
-              <span>Memento mori</span>
-            </button>
           </div>
         </div>
         <div class="sheet-handle"></div>

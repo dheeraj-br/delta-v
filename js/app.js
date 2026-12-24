@@ -147,7 +147,6 @@ let activeRoute = makeRoute();
 
 const MENU_TRIGGER_IDS = [
   "menuBtn",
-  "menuUtilitiesBtn",
   "detailMenuBtn",
   "workspacesMenuBtn",
   "habitsMenuBtn",
@@ -1050,7 +1049,7 @@ function syncRoute() {
   window.scrollTo(0, 0);
 }
 
-/** Bind header actions, main menu, utilities sub-menu tray, and inner-page menu handlers. */
+/** Bind header actions, main menu, and inner-page menu handlers. */
 function bindMenus() {
   // List header Back button (when inside an open workspace) returns to Workspaces list.
   $("listBackBtn").addEventListener("click", () => navigate("#workspaces"));
@@ -1084,14 +1083,6 @@ function bindMenus() {
   });
 
   bindTrayClose("appMenuSheet", "closeAppMenuSheet");
-  bindTrayClose("utilitiesMenuSheet", "closeUtilitiesMenuSheet");
-
-  // Transition cleanly from Menu tray to Utilities tray so no tray lingers behind it.
-  bindMenuTrayButton("menuUtilitiesBtn", "utilitiesMenuSheet", {
-    guard: () => activeRoute.type !== "ws",
-    beforeOpen: () => closeTray("appMenuSheet"),
-    returnFocusEl: $("menuBtn"),
-  });
 
   $("menuStatsBtn").addEventListener("click", () => {
     closeAllTrays();

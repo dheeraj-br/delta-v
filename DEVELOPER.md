@@ -260,7 +260,7 @@ Invalid, malformed (`URIError`), or stale IDs fall back cleanly to their parent 
 - `initViewportKeyboardHandler()` tracks `window.visualViewport` (`--vv-height`, `--vv-offset-top`) so sheets and the centered `.toast` stay aligned above mobile virtual keyboards.
 
 ### Utility Views & Shared Trays
-- **Utilities Menu (`#utilitiesMenuSheet`):** Houses links to Habit chains, Countdowns, Todo list stats, Workspaces, and Memento mori, while `#listView`'s header provides direct `+` (Add task), Reorder layout toggle, and `⋮` Menu access (plus `← Back`, Rename, and Delete in workspace scope).
+- **Main Menu (`#appMenuSheet`):** Directly houses icon-prefixed links to Habit chains, Countdowns, Todo list stats, Workspaces, and Memento mori alongside Export app data, Import backup, and the App data storage indicator, while `#listView`'s header provides direct `+` (Add task), Reorder layout toggle, and `⋮` Menu access (plus `← Back`, Rename, and Delete in workspace scope).
 - **`#itemFormSheet` (`js/sheets/taskSheet.js`):** Single `MODE_CONFIG`-driven tray for `add-task`, `add-sub`, `edit-task`, and `edit-sub`.
 - **`#countdownFormSheet` (`js/sheets/countdownSheet.js`):** Add/edit countdown form using `#textPopoutSheet` for event names and dark-themed `datetime-local` for target date & time.
 - **`#textPopoutSheet` (`js/sheets/modalSheets.js`):** Shared expandable editor for names, descriptions, comments, workspaces, and habit chains.

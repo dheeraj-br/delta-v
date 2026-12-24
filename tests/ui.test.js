@@ -89,7 +89,7 @@ function makeFakeElement(extra = {}) {
   };
 }
 
-test("index.html puts Add/Reorder/Workspace actions in header, utilities in a separate tray, and removes workspaceDetailView", () => {
+test("index.html puts Add/Reorder/Workspace actions in header, flattens utilities into main menu with icons, and removes workspaceDetailView", () => {
   const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
 
   // Header controls on #listView
@@ -110,10 +110,13 @@ test("index.html puts Add/Reorder/Workspace actions in header, utilities in a se
   }
   assert.match(listHeaderHtml, /id="listReorderBtn"[\s\S]*?aria-pressed="false"/);
 
-  // Old menu buttons and intermediate workspace detail view removed
+  // Old menu buttons, utilities submenu, and intermediate workspace detail view removed
   for (const removedId of [
     "menuAddBtn",
     "menuReorderBtn",
+    "menuUtilitiesBtn",
+    "utilitiesMenuSheet",
+    "closeUtilitiesMenuSheet",
     "workspaceDetailView",
     "workspaceOpenBtn",
     "workspaceRenameBtn",
@@ -122,30 +125,37 @@ test("index.html puts Add/Reorder/Workspace actions in header, utilities in a se
     assert.equal(html.includes(`id="${removedId}"`), false, `Unexpected #${removedId} in index.html`);
   }
 
-  // #appMenuSheet has Utilities + Export/Import, while #utilitiesMenuSheet holds the 5 utility views
+  // #appMenuSheet directly holds the 5 utility views + Export/Import, each with a prepended icon
   const appMenuStart = html.indexOf('id="appMenuSheet"');
-  const utilitiesMenuStart = html.indexOf('id="utilitiesMenuSheet"');
   const detailMenuStart = html.indexOf('id="detailMenuSheet"');
-  assert.ok(appMenuStart !== -1 && utilitiesMenuStart !== -1 && detailMenuStart !== -1);
-  assert.ok(appMenuStart < utilitiesMenuStart && utilitiesMenuStart < detailMenuStart);
+  assert.ok(appMenuStart !== -1 && detailMenuStart !== -1);
+  assert.ok(appMenuStart < detailMenuStart);
 
-  const appMenuHtml = html.slice(appMenuStart, utilitiesMenuStart);
-  const utilitiesMenuHtml = html.slice(utilitiesMenuStart, detailMenuStart);
+  const appMenuHtml = html.slice(appMenuStart, detailMenuStart);
+  const expectedItems = [
+    ["menuHabitChainsBtn", "Habit chains"],
+    ["menuCountdownsBtn", "Countdowns"],
+    ["menuStatsBtn", "Todo list stats"],
+    ["menuWorkspacesBtn", "Workspaces"],
+    ["menuMementoBtn", "Memento mori"],
+    ["menuExportBtn", "Export app data"],
+    ["menuImportBtn", "Import backup"],
+  ];
 
-  assert.ok(appMenuHtml.includes('id="menuUtilitiesBtn"'));
-  assert.ok(appMenuHtml.includes('id="menuExportBtn"'));
-  assert.ok(appMenuHtml.includes('id="menuImportBtn"'));
-  for (const utilityId of [
-    "menuHabitChainsBtn",
-    "menuCountdownsBtn",
-    "menuStatsBtn",
-    "menuWorkspacesBtn",
-    "menuMementoBtn",
-  ]) {
-    assert.equal(appMenuHtml.includes(`id="${utilityId}"`), false, `#${utilityId} should not be in #appMenuSheet`);
-    assert.ok(utilitiesMenuHtml.includes(`id="${utilityId}"`), `Missing #${utilityId} in #utilitiesMenuSheet`);
+  let prevIdx = -1;
+  for (const [id, label] of expectedItems) {
+    const idx = appMenuHtml.indexOf(`id="${id}"`);
+    assert.ok(idx !== -1, `Missing #${id} in #appMenuSheet`);
+    assert.ok(idx > prevIdx, `Expected #${id} after previous menu item`);
+    prevIdx = idx;
+    assert.match(
+      appMenuHtml,
+      new RegExp(
+        `id="${id}"[\\s\\S]*?>\\s*<svg\\b[^>]*class="sheet-menu-item-icon"[\\s\\S]*?<\\/svg>\\s*<span>${label}<\\/span>\\s*<\\/button>`,
+      ),
+      `Expected prepended icon before label for #${id}`,
+    );
   }
-  assert.ok(utilitiesMenuHtml.includes('id="closeUtilitiesMenuSheet"'));
 });
 
 test("renderTaskList empty prompt instructs tapping + in header", () => {
@@ -191,8 +201,8 @@ test("trayManager manages occlusion, inert/aria-hidden, returnFocusEl transition
 
   const byId = new Map([
     ["menuBtn", menuBtn],
-    ["appMenuSheet", trayA],
-    ["utilitiesMenuSheet", trayB],
+    ["itemFormSheet", trayA],
+    ["textPopoutSheet", trayB],
   ]);
 
   globalThis.document = {
@@ -204,34 +214,34 @@ test("trayManager manages occlusion, inert/aria-hidden, returnFocusEl transition
 
   try {
     // 1. Stacked open occludes lower tray and sets inert/aria-hidden on it
-    openTray("appMenuSheet");
-    assert.equal(isTrayOpen("appMenuSheet"), true);
+    openTray("itemFormSheet");
+    assert.equal(isTrayOpen("itemFormSheet"), true);
     assert.equal(trayA.classList.contains("hidden"), false);
     assert.equal(trayA.classList.contains("tray-occluded"), false);
     assert.equal(appEl.inert, true);
 
-    openTray("utilitiesMenuSheet");
-    assert.equal(isTrayOpen("utilitiesMenuSheet"), true);
+    openTray("textPopoutSheet");
+    assert.equal(isTrayOpen("textPopoutSheet"), true);
     assert.equal(trayA.classList.contains("tray-occluded"), true);
     assert.equal(trayA.inert, true);
     assert.equal(trayA.getAttribute("aria-hidden"), "true");
     assert.equal(trayB.classList.contains("tray-occluded"), false);
 
     // 2. Closing upper tray restores lower tray and focuses it when trigger wasn't inside it
-    closeTray("utilitiesMenuSheet");
-    assert.equal(isTrayOpen("utilitiesMenuSheet"), false);
+    closeTray("textPopoutSheet");
+    assert.equal(isTrayOpen("textPopoutSheet"), false);
     assert.equal(trayA.classList.contains("tray-occluded"), false);
     assert.equal(trayA.inert, false);
     assert.equal(trayA.getAttribute("aria-hidden"), null);
     assert.equal(globalThis.document.activeElement, sheetA);
 
     // 3. Re-stacking and calling closeAllTrays closes everything and restores base trigger focus
-    openTray("utilitiesMenuSheet");
+    openTray("textPopoutSheet");
     let aClosed = false;
     let bClosed = false;
     closeAllTrays();
-    assert.equal(isTrayOpen("appMenuSheet"), false);
-    assert.equal(isTrayOpen("utilitiesMenuSheet"), false);
+    assert.equal(isTrayOpen("itemFormSheet"), false);
+    assert.equal(isTrayOpen("textPopoutSheet"), false);
     assert.equal(trayA.classList.contains("hidden"), true);
     assert.equal(trayB.classList.contains("hidden"), true);
     assert.equal(appEl.inert, false);
@@ -239,17 +249,17 @@ test("trayManager manages occlusion, inert/aria-hidden, returnFocusEl transition
     assert.equal(globalThis.document.activeElement, menuBtn);
 
     // 4. Transitioning from outgoing tray using returnFocusEl restores focus to #menuBtn
-    openTray("appMenuSheet", { onClose: () => (aClosed = true) });
-    closeTray("appMenuSheet");
-    openTray("utilitiesMenuSheet", {
+    openTray("itemFormSheet", { onClose: () => (aClosed = true) });
+    closeTray("itemFormSheet");
+    openTray("textPopoutSheet", {
       returnFocusEl: menuBtn,
       onClose: () => (bClosed = true),
     });
     assert.equal(aClosed, true);
-    assert.equal(isTrayOpen("appMenuSheet"), false);
-    assert.equal(isTrayOpen("utilitiesMenuSheet"), true);
+    assert.equal(isTrayOpen("itemFormSheet"), false);
+    assert.equal(isTrayOpen("textPopoutSheet"), true);
 
-    closeTray("utilitiesMenuSheet");
+    closeTray("textPopoutSheet");
     assert.equal(bClosed, true);
     assert.equal(appEl.inert, false);
     assert.equal(globalThis.document.activeElement, menuBtn);

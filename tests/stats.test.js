@@ -240,17 +240,27 @@ test("shouldShowMonthlyLabel spaces narrow-screen x-axis ticks cleanly around to
   assert.equal(shouldShowMonthlyLabel(19, 18, 22, 380), true);
 });
 
-test("index.html places 'Todo list stats' inside utilities tray and defines statsView elements", () => {
+test("index.html places 'Todo list stats' inside main menu with leading icon and defines statsView elements", () => {
   const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
-  const utilitiesTrayIdx = html.indexOf('id="utilitiesMenuSheet"');
+  const appMenuStart = html.indexOf('id="appMenuSheet"');
+  const detailMenuStart = html.indexOf('id="detailMenuSheet"');
   const statsBtnIdx = html.indexOf('id="menuStatsBtn"');
   const workspacesBtnIdx = html.indexOf('id="menuWorkspacesBtn"');
 
-  assert.ok(utilitiesTrayIdx !== -1 && statsBtnIdx !== -1 && workspacesBtnIdx !== -1);
-  assert.ok(utilitiesTrayIdx < statsBtnIdx && statsBtnIdx < workspacesBtnIdx);
+  assert.ok(
+    appMenuStart !== -1 &&
+      detailMenuStart !== -1 &&
+      statsBtnIdx !== -1 &&
+      workspacesBtnIdx !== -1,
+  );
+  assert.ok(
+    appMenuStart < statsBtnIdx &&
+      statsBtnIdx < workspacesBtnIdx &&
+      workspacesBtnIdx < detailMenuStart,
+  );
   assert.match(
     html,
-    /id="menuStatsBtn"[\s\S]*?>\s*<span>Todo list stats<\/span>\s*<\/button>/,
+    /id="menuStatsBtn"[\s\S]*?>\s*<svg\b[\s\S]*?<\/svg>\s*<span>Todo list stats<\/span>\s*<\/button>/,
   );
 
   for (const id of [

@@ -3259,6 +3259,13 @@ body.is-dragging {
     opacity 0.15s;
 }
 
+.sheet-menu-item-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
 .sheet-menu-item .chev {
   margin-left: auto;
   color: var(--muted);
