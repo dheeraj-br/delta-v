@@ -1146,9 +1146,9 @@ body.is-dragging {
 }
 
 .task.done > .task-main .due,
-.task.done > .task-main .desc-dot,
+.task.done > .task-main .item-note-icon,
 .subtask.done .due,
-.subtask.done .desc-dot {
+.subtask.done .item-note-icon {
   opacity: 0.65;
 }
 
@@ -1184,13 +1184,21 @@ body.is-dragging {
   box-shadow: 0 0 8px color-mix(in srgb, var(--status-color) 35%, transparent);
 }
 
-.desc-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--blue);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--blue) 75%, transparent);
+.item-note-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
   flex-shrink: 0;
+  line-height: 1;
+}
+
+.item-note-icon.has-note {
+  color: var(--text);
+}
+
+.item-note-icon.no-note {
+  color: var(--muted);
 }
 
 /* Subtask indentation, controls, and add-subtask trigger */

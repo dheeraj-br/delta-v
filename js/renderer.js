@@ -22,6 +22,10 @@ import {
 const CHEVRON_ICON =
   '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
 
+function commentIconSVG(filled) {
+  return `<svg width="13" height="13" viewBox="0 0 24 24" fill="${filled ? "currentColor" : "none"}" stroke="currentColor" stroke-width="${filled ? "1.6" : "2"}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`;
+}
+
 /**
  * Build the leading control for a task or subtask row:
  * - Normal mode: interactive completion checkbox.
@@ -38,27 +42,27 @@ function leadingControlHTML({ kind, item, locked }) {
   return `<button class="drag-handle ${handleClass}" type="button" aria-keyshortcuts="ArrowUp ArrowDown" aria-label="Move or reorder ${esc(item.title)}">${DRAG_HANDLE_ICON}</button>`;
 }
 
-/** Build the footer row showing an optional indicator dot, countdown summary, and status pill. */
+/** Build the footer row showing the status pill, comment/description icon, and countdown/date text. */
 function timeFooterHTML(item, nowMs = Date.now()) {
   const hasDesc = Boolean(item?.description);
   const hasComments = Array.isArray(item?.comments) && item.comments.length > 0;
+  const hasNote = hasDesc || hasComments;
   const indicatorLabel =
     hasDesc && hasComments
       ? "Has description and comments"
       : hasDesc
         ? "Has description"
-        : "Has comments";
-  const dotHTML =
-    hasDesc || hasComments
-      ? `<span class="desc-dot" role="img" title="${indicatorLabel}" aria-label="${indicatorLabel}"></span>`
-      : "";
+        : hasComments
+          ? "Has comments"
+          : "No description or comments";
+  const noteIconHTML = `<span class="item-note-icon ${hasNote ? "has-note" : "no-note"}" role="img" title="${indicatorLabel}" aria-label="${indicatorLabel}">${commentIconSVG(hasNote)}</span>`;
   const countdown = getTaskCountdown(item, nowMs);
   const meta = getTaskStatusMeta(item?.status, item?.done);
   const stateClass = COUNTDOWN_STATE_CLASSES[countdown.state];
   const dueClassAttr = stateClass ? `due ${stateClass}` : "due";
 
   const pillHTML = `<span class="task-status-pill is-${esc(meta.key)}" role="img" title="${esc(`Status: ${meta.label}`)}" aria-label="${esc(`Status: ${meta.label}`)}"></span>`;
-  return `${dotHTML}<span class="${dueClassAttr}">${esc(countdown.label)}</span>${pillHTML}`;
+  return `${pillHTML}${noteIconHTML}<span class="${dueClassAttr}">${esc(countdown.label)}</span>`;
 }
 
 /** Build the HTML markup for a single task and its subtasks. */
