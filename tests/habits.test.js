@@ -192,14 +192,23 @@ test("index.html places 'Habit chains' inside main menu with leading icon and om
     /id="menuHabitChainsBtn"[\s\S]*?>\s*<svg\b[\s\S]*?<\/svg>\s*<span>Habit chains<\/span>\s*<\/button>/,
   );
 
+  for (const removedId of [
+    "habitsMenuBtn",
+    "habitsMenuSheet",
+    "closeHabitsMenuSheet",
+  ]) {
+    assert.equal(
+      html.includes(`id="${removedId}"`),
+      false,
+      `Unexpected #${removedId} in index.html`,
+    );
+  }
+
   for (const id of [
     "habitsView",
     "habitsBackBtn",
-    "habitsMenuBtn",
-    "habitsList",
-    "habitsMenuSheet",
-    "closeHabitsMenuSheet",
     "habitsAddBtn",
+    "habitsList",
     "habitDetailView",
     "habitDetailBackBtn",
     "habitDetailMenuBtn",
@@ -221,13 +230,16 @@ test("renderHabitList and dedicated habit tracker isolate each habit, block futu
 
   const listContainer = { innerHTML: "" };
   renderHabitList(listContainer);
-  assert.match(listContainer.innerHTML, /No habit chains yet/);
+  assert.match(listContainer.innerHTML, /No habit chains yet\. Tap <strong>\+<\/strong>/);
 
   const habitA = createHabit({ name: "Read <20> pages" }).habit;
   const habitB = createHabit({ name: "Workout" }).habit;
   renderHabitList(listContainer);
   assert.match(listContainer.innerHTML, /Read &lt;20&gt; pages/);
   assert.match(listContainer.innerHTML, /Workout/);
+  assert.match(listContainer.innerHTML, /class="workspace-card habit-card"/);
+  assert.match(listContainer.innerHTML, /class="workspace-card-open"/);
+  assert.match(listContainer.innerHTML, /class="drag-handle card-drag-handle habit-drag-handle"/);
 
   const now = new Date();
   const todayStr = isoDate(now);

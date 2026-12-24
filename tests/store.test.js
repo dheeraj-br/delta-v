@@ -54,6 +54,8 @@ import {
   moveTask,
   promoteSubtaskToTask,
   reorderCountdowns,
+  reorderHabits,
+  reorderWorkspaces,
   setActiveWorkspace,
   setReorderMode,
   setSubtaskStatus,
@@ -266,7 +268,23 @@ test("workspaces CRUD, normalization, backup compatibility, and rollback", () =>
   storage.setFailKey(WORKSPACES_STORAGE_KEY);
   assert.equal(createWorkspace({ name: "Rollback" }).ok, false);
   assert.equal(getWorkspaces().length, 3);
+  const prevWsOrder = getWorkspaces().map((w) => w.id);
+  assert.equal(reorderWorkspaces([...prevWsOrder].reverse()).ok, false);
+  assert.deepEqual(
+    getWorkspaces().map((w) => w.id),
+    prevWsOrder,
+  );
   storage.setFailKey(null);
+
+  // Reorder workspaces persists valid order and rejects malformed ID lists.
+  const reversedWsOrder = [...prevWsOrder].reverse();
+  assert.equal(reorderWorkspaces(["missing-id"]).ok, false);
+  assert.equal(reorderWorkspaces([prevWsOrder[0], prevWsOrder[0], prevWsOrder[1]]).ok, false);
+  assert.equal(reorderWorkspaces(reversedWsOrder).ok, true);
+  assert.deepEqual(
+    getWorkspaces().map((w) => w.id),
+    reversedWsOrder,
+  );
 
   assert.equal(deleteWorkspace("missing-id").ok, false);
   assert.equal(deleteWorkspace(created.workspace.id).ok, true);
@@ -503,7 +521,23 @@ test("habit chains CRUD, normalization, status cycling, backup compatibility, an
   assert.equal(getHabits().length, 3);
   assert.equal(cycleHabitDayStatus(created.habit.id, today).ok, false);
   assert.equal(getHabitById(created.habit.id).done[today], "done");
+  const prevHabitOrder = getHabits().map((h) => h.id);
+  assert.equal(reorderHabits([...prevHabitOrder].reverse()).ok, false);
+  assert.deepEqual(
+    getHabits().map((h) => h.id),
+    prevHabitOrder,
+  );
   storage.setFailKey(null);
+
+  // Reorder habit chains persists valid order and rejects malformed ID lists.
+  const reversedHabitOrder = [...prevHabitOrder].reverse();
+  assert.equal(reorderHabits(["missing-id"]).ok, false);
+  assert.equal(reorderHabits([prevHabitOrder[0], prevHabitOrder[0], prevHabitOrder[1]]).ok, false);
+  assert.equal(reorderHabits(reversedHabitOrder).ok, true);
+  assert.deepEqual(
+    getHabits().map((h) => h.id),
+    reversedHabitOrder,
+  );
 
   assert.equal(deleteHabit("missing-id").ok, false);
   assert.equal(deleteHabit(created.habit.id).ok, true);

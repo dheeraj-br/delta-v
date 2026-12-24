@@ -18,8 +18,10 @@ import {
   promoteSubtaskToTask,
   reorderCategories,
   reorderCountdowns,
+  reorderHabits,
   reorderSubtasks,
   reorderTasksInCategory,
+  reorderWorkspaces,
 } from "./store.js";
 
 /** Compute the insertion index for `clientY` inside a list of sibling elements. */
@@ -51,12 +53,14 @@ function placeIndicator(indicatorEl, container, siblings, index) {
 
   const containerRect = anchorEl.getBoundingClientRect();
   const isEmptyAddSub = anchorEl.classList.contains("add-sub");
-  const isCountdownList = container.id === "countdownsList";
+  const isCardList =
+    container.id === "countdownsList" ||
+    container.classList.contains("workspace-list");
   const taskRect = isEmptyAddSub
     ? anchorEl.closest(".task")?.getBoundingClientRect()
     : null;
   const firstCardRect =
-    isCountdownList && siblings[0] ? siblings[0].getBoundingClientRect() : null;
+    isCardList && siblings[0] ? siblings[0].getBoundingClientRect() : null;
 
   let top;
   if (isHiddenTimeline) {
@@ -65,7 +69,7 @@ function placeIndicator(indicatorEl, container, siblings, index) {
     top = containerRect.top - 2;
   } else if (siblings.length === 0) {
     top = containerRect.top + Math.min(12, containerRect.height / 2);
-  } else if (isCountdownList) {
+  } else if (isCardList) {
     if (index >= siblings.length) {
       top = siblings[siblings.length - 1].getBoundingClientRect().bottom + 4;
     } else if (index === 0) {
@@ -572,28 +576,33 @@ export function initDragManager(listEl, onRender) {
 }
 
 /**
- * Initialize pointer drag-and-drop and keyboard reordering for `#countdownsList`.
+ * Initialize pointer drag-and-drop and keyboard reordering for a flat vertical card list.
  * Returns `{ cancelActiveDrag, handleKeyboardReorder }`.
  */
-export function initCountdownDragManager(listEl, onRender) {
+function createCardListDragManager(
+  listEl,
+  onRender,
+  { kind, cardClass, handleClass, datasetKey, dataAttr, onReorder },
+) {
+  const cardSelector = `.${cardClass}`;
   const { cancelActiveDrag } = createDragController({
     listEl,
     canDrag: () => true,
     extractDrag: (handle) => {
-      if (!handle.classList.contains("countdown-drag-handle")) return null;
-      const cardEl = handle.closest(".countdown-card");
-      const countdownId = cardEl?.dataset.countdownId;
-      if (!cardEl || !countdownId) return null;
+      if (!handle.classList.contains(handleClass)) return null;
+      const cardEl = handle.closest(cardSelector);
+      const itemId = cardEl?.dataset[datasetKey];
+      if (!cardEl || !itemId) return null;
       return {
-        kind: "countdown",
+        kind,
         itemEl: cardEl,
-        itemId: countdownId,
+        itemId,
       };
     },
     resolveDrop: (drag, _clientX, clientY, container) => {
-      const siblings = [...container.querySelectorAll(":scope > .countdown-card")].filter(
-        (node) => node !== drag.itemEl,
-      );
+      const siblings = [
+        ...container.querySelectorAll(`:scope > ${cardSelector}`),
+      ].filter((node) => node !== drag.itemEl);
       return {
         container,
         siblings,
@@ -602,29 +611,29 @@ export function initCountdownDragManager(listEl, onRender) {
     },
     commitDrop: (drag, drop) => {
       const ids = drop.siblings
-        .map((el) => el.dataset.countdownId)
+        .map((el) => el.dataset[datasetKey])
         .filter(Boolean);
       ids.splice(drop.index, 0, drag.itemId);
-      return reorderCountdowns(ids);
+      return onReorder(ids);
     },
     onRender,
   });
 
-  /** Move a countdown card up/down by one slot via keyboard arrow keys. */
+  /** Move a card up/down by one slot via keyboard arrow keys. */
   function handleKeyboardReorder(handle, dir) {
-    if (!handle.classList.contains("countdown-drag-handle")) return;
-    const cardEl = handle.closest(".countdown-card");
+    if (!handle.classList.contains(handleClass)) return;
+    const cardEl = handle.closest(cardSelector);
     if (!cardEl) return;
 
-    const siblings = [...listEl.querySelectorAll(":scope > .countdown-card")];
-    const ids = siblings.map((el) => el.dataset.countdownId).filter(Boolean);
-    const id = cardEl.dataset.countdownId;
+    const siblings = [...listEl.querySelectorAll(`:scope > ${cardSelector}`)];
+    const ids = siblings.map((el) => el.dataset[datasetKey]).filter(Boolean);
+    const id = cardEl.dataset[datasetKey];
     const idx = ids.indexOf(id);
     const nextIdx = idx + dir;
     if (idx === -1 || nextIdx < 0 || nextIdx >= ids.length) return;
 
     [ids[idx], ids[nextIdx]] = [ids[nextIdx], ids[idx]];
-    const res = reorderCountdowns(ids);
+    const res = onReorder(ids);
     if (!res.ok) {
       toast(res.error);
       return;
@@ -633,7 +642,7 @@ export function initCountdownDragManager(listEl, onRender) {
     onRender();
     listEl
       .querySelector(
-        `.countdown-card[data-countdown-id="${CSS.escape(id)}"] .countdown-drag-handle`,
+        `${cardSelector}[${dataAttr}="${CSS.escape(id)}"] .${handleClass}`,
       )
       ?.focus();
   }
@@ -642,4 +651,40 @@ export function initCountdownDragManager(listEl, onRender) {
     cancelActiveDrag,
     handleKeyboardReorder,
   };
+}
+
+/** Initialize pointer drag-and-drop and keyboard reordering for `#countdownsList`. */
+export function initCountdownDragManager(listEl, onRender) {
+  return createCardListDragManager(listEl, onRender, {
+    kind: "countdown",
+    cardClass: "countdown-card",
+    handleClass: "countdown-drag-handle",
+    datasetKey: "countdownId",
+    dataAttr: "data-countdown-id",
+    onReorder: reorderCountdowns,
+  });
+}
+
+/** Initialize pointer drag-and-drop and keyboard reordering for `#workspacesList`. */
+export function initWorkspaceDragManager(listEl, onRender) {
+  return createCardListDragManager(listEl, onRender, {
+    kind: "workspace",
+    cardClass: "workspace-card",
+    handleClass: "workspace-drag-handle",
+    datasetKey: "workspaceId",
+    dataAttr: "data-workspace-id",
+    onReorder: reorderWorkspaces,
+  });
+}
+
+/** Initialize pointer drag-and-drop and keyboard reordering for `#habitsList`. */
+export function initHabitDragManager(listEl, onRender) {
+  return createCardListDragManager(listEl, onRender, {
+    kind: "habit",
+    cardClass: "habit-card",
+    handleClass: "habit-drag-handle",
+    datasetKey: "habitId",
+    dataAttr: "data-habit-id",
+    onReorder: reorderHabits,
+  });
 }

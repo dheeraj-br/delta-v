@@ -268,7 +268,7 @@ Invalid, malformed (`URIError`), or stale IDs fall back cleanly to their parent 
 - **`#confirmSheet` (`js/sheets/modalSheets.js`):** Promise-based confirmation dialog (`askConfirm(message, okLabel)`).
 
 ### Pointer & Keyboard Reordering (`js/dragManager.js`)
-- Shared `createDragController` powers both main/workspace task reordering (`initDragManager`) and countdown card reordering (`initCountdownDragManager`).
+- Shared `createDragController` powers both main/workspace task reordering (`initDragManager`) and flat card-list reordering (`initCountdownDragManager`, `initWorkspaceDragManager`, `initHabitDragManager`).
 - Tracks single-pointer drags (`pointermove`/`pointerup`/`pointercancel`/`blur`), renders a floating `.drop-indicator`, auto-scrolls within the top/bottom 64px viewport edge, and supports `ArrowUp`/`ArrowDown` keyboard reordering with focus restoration.
 
 ---

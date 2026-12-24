@@ -309,13 +309,25 @@
           <div class="detail-top-actions">
             <button
               class="icon-btn"
-              id="workspacesMenuBtn"
+              id="workspacesAddBtn"
               type="button"
-              aria-label="Workspace options"
-              aria-haspopup="dialog"
-              aria-expanded="false"
+              aria-label="Add workspace"
+              title="Add workspace"
             >
-              ⋮
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
             </button>
           </div>
         </div>
@@ -331,13 +343,25 @@
           <div class="detail-top-actions">
             <button
               class="icon-btn"
-              id="habitsMenuBtn"
+              id="habitsAddBtn"
               type="button"
-              aria-label="Habit chains options"
-              aria-haspopup="dialog"
-              aria-expanded="false"
+              aria-label="Add habit chain"
+              title="Add habit chain"
             >
-              ⋮
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
             </button>
           </div>
         </div>
@@ -379,13 +403,25 @@
           <div class="detail-top-actions">
             <button
               class="icon-btn"
-              id="countdownsMenuBtn"
+              id="countdownsAddBtn"
               type="button"
-              aria-label="Countdowns options"
-              aria-haspopup="dialog"
-              aria-expanded="false"
+              aria-label="Add countdown"
+              title="Add countdown"
             >
-              ⋮
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
             </button>
           </div>
         </div>
@@ -747,60 +783,6 @@
       </div>
     </div>
 
-    <!-- Workspaces Header Menu Tray -->
-    <div class="sheet-backdrop hidden" id="workspacesMenuSheet">
-      <div
-        class="sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Workspace menu"
-      >
-        <div class="sheet-head">
-          <span class="sheet-title">Workspaces</span>
-          <button
-            class="btn sm ghost"
-            type="button"
-            id="closeWorkspacesMenuSheet"
-          >
-            Close
-          </button>
-        </div>
-        <div class="sheet-body">
-          <div class="sheet-menu-group">
-            <button class="sheet-menu-item" type="button" id="workspacesAddBtn">
-              <span>Add new workspace</span>
-            </button>
-          </div>
-        </div>
-        <div class="sheet-handle"></div>
-      </div>
-    </div>
-
-    <!-- Habit Chains Header Menu Tray -->
-    <div class="sheet-backdrop hidden" id="habitsMenuSheet">
-      <div
-        class="sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Habit chains menu"
-      >
-        <div class="sheet-head">
-          <span class="sheet-title">Habit chains</span>
-          <button class="btn sm ghost" type="button" id="closeHabitsMenuSheet">
-            Close
-          </button>
-        </div>
-        <div class="sheet-body">
-          <div class="sheet-menu-group">
-            <button class="sheet-menu-item" type="button" id="habitsAddBtn">
-              <span>Add new habit chain</span>
-            </button>
-          </div>
-        </div>
-        <div class="sheet-handle"></div>
-      </div>
-    </div>
-
     <!-- Dedicated Habit Tracker Menu Tray -->
     <div class="sheet-backdrop hidden" id="habitDetailMenuSheet">
       <div
@@ -830,35 +812,6 @@
               id="habitDeleteBtn"
             >
               <span>Delete habit chain</span>
-            </button>
-          </div>
-        </div>
-        <div class="sheet-handle"></div>
-      </div>
-    </div>
-
-    <!-- Countdowns Header Menu Tray -->
-    <div class="sheet-backdrop hidden" id="countdownsMenuSheet">
-      <div
-        class="sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Countdowns menu"
-      >
-        <div class="sheet-head">
-          <span class="sheet-title">Countdowns</span>
-          <button
-            class="btn sm ghost"
-            type="button"
-            id="closeCountdownsMenuSheet"
-          >
-            Close
-          </button>
-        </div>
-        <div class="sheet-body">
-          <div class="sheet-menu-group">
-            <button class="sheet-menu-item" type="button" id="countdownsAddBtn">
-              <span>Add countdown</span>
             </button>
           </div>
         </div>

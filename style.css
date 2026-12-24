@@ -1395,23 +1395,47 @@ body.is-dragging {
 }
 
 .workspace-card {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   width: 100%;
-  text-align: left;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 16px;
-  padding: 15px 16px;
+  padding-right: 12px;
   transition:
     background 0.12s,
     border-color 0.15s,
     transform 0.1s;
 }
 
-.workspace-card:active {
+.workspace-card:has(.workspace-card-open:active) {
   background: var(--surface2);
   border-color: var(--line-strong);
   transform: scale(0.99);
+}
+
+.workspace-card.dragging {
+  position: relative;
+  z-index: 15;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--surface2) 94%, transparent);
+  border-color: color-mix(in srgb, var(--blue) 48%, var(--line-strong));
+  box-shadow: 0 12px 30px #000b;
+}
+
+.workspace-card-open {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  padding: 15px 4px 15px 16px;
+  border-radius: 15px;
+}
+
+.workspace-card .card-drag-handle::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
 }
 
 .workspace-title {
@@ -1784,6 +1808,7 @@ body.is-dragging {
   flex-shrink: 0;
 }
 
+.card-drag-handle,
 .countdown-card-actions .countdown-drag-handle {
   width: 30px;
   height: 30px;
@@ -1800,6 +1825,8 @@ body.is-dragging {
   content: none;
 }
 
+.card-drag-handle:hover,
+.card-drag-handle:active,
 .countdown-card-actions .countdown-drag-handle:hover,
 .countdown-card-actions .countdown-drag-handle:active {
   color: var(--text);

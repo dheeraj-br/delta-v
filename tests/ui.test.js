@@ -10,7 +10,7 @@ import {
 } from "../js/app.js";
 import { UNCATEGORIZED_ID } from "../js/constants.js";
 import { dateLabel } from "../js/utils.js";
-import { renderTaskList } from "../js/renderer.js";
+import { renderTaskList, renderWorkspaceList } from "../js/renderer.js";
 import {
   initCategoryManager,
   openCategoryManager,
@@ -110,19 +110,45 @@ test("index.html puts Add/Reorder/Workspace actions in header, flattens utilitie
   }
   assert.match(listHeaderHtml, /id="listReorderBtn"[\s\S]*?aria-pressed="false"/);
 
-  // Old menu buttons, utilities submenu, and intermediate workspace detail view removed
+  // Old menu buttons, utilities/add submenu sheets, and intermediate workspace detail view removed
   for (const removedId of [
     "menuAddBtn",
     "menuReorderBtn",
     "menuUtilitiesBtn",
     "utilitiesMenuSheet",
     "closeUtilitiesMenuSheet",
+    "workspacesMenuBtn",
+    "workspacesMenuSheet",
+    "closeWorkspacesMenuSheet",
+    "habitsMenuBtn",
+    "habitsMenuSheet",
+    "closeHabitsMenuSheet",
+    "countdownsMenuBtn",
+    "countdownsMenuSheet",
+    "closeCountdownsMenuSheet",
     "workspaceDetailView",
     "workspaceOpenBtn",
     "workspaceRenameBtn",
     "workspaceDeleteBtn",
   ]) {
     assert.equal(html.includes(`id="${removedId}"`), false, `Unexpected #${removedId} in index.html`);
+  }
+
+  // Workspaces, Habit chains, and Countdowns headers expose direct + add buttons
+  for (const [viewId, addBtnId] of [
+    ["workspacesView", "workspacesAddBtn"],
+    ["habitsView", "habitsAddBtn"],
+    ["countdownsView", "countdownsAddBtn"],
+  ]) {
+    const viewStart = html.indexOf(`id="${viewId}"`);
+    const viewEnd = html.indexOf("</section>", viewStart);
+    assert.ok(viewStart !== -1 && viewEnd !== -1);
+    const viewHtml = html.slice(viewStart, viewEnd);
+    assert.match(
+      viewHtml,
+      new RegExp(`id="${addBtnId}"[\\s\\S]*?<svg\\b[\\s\\S]*?<\\/svg>`),
+      `Expected + SVG button #${addBtnId} inside #${viewId}`,
+    );
   }
 
   // #appMenuSheet directly holds the 5 utility views + Export/Import, each with a prepended icon
@@ -837,4 +863,28 @@ test("detailView places prev/next segmented controls in header with finger-frien
   } finally {
     globalThis.document = prevDoc;
   }
+});
+
+test("renderWorkspaceList renders direct + prompt when empty and reorderable cards with drag handles", () => {
+  globalThis.localStorage = createMemoryStorage();
+  setActiveWorkspace(null);
+  loadState();
+
+  const listEl = { innerHTML: "" };
+  renderWorkspaceList(listEl);
+  assert.match(listEl.innerHTML, /No workspaces yet\. Tap <strong>\+<\/strong>/);
+
+  createWorkspace({ name: "Alpha <Space>" });
+  createWorkspace({ name: "Beta" });
+  renderWorkspaceList(listEl);
+
+  assert.match(listEl.innerHTML, /Alpha &lt;Space&gt;/);
+  assert.match(listEl.innerHTML, /Beta/);
+  assert.match(listEl.innerHTML, /class="workspace-card"/);
+  assert.match(listEl.innerHTML, /class="workspace-card-open"/);
+  assert.match(
+    listEl.innerHTML,
+    /class="drag-handle card-drag-handle workspace-drag-handle"/,
+  );
+  assert.match(listEl.innerHTML, /aria-keyshortcuts="ArrowUp ArrowDown"/);
 });

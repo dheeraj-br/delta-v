@@ -2041,6 +2041,16 @@ export function deleteWorkspace(workspaceId) {
   return res;
 }
 
+/** Reorder workspaces and persist the updated sequence. */
+export function reorderWorkspaces(orderedWorkspaceIds) {
+  return commitWorkspacesMutation(() => {
+    const check = reorderByIds(workspaces, orderedWorkspaceIds);
+    if (!check.ok) return check;
+    workspaces = check.reordered;
+    return { ok: true };
+  });
+}
+
 /** Return a copy of the persisted Memento mori life parameters. */
 export function getMementoConfig() {
   return { ...mementoConfig };
@@ -2140,6 +2150,16 @@ export function deleteHabit(habitId) {
     if (habits.length === prevLen) {
       return { ok: false, error: "Habit chain was already deleted" };
     }
+    return { ok: true };
+  });
+}
+
+/** Reorder habit chains and persist the updated sequence. */
+export function reorderHabits(orderedHabitIds) {
+  return commitHabitsMutation(() => {
+    const check = reorderByIds(habits, orderedHabitIds);
+    if (!check.ok) return check;
+    habits = check.reordered;
     return { ok: true };
   });
 }

@@ -170,7 +170,7 @@ function renderAllCountdowns(nowMs = Date.now()) {
 
   if (!countdowns.length) {
     listEl.innerHTML =
-      '<div class="empty">No countdowns yet. Open <strong>⋮</strong> to add your first countdown.</div>';
+      '<div class="empty">No countdowns yet. Tap <strong>+</strong> to add your first countdown.</div>';
     return;
   }
 

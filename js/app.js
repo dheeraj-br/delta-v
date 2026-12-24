@@ -9,7 +9,12 @@ import {
   STORAGE_KEYS,
   TASK_STATUS_CYCLE,
 } from "./constants.js";
-import { initCountdownDragManager, initDragManager } from "./dragManager.js";
+import {
+  initCountdownDragManager,
+  initDragManager,
+  initHabitDragManager,
+  initWorkspaceDragManager,
+} from "./dragManager.js";
 import {
   activateCountdownsView,
   deactivateCountdownsView,
@@ -148,10 +153,7 @@ let activeRoute = makeRoute();
 const MENU_TRIGGER_IDS = [
   "menuBtn",
   "detailMenuBtn",
-  "workspacesMenuBtn",
-  "habitsMenuBtn",
   "habitDetailMenuBtn",
-  "countdownsMenuBtn",
   "mementoMenuBtn",
 ];
 
@@ -180,9 +182,13 @@ let selectedCountdownId = null;
 let deletingItem = false;
 let importingBackup = false;
 let cancelTaskDrag = () => {};
+let cancelWorkspaceDrag = () => {};
+let cancelHabitDrag = () => {};
 let cancelCountdownDrag = () => {};
 const cancelActiveDrag = () => {
   cancelTaskDrag();
+  cancelWorkspaceDrag();
+  cancelHabitDrag();
   cancelCountdownDrag();
 };
 let replyToCommentId = null;
@@ -1287,28 +1293,48 @@ function bindMenus() {
   });
 }
 
-/** Bind workspaces list navigation, menu tray, checkbox toggling, and rename/delete actions. */
+/** Bind ArrowUp/ArrowDown keyboard reordering on a card list container. */
+function bindCardListKeyboardReorder(listEl, handleSelector, dragManager) {
+  listEl?.addEventListener("keydown", (e) => {
+    const dragHandle = e.target.closest(handleSelector);
+    if (dragHandle && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      e.preventDefault();
+      dragManager.handleKeyboardReorder(
+        dragHandle,
+        e.key === "ArrowUp" ? -1 : 1,
+      );
+    }
+  });
+}
+
+/** Bind workspaces list navigation, add action, card reordering, and rename/delete actions. */
 function bindWorkspaceEvents() {
   const listEl = $("workspacesList");
+  const workspaceDragManager = initWorkspaceDragManager(listEl, () =>
+    renderWorkspaceList(listEl),
+  );
+  cancelWorkspaceDrag = workspaceDragManager.cancelActiveDrag;
 
   $("workspacesBackBtn").addEventListener("click", () => navigate(""));
 
-  bindMenuTrayButton("workspacesMenuBtn", "workspacesMenuSheet");
-
-  bindTrayClose("workspacesMenuSheet", "closeWorkspacesMenuSheet");
-
   $("workspacesAddBtn").addEventListener("click", () => {
-    closeTray("workspacesMenuSheet");
     openAddWorkspaceSheet();
   });
 
   listEl.addEventListener("click", (e) => {
-    const card = e.target.closest(".workspace-card");
+    const openBtn = e.target.closest(".workspace-card-open");
+    const card = openBtn?.closest(".workspace-card");
     const workspaceId = card?.dataset.workspaceId;
     if (workspaceId) {
       navigate(`#ws=${encodeURIComponent(workspaceId)}`);
     }
   });
+
+  bindCardListKeyboardReorder(
+    listEl,
+    ".workspace-drag-handle",
+    workspaceDragManager,
+  );
 
   $("wsRenameBtn").addEventListener("click", () => {
     if (activeRoute.type !== "ws" || !activeRoute.workspaceId) return;
@@ -1351,28 +1377,34 @@ function bindWorkspaceEvents() {
   });
 }
 
-/** Bind habit chains list navigation, menu tray, tracker card navigation, and rename/delete actions. */
+/** Bind habit chains list navigation, add action, card reordering, tracker card navigation, and rename/delete actions. */
 function bindHabitEvents() {
   const listEl = $("habitsList");
+  const habitDragManager = initHabitDragManager(listEl, () =>
+    renderHabitList(listEl),
+  );
+  cancelHabitDrag = habitDragManager.cancelActiveDrag;
 
   $("habitsBackBtn").addEventListener("click", () => navigate(""));
 
-  bindMenuTrayButton("habitsMenuBtn", "habitsMenuSheet");
-
-  bindTrayClose("habitsMenuSheet", "closeHabitsMenuSheet");
-
   $("habitsAddBtn").addEventListener("click", () => {
-    closeTray("habitsMenuSheet");
     openAddHabitSheet();
   });
 
   listEl.addEventListener("click", (e) => {
-    const card = e.target.closest(".habit-card");
+    const openBtn = e.target.closest(".workspace-card-open");
+    const card = openBtn?.closest(".habit-card");
     const habitId = card?.dataset.habitId;
     if (habitId) {
       navigate(`#habit=${encodeURIComponent(habitId)}`);
     }
   });
+
+  bindCardListKeyboardReorder(
+    listEl,
+    ".habit-drag-handle",
+    habitDragManager,
+  );
 
   $("habitDetailBackBtn").addEventListener("click", () => {
     navigate("#habits");
@@ -1439,13 +1471,9 @@ function bindCountdownEvents() {
 
   $("countdownsBackBtn").addEventListener("click", () => navigate(""));
 
-  bindMenuTrayButton("countdownsMenuBtn", "countdownsMenuSheet");
-
-  bindTrayClose("countdownsMenuSheet", "closeCountdownsMenuSheet");
   bindTrayClose("countdownActionsSheet", "closeCountdownActionsSheet");
 
   $("countdownsAddBtn").addEventListener("click", () => {
-    closeTray("countdownsMenuSheet");
     openAddCountdownSheet();
   });
 
@@ -1470,16 +1498,11 @@ function bindCountdownEvents() {
     if (card) openActionsForCard(card);
   });
 
-  listEl.addEventListener("keydown", (e) => {
-    const dragHandle = e.target.closest(".countdown-drag-handle");
-    if (dragHandle && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
-      e.preventDefault();
-      countdownDragManager.handleKeyboardReorder(
-        dragHandle,
-        e.key === "ArrowUp" ? -1 : 1,
-      );
-    }
-  });
+  bindCardListKeyboardReorder(
+    listEl,
+    ".countdown-drag-handle",
+    countdownDragManager,
+  );
 
   $("countdownEditBtn").addEventListener("click", () => {
     const countdownId = selectedCountdownId;

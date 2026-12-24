@@ -183,42 +183,55 @@ export function renderTaskList(container, nowMs = Date.now()) {
     .join("");
 }
 
-/** Render the list of workspaces as full-width bordered cards without checkboxes. */
-export function renderWorkspaceList(container) {
+function renderReorderableCardList(
+  container,
+  items,
+  { emptyMessage, cardClass, dataAttr, titleClass, handleClass },
+) {
   if (!container) return;
-  const workspaces = getWorkspaces();
 
-  if (!workspaces.length) {
-    container.innerHTML =
-      '<div class="empty">No workspaces yet. Open <strong>⋮</strong> to add your first workspace.</div>';
+  if (!items.length) {
+    container.innerHTML = `<div class="empty">${emptyMessage}</div>`;
     return;
   }
 
-  container.innerHTML = workspaces
+  container.innerHTML = items
     .map(
-      (workspace) => `<button class="workspace-card" type="button" data-workspace-id="${esc(workspace.id)}">
-        <div class="workspace-title">${esc(workspace.name)}</div>
-      </button>`,
+      (item) => `<article class="${cardClass}" ${dataAttr}="${esc(item.id)}">
+        <button class="workspace-card-open" type="button">
+          <div class="${titleClass}">${esc(item.name)}</div>
+        </button>
+        <button
+          class="drag-handle card-drag-handle ${handleClass}"
+          type="button"
+          aria-keyshortcuts="ArrowUp ArrowDown"
+          aria-label="${esc(`Reorder ${item.name}`)}"
+        >${DRAG_HANDLE_ICON}</button>
+      </article>`,
     )
     .join("");
 }
 
-/** Render the list of habit chains as full-width bordered cards matching workspaces. */
+/** Render the list of workspaces as reorderable cards. */
+export function renderWorkspaceList(container) {
+  renderReorderableCardList(container, getWorkspaces(), {
+    emptyMessage:
+      "No workspaces yet. Tap <strong>+</strong> to add your first workspace.",
+    cardClass: "workspace-card",
+    dataAttr: "data-workspace-id",
+    titleClass: "workspace-title",
+    handleClass: "workspace-drag-handle",
+  });
+}
+
+/** Render the list of habit chains as reorderable cards matching workspaces. */
 export function renderHabitList(container) {
-  if (!container) return;
-  const habits = getHabits();
-
-  if (!habits.length) {
-    container.innerHTML =
-      '<div class="empty">No habit chains yet. Open <strong>⋮</strong> to add your first habit chain.</div>';
-    return;
-  }
-
-  container.innerHTML = habits
-    .map(
-      (habit) => `<button class="workspace-card habit-card" type="button" data-habit-id="${esc(habit.id)}">
-        <div class="workspace-title habit-title">${esc(habit.name)}</div>
-      </button>`,
-    )
-    .join("");
+  renderReorderableCardList(container, getHabits(), {
+    emptyMessage:
+      "No habit chains yet. Tap <strong>+</strong> to add your first habit chain.",
+    cardClass: "workspace-card habit-card",
+    dataAttr: "data-habit-id",
+    titleClass: "workspace-title habit-title",
+    handleClass: "habit-drag-handle",
+  });
 }

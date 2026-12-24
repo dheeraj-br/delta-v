@@ -122,14 +122,23 @@ test("index.html places 'Countdowns' inside main menu with leading icon and defi
     /id="menuCountdownsBtn"[\s\S]*?>\s*<svg\b[\s\S]*?<\/svg>\s*<span>Countdowns<\/span>\s*<\/button>/,
   );
 
+  for (const removedId of [
+    "countdownsMenuBtn",
+    "countdownsMenuSheet",
+    "closeCountdownsMenuSheet",
+  ]) {
+    assert.equal(
+      html.includes(`id="${removedId}"`),
+      false,
+      `Unexpected #${removedId} in index.html`,
+    );
+  }
+
   for (const id of [
     "countdownsView",
     "countdownsBackBtn",
-    "countdownsMenuBtn",
-    "countdownsList",
-    "countdownsMenuSheet",
-    "closeCountdownsMenuSheet",
     "countdownsAddBtn",
+    "countdownsList",
     "countdownActionsSheet",
     "countdownActionsTitle",
     "closeCountdownActionsSheet",
