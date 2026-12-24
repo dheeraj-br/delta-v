@@ -570,6 +570,7 @@ export function initCategoryManager() {
       .closest(".cat-row-wrap")
       ?.querySelector(".cat-color-btn");
     if (btn) btn.style.background = e.target.value;
+    syncPaletteActiveState(e.target.closest(".cat-palette"), e.target.value);
   });
 
   $("catList").addEventListener("change", (e) => {

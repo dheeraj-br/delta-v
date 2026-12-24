@@ -91,6 +91,7 @@ test("formatCountdownDateTime and renderCountdownCardHTML format date+time and e
   assert.match(html, /class="drag-handle countdown-drag-handle"/);
   assert.match(html, /Reorder Launch &lt;Alpha&gt; &amp; &quot;Beta&quot;/);
   assert.match(html, /class="icon-btn countdown-card-menu-btn"/);
+  assert.match(html, /aria-expanded="false"/);
   assert.match(html, /Options for Launch &lt;Alpha&gt; &amp; &quot;Beta&quot;/);
   assert.match(html, /data-countdown-id="cd-1"/);
   assert.match(html, /Launch &lt;Alpha&gt; &amp; &quot;Beta&quot;/);
@@ -195,7 +196,16 @@ test("countdowns view lifecycle renders empty state, upcoming/past bands, and cl
 });
 
 test("countdown edit sheet prefills fields, normalizes datetime seconds, and updates store", () => {
-  globalThis.localStorage = createMemoryStorage();
+  const storage = createMemoryStorage();
+  let failSet = false;
+  globalThis.localStorage = {
+    getItem: (k) => storage.getItem(k),
+    setItem: (k, v) => {
+      if (failSet) throw new Error("quota exceeded");
+      storage.setItem(k, v);
+    },
+    removeItem: (k) => storage.removeItem(k),
+  };
   setActiveWorkspace(null);
   loadState();
 
@@ -206,26 +216,31 @@ test("countdown edit sheet prefills fields, normalizes datetime seconds, and upd
   assert.equal(created.ok, true);
 
   const listeners = new Map();
-  const makeEl = (extra = {}) => ({
-    textContent: "",
-    value: "",
-    classList: {
-      add: () => {},
-      remove: () => {},
-      toggle: () => {},
-      contains: () => false,
-    },
-    setAttribute: () => {},
-    hasAttribute: () => false,
-    closest: () => null,
-    focus: () => {},
-    addEventListener: (ev, fn) => listeners.set(ev, fn),
-    querySelector: () => makeEl(),
-    ...extra,
-  });
+  const makeEl = (extra = {}) => {
+    const classes = new Set();
+    return {
+      textContent: "",
+      value: "",
+      classList: {
+        add: (...names) => names.forEach((n) => classes.add(n)),
+        remove: (...names) => names.forEach((n) => classes.delete(n)),
+        toggle: (n, force) => (force ? classes.add(n) : classes.delete(n)),
+        contains: (n) => classes.has(n),
+      },
+      setAttribute: () => {},
+      hasAttribute: () => false,
+      closest: () => null,
+      focus: () => {},
+      addEventListener: (ev, fn) => listeners.set(ev, fn),
+      querySelector: () => makeEl(),
+      ...extra,
+    };
+  };
 
+  const formSheet = makeEl();
+  formSheet.classList.add("hidden");
   const elements = new Map([
-    ["countdownFormSheet", makeEl()],
+    ["countdownFormSheet", formSheet],
     ["closeCountdownFormSheet", makeEl()],
     ["countdownFormTitleBtn", makeEl()],
     ["saveCountdownFormBtn", makeEl()],
@@ -255,19 +270,28 @@ test("countdown edit sheet prefills fields, normalizes datetime seconds, and upd
     });
     const opened = openEditCountdownSheet(created.countdown.id);
     assert.equal(opened, true);
+    assert.equal(formSheet.classList.contains("hidden"), false);
     assert.equal(elements.get("countdownFormSheetTitle").textContent, "Edit countdown");
     assert.equal(elements.get("countdownFormTitlePreview").textContent, "Initial Event");
     assert.equal(elements.get("countdownFormDateInput").value, "2027-06-01T10:30");
     assert.equal(elements.get("saveCountdownFormBtn").textContent, "Save");
 
-    // Simulate browser returning seconds in datetime-local input value.
+    // Storage failure during edit keeps the form open so user changes are not discarded.
+    failSet = true;
     elements.get("countdownFormDateInput").value = "2028-02-15T18:45:00";
+    saveListeners.get("click")?.();
+    assert.equal(formSheet.classList.contains("hidden"), false);
+    assert.equal(changedCount, 0);
+
+    // Simulate browser returning seconds in datetime-local input value.
+    failSet = false;
     saveListeners.get("click")?.();
 
     const updated = getCountdownById(created.countdown.id);
     assert.equal(updated.title, "Initial Event");
     assert.equal(updated.targetAt, "2028-02-15T18:45");
     assert.equal(changedCount, 1);
+    assert.equal(formSheet.classList.contains("hidden"), true);
   } finally {
     globalThis.document = prevDoc;
     globalThis.HTMLElement = prevHTMLElement;

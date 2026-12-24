@@ -116,10 +116,9 @@ test("mementoView header uses an explicit-sized skull icon and capitalized white
   assert.ok(mementoHtml.includes('class="mori-skull"'));
   assert.match(mementoHtml, /class="mori-skull"[\s\S]*?width="18"[\s\S]*?height="18"/);
   assert.equal(mementoHtml.includes("mori-hourglass"), false);
-  assert.ok(
-    mementoHtml.includes(
-      '<span class="mori-brand-text">You\'ll never know when the timer ends</span>',
-    ),
+  assert.match(
+    mementoHtml,
+    /<span class="mori-brand-text"\s*>\s*You'll never know when the timer ends\s*<\/span\s*>/,
   );
 
   const brandBlock = css.match(/\.mori-brand\s*\{[\s\S]*?\}/)?.[0] || "";

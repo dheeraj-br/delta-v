@@ -212,6 +212,13 @@ export function parseTaskStatus(rawStatus) {
   return STATUS_ALIASES[normalized] || null;
 }
 
+/** Normalize a raw habit day status value (`"done" | "skipped" | "wont" | null`). */
+export function normalizeHabitStatus(val) {
+  if (val === true || val === "done") return "done";
+  if (val === "skipped" || val === "wont") return val;
+  return null;
+}
+
 /** Normalize a task/subtask status with fallback to the legacy boolean `done` flag. */
 export function normalizeTaskStatus(rawStatus, rawDone = false) {
   return parseTaskStatus(rawStatus) || (rawDone ? "done" : "todo");

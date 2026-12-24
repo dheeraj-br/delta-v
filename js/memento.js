@@ -88,8 +88,14 @@ export function pluralize(count, singular, plural = `${singular}s`) {
   return count === 1 ? singular : plural;
 }
 
+/** Return a random float uniformly distributed in `[min, max)`. */
 function randomBetween(min, max) {
   return min + Math.random() * (max - min);
+}
+
+/** Join mixed text/numeric metric parts into a single accessible label string. */
+function partsToText(parts) {
+  return parts.map((part) => (typeof part === "string" ? part : String(part.num))).join("");
 }
 
 /** Return the number of calendar days in a given zero-based month. */
@@ -261,13 +267,6 @@ export const MEMENTO_SCALES = Object.freeze([
             ? [{ num: remHours }, ` ${pluralize(remHours, "hour")} left`]
             : [{ num: `${remHours}h ${pad2(remMinutes)}m` }, " left"];
 
-      const leftLabel =
-        remHours === 0
-          ? `${remMinutes} ${pluralize(remMinutes, "min")} left`
-          : remMinutes === 0
-            ? `${remHours} ${pluralize(remHours, "hour")} left`
-            : `${remHours}h ${pad2(remMinutes)}m left`;
-
       const periodText = getDayPeriod(hour);
 
       return {
@@ -278,7 +277,7 @@ export const MEMENTO_SCALES = Object.freeze([
         elapsedParts,
         leftParts,
         periodText,
-        valueText: `${timeStr} hours gone, ${roundedPct}% elapsed, ${periodText}, ${leftLabel}`,
+        valueText: `${partsToText(elapsedParts)}, ${roundedPct}% elapsed, ${periodText}, ${partsToText(leftParts)}`,
       };
     },
   },
@@ -321,7 +320,7 @@ export const MEMENTO_SCALES = Object.freeze([
         elapsedParts,
         leftParts,
         periodText,
-        valueText: `${dayIndex} ${pluralize(dayIndex, "day")} gone, ${roundedPct}% elapsed, ${periodText}, ${remDays} ${pluralize(remDays, "day")} ${remHours} ${pluralize(remHours, "hour")} left`,
+        valueText: `${partsToText(elapsedParts)}, ${roundedPct}% elapsed, ${periodText}, ${partsToText(leftParts)}`,
       };
     },
   },
@@ -375,7 +374,7 @@ export const MEMENTO_SCALES = Object.freeze([
         elapsedParts,
         leftParts,
         periodText,
-        valueText: `${elapsedDaysCount} ${pluralize(elapsedDaysCount, "day")} gone, ${roundedPct}% elapsed, ${periodText}, ${remDays} ${pluralize(remDays, "day")} ${remHours} ${pluralize(remHours, "hour")} left`,
+        valueText: `${partsToText(elapsedParts)}, ${roundedPct}% elapsed, ${periodText}, ${partsToText(leftParts)}`,
       };
     },
   },
@@ -418,7 +417,7 @@ export const MEMENTO_SCALES = Object.freeze([
         elapsedParts,
         leftParts,
         periodText,
-        valueText: `${monthIndex} ${pluralize(monthIndex, "month")} gone, ${roundedPct}% elapsed, ${periodText}, ${remMonths} ${pluralize(remMonths, "month")} ${remDays} ${pluralize(remDays, "day")} left`,
+        valueText: `${partsToText(elapsedParts)}, ${roundedPct}% elapsed, ${periodText}, ${partsToText(leftParts)}`,
       };
     },
   },
@@ -480,7 +479,7 @@ export const MEMENTO_SCALES = Object.freeze([
         leftParts,
         periodText,
         isCritical: progressPct >= 90,
-        valueText: `${livedYears} ${pluralize(livedYears, "year")} gone, ${roundedPct}% elapsed, ${periodText}, ${remainingYears} ${pluralize(remainingYears, "year")} left`,
+        valueText: `${partsToText(elapsedParts)}, ${roundedPct}% elapsed, ${periodText}, ${partsToText(leftParts)}`,
       };
     },
   },
@@ -497,6 +496,7 @@ let isActive = false;
 let initialized = false;
 let setActivePresetId = () => {};
 
+/** Check whether the user prefers reduced motion via media query. */
 function prefersReducedMotion() {
   return (
     typeof window !== "undefined" &&
@@ -504,6 +504,7 @@ function prefersReducedMotion() {
   );
 }
 
+/** Cancel any queued two-frame entrance animation callbacks. */
 function cancelPendingAnimationFrames() {
   if (animFrameOuterId !== null) {
     cancelAnimationFrame(animFrameOuterId);
@@ -515,6 +516,7 @@ function cancelPendingAnimationFrames() {
   }
 }
 
+/** Remove transient omen glow and needle-easing CSS overrides from the life card. */
 function clearOmenVisuals() {
   if (!lifeCardRefs) return;
   delete lifeCardRefs.cardEl.dataset.omen;
@@ -522,6 +524,7 @@ function clearOmenVisuals() {
   lifeCardRefs.stageEl.style.removeProperty("--slide-ease");
 }
 
+/** Abort any running "Death at any moment" timer sequence. */
 function cancelDeathSequence() {
   if (deathSequenceTimerId !== null) {
     clearTimeout(deathSequenceTimerId);
@@ -530,12 +533,14 @@ function cancelDeathSequence() {
   clearOmenVisuals();
 }
 
+/** Restore the life card back to live "Now" tracking. */
 function resetLifePreset() {
   cancelDeathSequence();
   lifeOverridePct = null;
   setActivePresetId("now");
 }
 
+/** Render mixed plain-text and emphasized numeric segments inside a metric container. */
 function renderMetricParts(container, parts) {
   const fragment = document.createDocumentFragment();
   for (const part of parts) {
@@ -551,6 +556,7 @@ function renderMetricParts(container, parts) {
   container.replaceChildren(fragment);
 }
 
+/** Populate milestone tick labels below a ribbon track. */
 function populateMilestones(container, milestones) {
   const fragment = document.createDocumentFragment();
   for (const item of milestones) {
@@ -564,6 +570,7 @@ function populateMilestones(container, milestones) {
   container.replaceChildren(fragment);
 }
 
+/** Populate segmented slot dividers inside a ribbon track. */
 function populateGrid(container, slotCount, majorInterval) {
   const fragment = document.createDocumentFragment();
   for (let i = 0; i < slotCount; i++) {
@@ -575,6 +582,7 @@ function populateGrid(container, slotCount, majorInterval) {
   container.replaceChildren(fragment);
 }
 
+/** Construct DOM nodes and cached element references for a single timescale card. */
 function createCardElement(scale, index, config, now) {
   const cardEl = document.createElement("section");
   const titleId = `mori-scale-title-${scale.id}`;
@@ -677,6 +685,7 @@ function createCardElement(scale, index, config, now) {
   };
 }
 
+/** Build interactive percentage preset buttons and the randomized omen sequence for the Life card. */
 function buildLifePresets(onSelect) {
   const group = document.createElement("div");
   group.className = "mori-life-presets";
@@ -771,6 +780,7 @@ function buildLifePresets(onSelect) {
   return group;
 }
 
+/** Recompute and apply live timeline metrics across all mounted cards. */
 function renderAll(now, { animate = false } = {}) {
   if (!mountedCards) return;
   const config = getMementoConfig();
@@ -826,6 +836,7 @@ function renderAll(now, { animate = false } = {}) {
   }
 }
 
+/** Schedule the next live update just after the top of the upcoming minute. */
 function scheduleNextMinuteTick() {
   clearTimeout(tickTimerId);
   tickTimerId = null;
@@ -843,6 +854,7 @@ function scheduleNextMinuteTick() {
   }, msUntilNextMinute);
 }
 
+/** Populate life parameter inputs in `#mementoMenuSheet` from the persisted config. */
 function syncSettingsInputs() {
   const birthYearInput = $("moriBirthYearInput");
   const expectancyInput = $("moriExpectancyInput");
@@ -851,6 +863,7 @@ function syncSettingsInputs() {
   if (expectancyInput) expectancyInput.value = String(config.lifeExpectancy);
 }
 
+/** Wire `#mementoMenuSheet` parameter auto-save (ignoring partial mid-typing values) and back link. */
 function bindSettingsMenu({ onBackHome }) {
   const menuBtn = $("mementoMenuBtn");
   const birthYearInput = $("moriBirthYearInput");

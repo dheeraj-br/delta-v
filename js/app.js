@@ -127,6 +127,8 @@ import {
 
 const SYNC_STORAGE_KEYS = new Set(STORAGE_KEYS);
 
+/* ── Route Helpers & Shared Coordinator Guards ───────────────────────────── */
+
 /** Safely decode a URL hash segment, returning null on malformed percent-encoding. */
 function safeDecodeURIComponent(segment) {
   try {
@@ -195,6 +197,22 @@ let replyToCommentId = null;
 let animateCommentId = null;
 let animateLikeId = null;
 
+/** Guard destructive confirmation flows against concurrent triggers and stale route transitions. */
+async function withDeleteLock(confirmMessage, okLabel, isStillValid, onConfirm) {
+  if (deletingItem) return;
+  let confirmed = false;
+  deletingItem = true;
+  try {
+    confirmed = await askConfirm(confirmMessage, okLabel);
+  } finally {
+    deletingItem = false;
+  }
+  if (!confirmed || !isStillValid()) return;
+  onConfirm();
+}
+
+/* ── Global UI Sync & Backup ─────────────────────────────────────────────── */
+
 /** Sync the header "Reorder layout" icon toggle state with the store. */
 function syncReorderUI() {
   const btn = $("listReorderBtn");
@@ -226,6 +244,7 @@ function syncDataUsageUI() {
   fillEl.style.width = `${Math.min(100, (bytes / (5 * 1024 * 1024)) * 100)}%`;
 }
 
+/** Trigger a browser download containing a JSON backup of all app data. */
 function downloadBackup() {
   const blob = new Blob([JSON.stringify(exportState(), null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
@@ -237,6 +256,8 @@ function downloadBackup() {
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/* ── Detail View Rendering, Comments & Live List Refresh ─────────────────── */
 
 /** Sync the collapsible description preview toggle based on whether text exceeds 4 lines. */
 function syncDetailDescToggle() {
@@ -565,6 +586,7 @@ function renderDetailTime(timeEl, item) {
 
 let listCountdownTimerId = null;
 
+/** Return true when the main or workspace task list is currently visible in the foreground. */
 function isListViewActive() {
   return (
     (activeRoute.type === "list" || activeRoute.type === "ws") &&
@@ -572,6 +594,7 @@ function isListViewActive() {
   );
 }
 
+/** Cancel the active minute-aligned list countdown refresh timeout. */
 function stopListCountdownTick() {
   if (listCountdownTimerId !== null) {
     clearTimeout(listCountdownTimerId);
@@ -579,6 +602,7 @@ function stopListCountdownTick() {
   }
 }
 
+/** Schedule the next task list countdown label refresh shortly after the minute boundary. */
 function scheduleListCountdownTick() {
   stopListCountdownTick();
   if (typeof setTimeout !== "function" || !isListViewActive()) return;
@@ -595,6 +619,7 @@ function scheduleListCountdownTick() {
   listCountdownTimerId.unref?.();
 }
 
+/** Immediately sync visible list countdown labels and restart the minute ticker if active. */
 function syncRealtimeListRefresh() {
   if (!isListViewActive()) {
     stopListCountdownTick();
@@ -746,6 +771,8 @@ function renderDetailContent(
 
   renderDetailComments(item);
 }
+
+/* ── View Visibility & Hash Router ───────────────────────────────────────── */
 
 /** Show only the requested top-level view section. */
 function showView(viewId) {
@@ -1059,6 +1086,8 @@ function syncRoute() {
   window.scrollTo(0, 0);
 }
 
+/* ── Menu & Event Bindings ───────────────────────────────────────────────── */
+
 /** Bind header actions, main menu, and inner-page menu handlers. */
 function bindMenus() {
   // List header Back button (when inside an open workspace) returns to Workspaces list.
@@ -1266,30 +1295,24 @@ function bindMenus() {
     }
     if (!spec) return;
 
-    let confirmed = false;
-    deletingItem = true;
-    try {
-      confirmed = await askConfirm(spec.prompt, spec.okLabel);
-    } finally {
-      deletingItem = false;
-    }
-    if (!confirmed) return;
-    if (
-      activeRoute.type !== targetRoute.type ||
-      activeRoute.taskId !== targetRoute.taskId ||
-      activeRoute.subId !== targetRoute.subId ||
-      activeRoute.workspaceId !== targetRoute.workspaceId
-    ) {
-      return;
-    }
-
-    const res = spec.run();
-    if (!res.ok) {
-      toast(res.error);
-      return;
-    }
-    toast(spec.successMsg);
-    navigate(returnHash);
+    await withDeleteLock(
+      spec.prompt,
+      spec.okLabel,
+      () =>
+        activeRoute.type === targetRoute.type &&
+        activeRoute.taskId === targetRoute.taskId &&
+        activeRoute.subId === targetRoute.subId &&
+        activeRoute.workspaceId === targetRoute.workspaceId,
+      () => {
+        const res = spec.run();
+        if (!res.ok) {
+          toast(res.error);
+          return;
+        }
+        toast(spec.successMsg);
+        navigate(returnHash);
+      },
+    );
   });
 }
 
@@ -1342,9 +1365,7 @@ function bindWorkspaceEvents() {
   });
 
   $("wsDeleteBtn").addEventListener("click", async () => {
-    if (deletingItem || activeRoute.type !== "ws" || !activeRoute.workspaceId) {
-      return;
-    }
+    if (activeRoute.type !== "ws" || !activeRoute.workspaceId) return;
     const workspaceId = activeRoute.workspaceId;
     const workspace = getWorkspaceById(workspaceId);
     if (!workspace) {
@@ -1352,28 +1373,20 @@ function bindWorkspaceEvents() {
       return;
     }
 
-    let confirmed = false;
-    deletingItem = true;
-    try {
-      confirmed = await askConfirm(
-        `Delete workspace “${workspace.name}”?`,
-        "Delete workspace",
-      );
-    } finally {
-      deletingItem = false;
-    }
-    if (!confirmed) return;
-    if (activeRoute.type !== "ws" || activeRoute.workspaceId !== workspaceId) {
-      return;
-    }
-
-    const res = deleteWorkspace(workspaceId);
-    if (!res.ok) {
-      toast(res.error);
-      return;
-    }
-    toast("Workspace deleted");
-    navigate("#workspaces");
+    await withDeleteLock(
+      `Delete workspace “${workspace.name}”?`,
+      "Delete workspace",
+      () => activeRoute.type === "ws" && activeRoute.workspaceId === workspaceId,
+      () => {
+        const res = deleteWorkspace(workspaceId);
+        if (!res.ok) {
+          toast(res.error);
+          return;
+        }
+        toast("Workspace deleted");
+        navigate("#workspaces");
+      },
+    );
   });
 }
 
@@ -1424,9 +1437,7 @@ function bindHabitEvents() {
   });
 
   $("habitDeleteBtn").addEventListener("click", async () => {
-    if (deletingItem || activeRoute.type !== "habit" || !activeRoute.habitId) {
-      return;
-    }
+    if (activeRoute.type !== "habit" || !activeRoute.habitId) return;
     const habitId = activeRoute.habitId;
     const habit = getHabitById(habitId);
     closeTray("habitDetailMenuSheet");
@@ -1435,28 +1446,20 @@ function bindHabitEvents() {
       return;
     }
 
-    let confirmed = false;
-    deletingItem = true;
-    try {
-      confirmed = await askConfirm(
-        `Delete habit chain “${habit.name}”?`,
-        "Delete habit chain",
-      );
-    } finally {
-      deletingItem = false;
-    }
-    if (!confirmed) return;
-    if (activeRoute.type !== "habit" || activeRoute.habitId !== habitId) {
-      return;
-    }
-
-    const res = deleteHabit(habitId);
-    if (!res.ok) {
-      toast(res.error);
-      return;
-    }
-    toast("Habit chain deleted");
-    navigate("#habits");
+    await withDeleteLock(
+      `Delete habit chain “${habit.name}”?`,
+      "Delete habit chain",
+      () => activeRoute.type === "habit" && activeRoute.habitId === habitId,
+      () => {
+        const res = deleteHabit(habitId);
+        if (!res.ok) {
+          toast(res.error);
+          return;
+        }
+        toast("Habit chain deleted");
+        navigate("#habits");
+      },
+    );
   });
 }
 
@@ -1477,16 +1480,19 @@ function bindCountdownEvents() {
     openAddCountdownSheet();
   });
 
-  const openActionsForCard = (card) => {
+  const openActionsForCard = (card, menuBtn) => {
     const countdownId = card?.dataset.countdownId;
     const countdown = countdownId ? getCountdownById(countdownId) : null;
     if (!countdown) return;
     selectedCountdownId = countdownId;
     const titleEl = $("countdownActionsTitle");
     if (titleEl) titleEl.textContent = countdown.title;
+    menuBtn?.setAttribute("aria-expanded", "true");
     openTray("countdownActionsSheet", {
+      returnFocusEl: menuBtn || null,
       onClose: () => {
         selectedCountdownId = null;
+        menuBtn?.setAttribute("aria-expanded", "false");
       },
     });
   };
@@ -1495,7 +1501,7 @@ function bindCountdownEvents() {
     const menuBtn = e.target.closest(".countdown-card-menu-btn");
     if (!menuBtn) return;
     const card = menuBtn.closest(".countdown-card");
-    if (card) openActionsForCard(card);
+    if (card) openActionsForCard(card, menuBtn);
   });
 
   bindCardListKeyboardReorder(
@@ -1511,7 +1517,7 @@ function bindCountdownEvents() {
   });
 
   $("countdownDeleteBtn").addEventListener("click", async () => {
-    if (deletingItem || !selectedCountdownId) return;
+    if (!selectedCountdownId) return;
     const countdownId = selectedCountdownId;
     const countdown = getCountdownById(countdownId);
     closeTray("countdownActionsSheet");
@@ -1520,28 +1526,22 @@ function bindCountdownEvents() {
       return;
     }
 
-    let confirmed = false;
-    deletingItem = true;
-    try {
-      confirmed = await askConfirm(
-        `Delete countdown “${countdown.title}”?`,
-        "Delete countdown",
-      );
-    } finally {
-      deletingItem = false;
-    }
-    if (!confirmed) return;
-    if (activeRoute.type !== "countdowns") return;
-
-    const res = deleteCountdown(countdownId);
-    if (!res.ok) {
-      toast(res.error);
-      renderApp();
-      return;
-    }
-    selectedCountdownId = null;
-    toast("Countdown deleted");
-    renderApp();
+    await withDeleteLock(
+      `Delete countdown “${countdown.title}”?`,
+      "Delete countdown",
+      () => activeRoute.type === "countdowns",
+      () => {
+        const res = deleteCountdown(countdownId);
+        if (!res.ok) {
+          toast(res.error);
+          renderApp();
+          return;
+        }
+        selectedCountdownId = null;
+        toast("Countdown deleted");
+        renderApp();
+      },
+    );
   });
 }
 
@@ -1742,43 +1742,41 @@ function bindDetailComments() {
       }
 
       const targetWorkspaceId = activeRoute.workspaceId;
-      let confirmed = false;
-      deletingItem = true;
-      try {
-        confirmed = await askConfirm(confirmMessage, okLabel);
-      } finally {
-        deletingItem = false;
-      }
-      if (!confirmed) return;
-
-      // Guard against route changes while waiting on the confirmation dialog.
-      const currentTarget = getActiveDetailTarget();
-      if (
-        !currentTarget ||
-        currentTarget.taskId !== target.taskId ||
-        currentTarget.subId !== target.subId ||
-        activeRoute.workspaceId !== targetWorkspaceId
-      ) {
-        return;
-      }
-
-      const res = deleteItemComment({
-        ...target,
-        commentId,
-        parentCommentId: parentId || null,
-      });
-      if (!res.ok) {
-        toast(res.error);
-        return;
-      }
-      if (!parentId && replyToCommentId === commentId) {
-        cancelReply();
-      }
-      renderDetailComments(getActiveDetailItem());
-      toast(parentId ? "Reply deleted" : "Comment deleted");
+      await withDeleteLock(
+        confirmMessage,
+        okLabel,
+        () => {
+          // Guard against route changes while waiting on the confirmation dialog.
+          const currentTarget = getActiveDetailTarget();
+          return (
+            Boolean(currentTarget) &&
+            currentTarget.taskId === target.taskId &&
+            currentTarget.subId === target.subId &&
+            activeRoute.workspaceId === targetWorkspaceId
+          );
+        },
+        () => {
+          const res = deleteItemComment({
+            ...target,
+            commentId,
+            parentCommentId: parentId || null,
+          });
+          if (!res.ok) {
+            toast(res.error);
+            return;
+          }
+          if (!parentId && replyToCommentId === commentId) {
+            cancelReply();
+          }
+          renderDetailComments(getActiveDetailItem());
+          toast(parentId ? "Reply deleted" : "Comment deleted");
+        },
+      );
     }
   });
 }
+
+/* ── Application Bootstrap ───────────────────────────────────────────────── */
 
 /** Bootstrap the application once the DOM is ready. */
 export function startApp() {

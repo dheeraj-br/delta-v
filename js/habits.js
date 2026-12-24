@@ -6,7 +6,7 @@
 import { HABIT_DEFAULT_COLOR } from "./constants.js";
 import { toast } from "./sheets/modalSheets.js";
 import { cycleHabitDayStatus, getHabitById } from "./store.js";
-import { $, esc } from "./utils.js";
+import { $, esc, normalizeHabitStatus, pad2 } from "./utils.js";
 
 const MONTH_WEEKDAY_HEADERS = Object.freeze([
   "M",
@@ -56,7 +56,7 @@ let midnightTimerId = null;
 
 /** Format a local Date as `"YYYY-MM-DD"`. */
 export function isoDate(date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
 }
 
 /** Return a new local Date shifted by `n` calendar days. */
@@ -71,11 +71,7 @@ export function parseIsoDate(str) {
 }
 
 /** Normalize a stored day status value (`true` -> `"done"`). */
-export function normalizeNodeStatus(status) {
-  if (status === true || status === "done") return "done";
-  if (status === "skipped" || status === "wont") return status;
-  return null;
-}
+export const normalizeNodeStatus = normalizeHabitStatus;
 
 /** Return the 7 Monday–Sunday `"YYYY-MM-DD"` keys for `anchor`'s week. */
 export function weekDates(anchor) {
@@ -150,11 +146,27 @@ export function getMonthStatusCounts(done, anchor = new Date()) {
   };
 }
 
+/** Resolve the active fill color for a habit day status. */
 function getStatusColor(habitColor, status) {
   if (status === "done") return habitColor;
   return STATUS_META[status]?.color || null;
 }
 
+/** Compute left and right connector line colors when adjacent active days share the same status. */
+function getAdjacentLinkColors(habitColor, done, today, prevDate, status, nextDate) {
+  const nodeColor = getStatusColor(habitColor, status);
+  if (!nodeColor) return { leftColor: null, rightColor: null };
+  const prevStatus =
+    prevDate && prevDate <= today ? normalizeNodeStatus(done[prevDate]) : null;
+  const nextStatus =
+    nextDate && nextDate <= today ? normalizeNodeStatus(done[nextDate]) : null;
+  return {
+    leftColor: prevStatus === status ? nodeColor : null,
+    rightColor: nextStatus === status ? nodeColor : null,
+  };
+}
+
+/** Build inline fill/border/glow CSS declarations for a styled habit day node. */
 function getNodeInlineStyle(habitColor, status) {
   if (status === "done") {
     return `background:${habitColor};color:#020617;border-color:${habitColor};--node-glow:0 6px 18px -6px ${habitColor}99`;
@@ -166,11 +178,13 @@ function getNodeInlineStyle(habitColor, status) {
   return "";
 }
 
+/** Render a horizontal chain link stub connecting adjacent days of matching status. */
 function renderLinkHTML(sideClass, color) {
   if (!color) return "";
   return `<span class="habit-link ${sideClass}" style="background:${esc(color)};color:${esc(color)}" aria-hidden="true"></span>`;
 }
 
+/** Render a single interactive (or disabled future) calendar day node button. */
 function renderNodeButtonHTML({
   habitId,
   date,
@@ -203,6 +217,7 @@ function renderNodeButtonHTML({
   return `<button type="button" ${toggleAttrs} title="${esc(label)}" aria-label="${esc(`${date}: ${label}`)}" class="habit-chain-node ${sizeClass} ${statusClass} ${todayClass}"${styleAttr}>${dayNum}</button>`;
 }
 
+/** Render the Monday-first monthly habit calendar grid with intra-row chain connectors. */
 function renderMonthGridHTML(habit, done, today, anchor) {
   const habitColor = habit.color || HABIT_DEFAULT_COLOR;
   const headers = MONTH_WEEKDAY_HEADERS.map(
@@ -215,20 +230,18 @@ function renderMonthGridHTML(habit, done, today, anchor) {
       if (!date) return '<div class="habit-month-blank"></div>';
       const isFuture = date > today;
       const status = isFuture ? null : normalizeNodeStatus(done[date]);
-      const nodeColor = getStatusColor(habitColor, status);
+      // Suppress connectors across Sunday -> Monday row wraps so chains stay visually linear.
       const prevDate = i > 0 && i % 7 !== 0 ? cells[i - 1] : null;
       const nextDate =
         i < cells.length - 1 && i % 7 !== 6 ? cells[i + 1] : null;
-      const prevStatus =
-        prevDate && prevDate <= today
-          ? normalizeNodeStatus(done[prevDate])
-          : null;
-      const nextStatus =
-        nextDate && nextDate <= today
-          ? normalizeNodeStatus(done[nextDate])
-          : null;
-      const leftColor = nodeColor && prevStatus === status ? nodeColor : null;
-      const rightColor = nodeColor && nextStatus === status ? nodeColor : null;
+      const { leftColor, rightColor } = getAdjacentLinkColors(
+        habitColor,
+        done,
+        today,
+        prevDate,
+        status,
+        nextDate,
+      );
 
       return `<div class="habit-chain-cell is-month">
         ${renderLinkHTML("is-left", leftColor)}
@@ -250,6 +263,7 @@ function renderMonthGridHTML(habit, done, today, anchor) {
   return `<div class="habit-month-grid">${headers}${tiles}</div>`;
 }
 
+/** Render the current Monday–Sunday week strip with horizontal chain connectors. */
 function renderWeekGridHTML(habit, done, today, anchor) {
   const habitColor = habit.color || HABIT_DEFAULT_COLOR;
   const dates = weekDates(anchor);
@@ -258,17 +272,16 @@ function renderWeekGridHTML(habit, done, today, anchor) {
     .map((date, i) => {
       const isFuture = date > today;
       const status = isFuture ? null : normalizeNodeStatus(done[date]);
-      const nodeColor = getStatusColor(habitColor, status);
-      const prevStatus =
-        i > 0 && dates[i - 1] <= today
-          ? normalizeNodeStatus(done[dates[i - 1]])
-          : null;
-      const nextStatus =
-        i < 6 && dates[i + 1] <= today
-          ? normalizeNodeStatus(done[dates[i + 1]])
-          : null;
-      const leftColor = nodeColor && prevStatus === status ? nodeColor : null;
-      const rightColor = nodeColor && nextStatus === status ? nodeColor : null;
+      const prevDate = i > 0 ? dates[i - 1] : null;
+      const nextDate = i < 6 ? dates[i + 1] : null;
+      const { leftColor, rightColor } = getAdjacentLinkColors(
+        habitColor,
+        done,
+        today,
+        prevDate,
+        status,
+        nextDate,
+      );
 
       return `<div class="habit-week-col">
         <span class="habit-week-col-head">${WEEK_DAY_LABELS[i]}</span>
@@ -343,6 +356,7 @@ export function renderHabitTrackerHTML(habit, anchor = new Date()) {
   </section>`;
 }
 
+/** Cancel the pending midnight rollover timeout if scheduled. */
 function clearMidnightTimer() {
   if (midnightTimerId !== null) {
     clearTimeout(midnightTimerId);
@@ -350,6 +364,7 @@ function clearMidnightTimer() {
   }
 }
 
+/** Schedule an automatic re-render shortly after local midnight so "today" advances cleanly. */
 function scheduleMidnightRefresh() {
   clearMidnightTimer();
   if (!activeHabitId || typeof setTimeout !== "function") return;
@@ -376,6 +391,7 @@ function scheduleMidnightRefresh() {
   midnightTimerId.unref?.();
 }
 
+/** Render the active habit tracker card and preserve keyboard focus across day-button updates. */
 function renderActiveHabit(now = new Date()) {
   if (!activeHabitId) return;
   const habit = getHabitById(activeHabitId);

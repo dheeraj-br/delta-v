@@ -5,6 +5,7 @@
 import { $, esc, formatDayShort, pad2, shiftDay, toDayStr } from "../utils.js";
 import { bindTrayClose, closeTray, openTray } from "./trayManager.js";
 
+/** Fixed scroll-snap item height in pixels (must match `.wheel-item` in `style.css`). */
 const ROW_HEIGHT = 36;
 
 let dtState = {

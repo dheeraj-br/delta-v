@@ -183,6 +183,7 @@ export function renderTaskList(container, nowMs = Date.now()) {
     .join("");
 }
 
+/** Build markup for a flat reorderable card list (workspaces or habit chains). */
 function renderReorderableCardList(
   container,
   items,

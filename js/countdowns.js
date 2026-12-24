@@ -109,6 +109,7 @@ export function renderCountdownCardHTML(countdown, nowMs = Date.now()) {
             type="button"
             aria-label="${esc(`Options for ${countdown.title}`)}"
             aria-haspopup="dialog"
+            aria-expanded="false"
           >⋮</button>
         </div>
       </div>
@@ -138,6 +139,7 @@ export function renderCountdownCardHTML(countdown, nowMs = Date.now()) {
   </article>`;
 }
 
+/** Sync mutually exclusive directional state modifier classes on a countdown element. */
 function applyStateClass(el, nextState) {
   if (!el || !el.classList) return;
   for (const stateKey of ["upcoming", "past", "now"]) {
@@ -145,6 +147,7 @@ function applyStateClass(el, nextState) {
   }
 }
 
+/** Update mounted countdown card labels and state pills in place without rebuilding DOM. */
 function tickCountdowns(nowMs = Date.now()) {
   for (const ref of mountedCards) {
     const parts = computeCountdownParts(ref.targetAt, nowMs);
@@ -161,6 +164,7 @@ function tickCountdowns(nowMs = Date.now()) {
   }
 }
 
+/** Render all countdown cards (or the empty prompt) and cache DOM references for live ticks. */
 function renderAllCountdowns(nowMs = Date.now()) {
   const listEl = $("countdownsList");
   if (!listEl) return;
@@ -201,6 +205,7 @@ function renderAllCountdowns(nowMs = Date.now()) {
   }
 }
 
+/** Clear the active 1-second countdown interval timer if running. */
 function stopTicker() {
   if (tickIntervalId !== null) {
     clearInterval(tickIntervalId);
@@ -208,6 +213,7 @@ function stopTicker() {
   }
 }
 
+/** Start the 1-second ticker when the countdowns view is active, visible, and populated. */
 function startTicker() {
   stopTicker();
   if (!isActive || typeof setInterval !== "function") return;

@@ -105,6 +105,84 @@ export function openTextPopoutSheet({
   }, 50);
 }
 
+/**
+ * Build Add/Rename single-line popout handlers for simple named entities
+ * (workspaces, habit chains) backed by the shared `#textPopoutSheet`.
+ */
+export function createNamePopoutController({
+  entityLabel,
+  fieldLabel,
+  placeholder,
+  emptyMsg,
+  missingMsg,
+  addedMsg,
+  renamedMsg,
+  getById,
+  createItem,
+  updateItem,
+}) {
+  let onDataChanged = null;
+
+  return {
+    init(cb) {
+      onDataChanged = cb;
+    },
+    openAdd() {
+      openTextPopoutSheet({
+        title: `New ${entityLabel}`,
+        label: fieldLabel,
+        value: "",
+        placeholder,
+        max: NAME_MAX,
+        multiline: false,
+        required: true,
+        emptyMsg,
+        doneLabel: "Save",
+        onApply: (val) => {
+          const res = createItem({ name: val });
+          if (!res.ok) {
+            toast(res.error);
+            return;
+          }
+          onDataChanged?.();
+          toast(addedMsg);
+        },
+      });
+    },
+    openRename(id) {
+      const item = getById(id);
+      if (!item) {
+        toast(missingMsg);
+        onDataChanged?.();
+        return false;
+      }
+
+      openTextPopoutSheet({
+        title: `Rename ${entityLabel}`,
+        label: fieldLabel,
+        value: item.name,
+        placeholder,
+        max: NAME_MAX,
+        multiline: false,
+        required: true,
+        emptyMsg,
+        doneLabel: "Save",
+        onApply: (val) => {
+          const res = updateItem(id, { name: val });
+          if (!res.ok) {
+            toast(res.error);
+            onDataChanged?.();
+            return;
+          }
+          onDataChanged?.();
+          toast(renamedMsg);
+        },
+      });
+      return true;
+    },
+  };
+}
+
 /** Wire event listeners for confirm and popout text editor trays. */
 export function initModalSheets() {
   // Confirm tray handlers (locked against double-tap).

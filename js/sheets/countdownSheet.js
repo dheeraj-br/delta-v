@@ -31,6 +31,7 @@ let formState = {
 let onDataChangedCallback = null;
 let submitLocked = false;
 
+/** Strip optional `:ss[.sss]` seconds from `datetime-local` values to match `YYYY-MM-DDTHH:mm`. */
 function normalizeDateTimeValue(raw) {
   const val = String(raw ?? "").trim();
   const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(
@@ -39,6 +40,7 @@ function normalizeDateTimeValue(raw) {
   return match ? match[1] : val;
 }
 
+/** Update the clickable Event name preview and live character count. */
 function syncTitlePreview(title) {
   syncFieldPreview(
     $("countdownFormTitlePreview"),
@@ -49,6 +51,7 @@ function syncTitlePreview(title) {
   );
 }
 
+/** Populate `#countdownFormSheet` headers, fields, and date input from `formState` and open it. */
 function openCountdownForm() {
   const isEdit = formState.mode === "edit";
   const sheetDialog = $("countdownFormSheet").querySelector(".sheet");
@@ -149,7 +152,7 @@ export function initCountdownSheet(onDataChanged) {
 
       if (!res.ok) {
         toast(res.error);
-        if (isEdit) {
+        if (isEdit && !getCountdownById(formState.countdownId)) {
           closeTray("countdownFormSheet");
           onDataChangedCallback?.();
         }

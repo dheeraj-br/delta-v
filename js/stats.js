@@ -22,6 +22,7 @@ let selectedMonthlyIdx = null;
 let lastMonthlyStats = null;
 let resizeObserver = null;
 
+/** Format a `YYYY-MM-DD` string into a short weekday + day-of-month label (e.g. `"Wed 23"`). */
 function formatDailyAxisLabel(dayStr) {
   const [y, m, d] = dayStr.split("-").map(Number);
   const date = new Date(y, m - 1, d, 12, 0, 0, 0);
@@ -43,6 +44,7 @@ export function getItemDaySpan(item) {
   return a <= b ? { startDay: a, endDay: b } : { startDay: b, endDay: a };
 }
 
+/** Accumulate a scheduled task or subtask into matching day buckets inside the active window. */
 function accumulateItemIntoBuckets(
   buckets,
   item,
@@ -116,6 +118,7 @@ export function classifyCompletion(done, planned) {
   return { band: "critical", deltaPct };
 }
 
+/** Compute average planned, average done, and chart y-scale maximum for a day series. */
 function summarizeSeries(items, isDoneEligible = () => true) {
   let totalPlanned = 0;
   let plannedDays = 0;
@@ -216,20 +219,22 @@ export function shouldShowMonthlyLabel(dayNum, idx, todayDay, width) {
   return idx % 2 === 0;
 }
 
+/** Update the done/planned average legend labels on a stats card header. */
+function syncLegendPills(doneEl, planEl, { avgDone, avgPlanned }) {
+  if (doneEl) doneEl.textContent = `done ${avgDone.toFixed(1)}`;
+  if (planEl) planEl.textContent = `plan ${avgPlanned.toFixed(1)}`;
+}
+
+/** Render the 7-day rolling horizontal bar chart and average baseline lines. */
 function renderDaily(tasks, now) {
   const listEl = $("statsDailyList");
   const doneLegendEl = $("statsDailyDoneLegend");
   const planLegendEl = $("statsDailyPlanLegend");
   if (!listEl) return;
 
-  const { items, avgDone, avgPlanned, maxVal } = buildDailyStats(tasks, now);
-
-  if (doneLegendEl) {
-    doneLegendEl.textContent = `done ${avgDone.toFixed(1)}`;
-  }
-  if (planLegendEl) {
-    planLegendEl.textContent = `plan ${avgPlanned.toFixed(1)}`;
-  }
+  const stats = buildDailyStats(tasks, now);
+  const { items, avgDone, avgPlanned, maxVal } = stats;
+  syncLegendPills(doneLegendEl, planLegendEl, stats);
 
   const avgDonePct = Math.min(100, Math.max(0, (avgDone / maxVal) * 100));
   const avgPlanPct = Math.min(100, Math.max(0, (avgPlanned / maxVal) * 100));
@@ -289,18 +294,14 @@ function renderDaily(tasks, now) {
   listEl.innerHTML = rowsHtml + overlayHtml;
 }
 
+/** Toggle between the monthly average legend and the selected day's planned vs actual readout. */
 function updateMonthlyHeader(stats) {
   const legendEl = $("statsMonthlyLegend");
   const doneLegendEl = $("statsMonthlyDoneLegend");
   const planLegendEl = $("statsMonthlyPlanLegend");
   const readoutEl = $("statsMonthlyReadout");
 
-  if (doneLegendEl) {
-    doneLegendEl.textContent = `done ${stats.avgDone.toFixed(1)}`;
-  }
-  if (planLegendEl) {
-    planLegendEl.textContent = `plan ${stats.avgPlanned.toFixed(1)}`;
-  }
+  syncLegendPills(doneLegendEl, planLegendEl, stats);
 
   const selectedItem =
     selectedMonthlyIdx != null && stats.items[selectedMonthlyIdx]
@@ -321,13 +322,14 @@ function updateMonthlyHeader(stats) {
   }
 }
 
+/** Render the responsive SVG monthly column chart and interactive bar hit targets. */
 function renderMonthlySvg(stats) {
   const svg = $("statsMonthlySvg");
   if (!svg) return;
 
   const rect = svg.getBoundingClientRect();
   const width = Math.max(260, Math.round(rect.width || 380));
-  const height = Math.max(180, Math.round(rect.height || 224));
+  const height = Math.max(180, Math.round(rect.height || 216));
   const pad = { top: 16, right: 14, bottom: 26, left: 14 };
   const plotW = Math.max(1, width - pad.left - pad.right);
   const plotH = Math.max(1, height - pad.top - pad.bottom);
@@ -412,17 +414,20 @@ function renderMonthlySvg(stats) {
   updateMonthlyHeader(stats);
 }
 
+/** Compute and render the monthly completion SVG chart. */
 function renderMonthly(tasks, now) {
   lastMonthlyStats = buildMonthlyStats(tasks, now);
   renderMonthlySvg(lastMonthlyStats);
 }
 
+/** Recompute and render both Daily and Monthly completion graphs. */
 function renderAll(now = new Date()) {
   const tasks = getTasks();
   renderDaily(tasks, now);
   renderMonthly(tasks, now);
 }
 
+/** Toggle day-bar selection on tap/Enter/Space and optionally restore keyboard focus. */
 function toggleMonthlyBar(idx, { restoreFocus = false } = {}) {
   if (!Number.isInteger(idx) || idx < 0) return;
   selectedMonthlyIdx = selectedMonthlyIdx === idx ? null : idx;

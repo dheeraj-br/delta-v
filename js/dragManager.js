@@ -272,7 +272,7 @@ function commitDrop(drag, drop) {
 
 /**
  * Create a pointer drag-and-drop controller for a reorderable list container.
- * Shared by both the task list manager and the countdowns list manager.
+ * Shared by the task list manager as well as countdown, workspace, and habit card lists.
  */
 function createDragController({
   listEl,
@@ -458,6 +458,32 @@ function createDragController({
   };
 }
 
+/** Swap `activeId` with its neighbor in `dir` (-1 or 1), persist, re-render, and restore focus. */
+function swapAdjacentIdAndCommit({
+  ids,
+  activeId,
+  dir,
+  onCommit,
+  onRender,
+  findFocusTarget,
+}) {
+  const idx = ids.indexOf(activeId);
+  const nextIdx = idx + dir;
+  if (idx === -1 || nextIdx < 0 || nextIdx >= ids.length) return;
+
+  const reordered = [...ids];
+  [reordered[idx], reordered[nextIdx]] = [reordered[nextIdx], reordered[idx]];
+
+  const res = onCommit(reordered);
+  if (!res.ok) {
+    toast(res.error);
+    return;
+  }
+
+  onRender();
+  findFocusTarget()?.focus();
+}
+
 /**
  * Initialize unified drag-and-drop on `listEl`.
  * Returns `{ cancelActiveDrag, handleKeyboardReorder }`.
@@ -511,21 +537,17 @@ export function initDragManager(listEl, onRender) {
       const sections = [...listEl.querySelectorAll(":scope > .section")];
       const ids = sections.map((el) => el.dataset.categoryId || el.dataset.category);
       const id = sectionEl.dataset.categoryId || sectionEl.dataset.category;
-      const idx = ids.indexOf(id);
-      const nextIdx = idx + dir;
-      if (idx === -1 || nextIdx < 0 || nextIdx >= ids.length) return;
-      [ids[idx], ids[nextIdx]] = [ids[nextIdx], ids[idx]];
-      const res = reorderCategories(ids);
-      if (!res.ok) {
-        toast(res.error);
-        return;
-      }
-      onRender();
-      listEl
-        .querySelector(
-          `.section[data-category-id="${CSS.escape(id)}"] .category-drag-handle`,
-        )
-        ?.focus();
+      swapAdjacentIdAndCommit({
+        ids,
+        activeId: id,
+        dir,
+        onCommit: reorderCategories,
+        onRender,
+        findFocusTarget: () =>
+          listEl.querySelector(
+            `.section[data-category-id="${CSS.escape(id)}"] .category-drag-handle`,
+          ),
+      });
       return;
     }
 
@@ -541,11 +563,6 @@ export function initDragManager(listEl, onRender) {
     const siblings = [...container.querySelectorAll(itemSelector)];
     const ids = siblings.map((el) => el.dataset[idAttr]);
     const itemId = itemEl.dataset[idAttr];
-    const idx = ids.indexOf(itemId);
-    const nextIdx = idx + dir;
-    if (idx === -1 || nextIdx < 0 || nextIdx >= ids.length) return;
-
-    [ids[idx], ids[nextIdx]] = [ids[nextIdx], ids[idx]];
 
     const taskId = isSub ? itemEl.closest(".task")?.dataset.id : null;
     const sectionEl = !isSub ? itemEl.closest(".section") : null;
@@ -553,20 +570,20 @@ export function initDragManager(listEl, onRender) {
       ? sectionEl.dataset.categoryId || sectionEl.dataset.category
       : null;
 
-    const res = isSub
-      ? reorderSubtasks(taskId, ids)
-      : reorderTasksInCategory(category, ids);
-
-    if (!res.ok) {
-      toast(res.error);
-      return;
-    }
-
-    onRender();
-    const selector = isSub
-      ? `.task[data-id="${CSS.escape(taskId)}"] .subtask[data-sub="${CSS.escape(itemId)}"] .sub-drag-handle`
-      : `.task[data-id="${CSS.escape(itemId)}"] .task-drag-handle`;
-    listEl.querySelector(selector)?.focus();
+    swapAdjacentIdAndCommit({
+      ids,
+      activeId: itemId,
+      dir,
+      onCommit: (nextIds) =>
+        isSub ? reorderSubtasks(taskId, nextIds) : reorderTasksInCategory(category, nextIds),
+      onRender,
+      findFocusTarget: () => {
+        const selector = isSub
+          ? `.task[data-id="${CSS.escape(taskId)}"] .subtask[data-sub="${CSS.escape(itemId)}"] .sub-drag-handle`
+          : `.task[data-id="${CSS.escape(itemId)}"] .task-drag-handle`;
+        return listEl.querySelector(selector);
+      },
+    });
   }
 
   return {
@@ -628,23 +645,18 @@ function createCardListDragManager(
     const siblings = [...listEl.querySelectorAll(`:scope > ${cardSelector}`)];
     const ids = siblings.map((el) => el.dataset[datasetKey]).filter(Boolean);
     const id = cardEl.dataset[datasetKey];
-    const idx = ids.indexOf(id);
-    const nextIdx = idx + dir;
-    if (idx === -1 || nextIdx < 0 || nextIdx >= ids.length) return;
 
-    [ids[idx], ids[nextIdx]] = [ids[nextIdx], ids[idx]];
-    const res = onReorder(ids);
-    if (!res.ok) {
-      toast(res.error);
-      return;
-    }
-
-    onRender();
-    listEl
-      .querySelector(
-        `${cardSelector}[${dataAttr}="${CSS.escape(id)}"] .${handleClass}`,
-      )
-      ?.focus();
+    swapAdjacentIdAndCommit({
+      ids,
+      activeId: id,
+      dir,
+      onCommit: onReorder,
+      onRender,
+      findFocusTarget: () =>
+        listEl.querySelector(
+          `${cardSelector}[${dataAttr}="${CSS.escape(id)}"] .${handleClass}`,
+        ),
+    });
   }
 
   return {

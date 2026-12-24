@@ -31,6 +31,7 @@ import {
 } from "./constants.js";
 import {
   generateId,
+  normalizeHabitStatus,
   normalizeMultiline,
   normalizeSingleLine,
   normalizeTaskStatus,
@@ -39,6 +40,8 @@ import {
   toDayStr,
   validateSubtaskAgainstParent,
 } from "./utils.js";
+
+/* ── Active State & Scope Helpers ────────────────────────────────────────── */
 
 /** Create a clean empty todo-list state scope (used for main list and each workspace). */
 function createDefaultScope() {
@@ -66,6 +69,8 @@ function getActiveScope() {
   }
   return mainScope;
 }
+
+/* ── Normalization & Serialization ───────────────────────────────────────── */
 
 /** Check whether a category reference or name matches the reserved fallback category. */
 export function isReservedCategory(ref) {
@@ -391,13 +396,6 @@ function normalizeHabitColor(hex) {
   return normalizeHexColor(hex, HABIT_DEFAULT_COLOR);
 }
 
-/** Normalize a raw habit day status value (`"done" | "skipped" | "wont" | null`). */
-function normalizeHabitStatus(val) {
-  if (val === true || val === "done") return "done";
-  if (val === "skipped" || val === "wont") return val;
-  return null;
-}
-
 /** Normalize a habit's `done` day-status map. */
 function normalizeHabitDoneMap(rawDone) {
   if (!rawDone || typeof rawDone !== "object" || Array.isArray(rawDone)) {
@@ -481,6 +479,8 @@ function restoreCountdownsSnapshot(jsonStr) {
     targetAt: raw.targetAt,
   }));
 }
+
+/* ── Persistence & Atomic Commit Helpers ─────────────────────────────────── */
 
 /** Write a serialized entry to localStorage with quota/security error protection. */
 function persistItem(key, value, label, errorMessage) {
@@ -606,18 +606,22 @@ function persistCountdowns() {
   );
 }
 
+/** Persist tasks for either the main scope or active workspace. */
 function persistScopeTasks(scope) {
   return scope === mainScope ? persistMainTasks() : persistWorkspaces();
 }
 
+/** Persist categories for either the main scope or active workspace. */
 function persistScopeCategories(scope) {
   return scope === mainScope ? persistMainCategories() : persistWorkspaces();
 }
 
+/** Persist reorder layout flag for either the main scope or active workspace. */
 function persistScopeReorderMode(scope) {
   return scope === mainScope ? persistMainReorderMode() : persistWorkspaces();
 }
 
+/** Persist collapsed category state for either the main scope or active workspace. */
 function persistScopeCollapsedCategories(scope) {
   return scope === mainScope
     ? persistMainCollapsedCategories()
@@ -821,6 +825,27 @@ function reorderByIds(items, orderedIds) {
   return { ok: true, reordered };
 }
 
+/* ── Boot, Scope Selection & Backup Export/Import ────────────────────────── */
+
+/** Read a raw string value from localStorage, returning `fallback` on storage errors. */
+function readStorageItem(key, fallback = null) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return fallback;
+  }
+}
+
+/** Parse a JSON array from localStorage, falling back to `[]` on error or non-array data. */
+function readStorageArray(key) {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(key));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Set the active scope (`null` for main todo list, or a workspace ID). */
 export function setActiveWorkspace(workspaceId) {
   if (!workspaceId) {
@@ -856,31 +881,10 @@ export function resolveCategoryName(categoryRef) {
  * Recovers gracefully from malformed JSON and never injects sample tasks.
  */
 export function loadState() {
-  let rawTasks = null;
-  let rawCats = null;
-  let rawReorder = false;
-  let rawCollapsed = null;
-
-  try {
-    rawTasks = localStorage.getItem(TASKS_STORAGE_KEY);
-  } catch {
-    rawTasks = null;
-  }
-  try {
-    rawCats = localStorage.getItem(CATEGORIES_STORAGE_KEY);
-  } catch {
-    rawCats = null;
-  }
-  try {
-    rawReorder = localStorage.getItem(REORDER_LAYOUT_STORAGE_KEY) === "true";
-  } catch {
-    rawReorder = false;
-  }
-  try {
-    rawCollapsed = localStorage.getItem(COLLAPSED_CATS_STORAGE_KEY);
-  } catch {
-    rawCollapsed = null;
-  }
+  const rawTasks = readStorageItem(TASKS_STORAGE_KEY, null);
+  const rawCats = readStorageItem(CATEGORIES_STORAGE_KEY, null);
+  const rawReorder = readStorageItem(REORDER_LAYOUT_STORAGE_KEY, null) === "true";
+  const rawCollapsed = readStorageItem(COLLAPSED_CATS_STORAGE_KEY, null);
 
   const normalizedMain = normalizeScopeData({
     rawTasks,
@@ -891,55 +895,28 @@ export function loadState() {
   mainScope = normalizedMain.scope;
   if (normalizedMain.tasksChanged) persistMainTasks();
 
-  try {
-    const rawWorkspaces = JSON.parse(
-      localStorage.getItem(WORKSPACES_STORAGE_KEY),
-    );
-    const workspaceIds = new Set();
-    workspaces = Array.isArray(rawWorkspaces)
-      ? rawWorkspaces
-          .map((w) => normalizeWorkspace(w, workspaceIds))
-          .filter(Boolean)
-      : [];
-  } catch {
-    workspaces = [];
-  }
+  const workspaceIds = new Set();
+  workspaces = readStorageArray(WORKSPACES_STORAGE_KEY)
+    .map((w) => normalizeWorkspace(w, workspaceIds))
+    .filter(Boolean);
 
   if (activeWorkspaceId && !getWorkspaceById(activeWorkspaceId)) {
     activeWorkspaceId = null;
   }
 
-  try {
-    mementoConfig = normalizeMementoConfig(
-      localStorage.getItem(MEMENTO_CONFIG_STORAGE_KEY),
-    );
-  } catch {
-    mementoConfig = { ...MEMENTO_DEFAULTS };
-  }
+  mementoConfig = normalizeMementoConfig(
+    readStorageItem(MEMENTO_CONFIG_STORAGE_KEY, null),
+  );
 
-  try {
-    const rawHabits = JSON.parse(localStorage.getItem(HABITS_STORAGE_KEY));
-    const habitIds = new Set();
-    habits = Array.isArray(rawHabits)
-      ? rawHabits.map((h) => normalizeHabit(h, habitIds)).filter(Boolean)
-      : [];
-  } catch {
-    habits = [];
-  }
+  const habitIds = new Set();
+  habits = readStorageArray(HABITS_STORAGE_KEY)
+    .map((h) => normalizeHabit(h, habitIds))
+    .filter(Boolean);
 
-  try {
-    const rawCountdowns = JSON.parse(
-      localStorage.getItem(COUNTDOWNS_STORAGE_KEY),
-    );
-    const countdownIds = new Set();
-    countdowns = Array.isArray(rawCountdowns)
-      ? rawCountdowns
-          .map((c) => normalizeCountdown(c, countdownIds))
-          .filter(Boolean)
-      : [];
-  } catch {
-    countdowns = [];
-  }
+  const countdownIds = new Set();
+  countdowns = readStorageArray(COUNTDOWNS_STORAGE_KEY)
+    .map((c) => normalizeCountdown(c, countdownIds))
+    .filter(Boolean);
 }
 
 /** Return the approximate UTF-16 storage footprint of all delta-v localStorage keys. */
@@ -1075,6 +1052,8 @@ export function importState(raw) {
   }
   return { ok: true };
 }
+
+/* ── Scope View State & Queries ──────────────────────────────────────────── */
 
 /** Return whether drag-reordering and subtask creation are currently enabled in the active scope. */
 export function isReorderMode() {
@@ -1214,6 +1193,8 @@ export function getCategoryColor(categoryRef) {
   const found = findCategoryInScope(getActiveScope(), categoryRef);
   return found ? found.color : UNCATEGORIZED_COLOR;
 }
+
+/* ── Tasks & Subtasks CRUD ───────────────────────────────────────────────── */
 
 /** Synchronize a task or subtask's canonical `status` and `done` boolean. */
 function applyItemStatus(item, status) {
@@ -1666,6 +1647,8 @@ export function promoteSubtaskToTask(
   );
 }
 
+/* ── Comments & Replies CRUD ─────────────────────────────────────────────── */
+
 /** Resolve the owning task or subtask for comment mutations. */
 function resolveCommentTarget({ taskId, subId = null }) {
   const { item, error } = resolveTaskOrSubtask({ taskId, subId });
@@ -1767,6 +1750,8 @@ export function deleteItemComment({
     return { ok: true };
   });
 }
+
+/* ── Categories CRUD ─────────────────────────────────────────────────────── */
 
 /**
  * Atomically execute a mutation that touches both `scope.categories` and `scope.tasks`
@@ -1908,10 +1893,7 @@ export function updateCategory(categoryRef, updates = {}) {
 /** Update the color of an existing custom category in the active scope. */
 export function updateCategoryColor(categoryRef, color) {
   const cat = findCategoryInScope(getActiveScope(), categoryRef);
-  if (cat && isReservedCategory(cat)) {
-    return { ok: false, error: `"${UNCATEGORIZED_NAME}" color cannot be changed` };
-  }
-  if (!cat && isReservedCategory(categoryRef)) {
+  if (isReservedCategory(cat || categoryRef)) {
     return { ok: false, error: `"${UNCATEGORIZED_NAME}" color cannot be changed` };
   }
   return updateCategory(categoryRef, { color });
@@ -1985,6 +1967,8 @@ export function deleteCategory(categoryRef) {
   });
 }
 
+/* ── Workspaces CRUD ─────────────────────────────────────────────────────── */
+
 /** Return the in-memory list of all workspaces. */
 export function getWorkspaces() {
   return workspaces;
@@ -2051,6 +2035,8 @@ export function reorderWorkspaces(orderedWorkspaceIds) {
   });
 }
 
+/* ── Memento Mori Configuration ──────────────────────────────────────────── */
+
 /** Return a copy of the persisted Memento mori life parameters. */
 export function getMementoConfig() {
   return { ...mementoConfig };
@@ -2097,6 +2083,8 @@ export function updateMementoConfig(updates = {}) {
   }
   return { ok: true, config: { ...mementoConfig } };
 }
+
+/* ── Habit Chains CRUD ───────────────────────────────────────────────────── */
 
 /** Return the in-memory list of all habit chains. */
 export function getHabits() {
@@ -2194,6 +2182,8 @@ export function cycleHabitDayStatus(
     return { ok: true, status: next };
   });
 }
+
+/* ── Countdowns CRUD ─────────────────────────────────────────────────────── */
 
 /** Return the in-memory list of all countdown events. */
 export function getCountdowns() {

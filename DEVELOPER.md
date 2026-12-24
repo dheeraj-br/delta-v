@@ -23,11 +23,12 @@ delta-v is a zero-dependency, offline-capable Progressive Web App (PWA) for mana
 
 ```text
 todo/
-├── index.html                  # App shell, 8 views, and shared top-down modal trays
+├── index.html                  # App shell, 8 views, and 11 shared top-down modal trays
 ├── style.css                   # Design tokens, responsive shell, views, and sheets
 ├── script.js                   # ES module bootstrap entry point (calls startApp)
 ├── sw.js                       # Service Worker (app shell precache + network-first fetch)
 ├── manifest.webmanifest        # PWA install metadata and icon declarations
+├── README.md                   # Project overview, quick start, and verification commands
 ├── DEVELOPER.md                # This guide
 ├── images/                     # App icons and branding assets
 │   ├── favicon.ico
@@ -78,16 +79,19 @@ flowchart TD
   App --> Sheets["js/sheets/*"]
   App --> Store["js/store.js"]
   App --> Utils["js/utils.js"]
+  App --> Constants["js/constants.js"]
   Views --> Sheets
   Views --> Store
   Views --> Utils
+  Views --> Constants
   Drag --> Store
   Drag --> ModalSheets["js/sheets/modalSheets.js"]
   Renderer --> Store
   Renderer --> Utils
+  Renderer --> Constants
   Sheets --> Store
   Sheets --> Utils
-  Sheets --> Constants["js/constants.js"]
+  Sheets --> Constants
   Store --> Utils
   Store --> Constants
   Utils --> Constants
@@ -109,7 +113,7 @@ flowchart TD
 | `delta-v-tasks` | `TASKS_STORAGE_KEY` | JSON array of `Task` | `[]` |
 | `delta-v-categories` | `CATEGORIES_STORAGE_KEY` | JSON array of `Category` | `[{ id: "uncategorized", name: "Uncategorized", color: "#9b9eaa", limit: null }]` |
 | `delta-v-reorder-layout` | `REORDER_LAYOUT_STORAGE_KEY` | `"true"` \| `"false"` | `"false"` |
-| `delta-v-collapsed-cats` | `COLLAPSED_CATS_STORAGE_KEY` | JSON array of category names | `[]` |
+| `delta-v-collapsed-cats` | `COLLAPSED_CATS_STORAGE_KEY` | JSON array of category IDs (legacy names migrate on load) | `[]` |
 | `delta-v-workspaces` | `WORKSPACES_STORAGE_KEY` | JSON array of `Workspace` | `[]` |
 | `delta-v-memento-config` | `MEMENTO_CONFIG_STORAGE_KEY` | JSON `MementoConfig` | `{ birthYear: 1996, lifeExpectancy: 80 }` |
 | `delta-v-habits` | `HABITS_STORAGE_KEY` | JSON array of `Habit` | `[]` |
@@ -189,7 +193,7 @@ interface Workspace {
   tasks: Task[];
   categories: Category[];
   reorderMode: boolean;
-  collapsedCategories: string[]; // Persisted as array, stored in memory as Set<string>
+  collapsedCategories: string[]; // Persisted as category ID array, stored in memory as Set<string>
 }
 
 interface Habit {

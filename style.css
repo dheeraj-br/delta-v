@@ -1,3 +1,7 @@
+/* ============================================================================
+   1. Design Tokens
+   ============================================================================ */
+
 :root {
   color-scheme: dark;
   --font-sans:
@@ -43,6 +47,10 @@
   --toast-bg: #252a38;
 }
 
+/* ============================================================================
+   2. Base Reset, Typography & Accessibility Focus Rings
+   ============================================================================ */
+
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
@@ -71,7 +79,7 @@ body {
 }
 ::-webkit-scrollbar-thumb {
   background: var(--scrollbar);
-  border-radius: 99px;
+  border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--scrollbar-hover);
@@ -79,7 +87,8 @@ body {
 
 button,
 input,
-textarea {
+textarea,
+select {
   font: inherit;
   color: inherit;
 }
@@ -138,6 +147,10 @@ input[type="checkbox"]:focus-visible,
 .hidden {
   display: none !important;
 }
+
+/* ============================================================================
+   3. Responsive App Shell & Sticky Top Bar
+   ============================================================================ */
 
 /* Mobile-first app shell; narrow centered phone frame on desktop */
 .app {
@@ -213,6 +226,10 @@ input[type="checkbox"]:focus-visible,
     drop-shadow(0 0 10px color-mix(in srgb, var(--brand-purple) 67%, transparent))
     drop-shadow(0 0 22px color-mix(in srgb, var(--brand-blue) 53%, transparent));
 }
+
+/* ============================================================================
+   4. Detail View, Navigation & Comment Stream
+   ============================================================================ */
 
 /* Dedicated task/subtask detail view */
 .top.detail-top {
@@ -626,16 +643,22 @@ input[type="checkbox"]:focus-visible,
     transform 0.15s ease;
 }
 
-.comment-action-btn:hover {
-  color: var(--text);
+@media (hover: hover) {
+  .comment-action-btn:hover {
+    color: var(--text);
+  }
+
+  .comment-like-btn:hover {
+    color: var(--pink);
+  }
+
+  .comment-delete-btn:hover {
+    color: var(--red);
+  }
 }
 
 .comment-like-btn {
   padding: 2px;
-}
-
-.comment-like-btn:hover {
-  color: var(--pink);
 }
 
 .comment-like-btn.is-liked {
@@ -650,7 +673,6 @@ input[type="checkbox"]:focus-visible,
   animation: heartPop 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.comment-delete-btn:hover,
 .comment-delete-btn:active {
   color: var(--red);
 }
@@ -719,7 +741,12 @@ input[type="checkbox"]:focus-visible,
   transition: color 0.15s ease;
 }
 
-.reply-cancel-btn:hover,
+@media (hover: hover) {
+  .reply-cancel-btn:hover {
+    color: var(--text);
+  }
+}
+
 .reply-cancel-btn:active {
   color: var(--text);
 }
@@ -768,6 +795,10 @@ input[type="checkbox"]:focus-visible,
     transform: scale(1);
   }
 }
+
+/* ============================================================================
+   5. Buttons & Icon Controls
+   ============================================================================ */
 
 /* Touch buttons & pills */
 .btn {
@@ -825,8 +856,10 @@ input[type="checkbox"]:focus-visible,
   color: var(--muted);
 }
 
-.btn.ghost:hover:not(:disabled) {
-  color: var(--text);
+@media (hover: hover) {
+  .btn.ghost:hover:not(:disabled) {
+    color: var(--text);
+  }
 }
 
 .icon-btn {
@@ -867,11 +900,21 @@ input[type="checkbox"]:focus-visible,
   color: var(--red);
 }
 
-.icon-btn-danger:hover,
+@media (hover: hover) {
+  .icon-btn-danger:hover {
+    background: #ff6b781a;
+    border-color: #ff6b7850;
+  }
+}
+
 .icon-btn-danger:active {
   background: #ff6b781a;
   border-color: #ff6b7850;
 }
+
+/* ============================================================================
+   6. Task List, Timeline & Drag-and-Drop Reordering
+   ============================================================================ */
 
 /* Task list & timeline margin glow matching delta-v logo */
 .list-wrap {
@@ -914,7 +957,12 @@ input[type="checkbox"]:focus-visible,
   transition: color 0.15s;
 }
 
-.section-toggle:hover,
+@media (hover: hover) {
+  .section-toggle:hover {
+    color: var(--text);
+  }
+}
+
 .section-toggle:active {
   color: var(--text);
 }
@@ -970,7 +1018,7 @@ input[type="checkbox"]:focus-visible,
   top: 0;
   bottom: 0;
   width: 2px;
-  border-radius: 99px;
+  border-radius: 999px;
   background: var(--accent);
   box-shadow:
     0 0 9px color-mix(in srgb, var(--accent) 75%, transparent),
@@ -1100,7 +1148,17 @@ input[type="checkbox"]:focus-visible,
   inset: -8px;
 }
 
-.drag-handle:hover,
+@media (hover: hover) {
+  .drag-handle:hover {
+    color: var(--text);
+    background: var(--surface3);
+    border-color: color-mix(in srgb, var(--accent) 65%, var(--line));
+    box-shadow:
+      0 0 11px color-mix(in srgb, var(--accent) 60%, transparent),
+      0 0 20px color-mix(in srgb, var(--accent) 30%, transparent);
+  }
+}
+
 .drag-handle:active {
   color: var(--text);
   background: var(--surface3);
@@ -1108,9 +1166,6 @@ input[type="checkbox"]:focus-visible,
   box-shadow:
     0 0 11px color-mix(in srgb, var(--accent) 60%, transparent),
     0 0 20px color-mix(in srgb, var(--accent) 30%, transparent);
-}
-
-.drag-handle:active {
   cursor: grabbing;
 }
 
@@ -1382,6 +1437,10 @@ body.is-dragging {
   font-weight: var(--weight-regular);
 }
 
+/* ============================================================================
+   7. Workspaces & Habit Chains Views
+   ============================================================================ */
+
 /* Workspaces list cards & detail actions */
 .workspace-list {
   display: flex;
@@ -1449,7 +1508,7 @@ body.is-dragging {
 
 /* Habit chains tracker view */
 .habit-tracker-body {
-  padding: 12px 12px 24px;
+  padding: 12px 12px 18px;
 }
 
 .habit-tracker-card {
@@ -1572,7 +1631,7 @@ body.is-dragging {
   top: 50%;
   height: 3px;
   transform: translateY(-50%);
-  border-radius: 9999px;
+  border-radius: 999px;
   pointer-events: none;
   opacity: 0.72;
   filter: blur(0.2px);
@@ -1669,7 +1728,7 @@ body.is-dragging {
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  border-radius: 9999px;
+  border-radius: 999px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1707,7 +1766,7 @@ body.is-dragging {
 }
 
 .habit-pill.is-wont .habit-pill-dot {
-  background: #fb7185;
+  background: var(--pink);
 }
 
 .habit-streak-row {
@@ -1723,7 +1782,7 @@ body.is-dragging {
   align-items: center;
   gap: 8px;
   padding: 4px 12px;
-  border-radius: 9999px;
+  border-radius: 999px;
   background: rgba(15, 23, 42, 0.95);
   color: #e2e8f0;
   border: 1px solid rgba(51, 65, 85, 0.7);
@@ -1740,6 +1799,10 @@ body.is-dragging {
   flex-shrink: 0;
 }
 
+/* ============================================================================
+   13. Reduced Motion Overrides
+   ============================================================================ */
+
 @media (prefers-reduced-motion: reduce) {
   .habit-chain-node {
     transition: none;
@@ -1750,6 +1813,10 @@ body.is-dragging {
     transform: none;
   }
 }
+
+/* ============================================================================
+   8. Countdowns & Elapsed Timers View
+   ============================================================================ */
 
 /* Countdowns & Elapsed Timer cards */
 .countdowns-list {
@@ -1825,9 +1892,23 @@ body.is-dragging {
   content: none;
 }
 
-.card-drag-handle:hover,
+@media (hover: hover) {
+  .card-drag-handle:hover,
+  .countdown-card-actions .countdown-drag-handle:hover {
+    color: var(--text);
+    background: var(--surface3);
+    border-color: var(--line-strong);
+    box-shadow: none;
+  }
+
+  .countdown-card-menu-btn:hover {
+    color: var(--text);
+    background: var(--surface3);
+    border-color: var(--line-strong);
+  }
+}
+
 .card-drag-handle:active,
-.countdown-card-actions .countdown-drag-handle:hover,
 .countdown-card-actions .countdown-drag-handle:active {
   color: var(--text);
   background: var(--surface3);
@@ -1843,7 +1924,7 @@ body.is-dragging {
   color: var(--muted);
 }
 
-.countdown-card-menu-btn:hover {
+.countdown-card-menu-btn:active {
   color: var(--text);
   background: var(--surface3);
   border-color: var(--line-strong);
@@ -1874,7 +1955,7 @@ body.is-dragging {
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  border-radius: 9999px;
+  border-radius: 999px;
   font-size: 11.5px;
   line-height: 1.2;
   font-weight: var(--weight-semibold);
@@ -1931,6 +2012,7 @@ body.is-dragging {
   font-size: 13px;
   line-height: 1.35;
   font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
 
@@ -2014,6 +2096,10 @@ body.is-dragging {
   color-scheme: dark;
 }
 
+/* ============================================================================
+   13. Reduced Motion Overrides
+   ============================================================================ */
+
 @media (prefers-reduced-motion: reduce) {
   .countdown-live-dot {
     animation: none;
@@ -2023,6 +2109,10 @@ body.is-dragging {
     transition: none;
   }
 }
+
+/* ============================================================================
+   9. Memento Mori View
+   ============================================================================ */
 
 /* Memento mori timeline view & cards */
 .mori-view {
@@ -2277,7 +2367,7 @@ body.is-dragging {
 
 .mori-card[data-scale="month"] {
   --mori-slot-border: #090a0f7a;
-  --mori-major-border: color-mix(in srgb, #47e5b8 32%, transparent);
+  --mori-major-border: color-mix(in srgb, var(--brand-mint) 32%, transparent);
 }
 
 .mori-card[data-scale="life"] {
@@ -2320,7 +2410,7 @@ body.is-dragging {
 }
 
 .mori-metric-item.is-left .mori-metric-num {
-  color: #47e5b8;
+  color: var(--brand-mint);
 }
 
 .mori-life-presets {
@@ -2400,6 +2490,10 @@ body.is-dragging {
   border-color: var(--blue);
 }
 
+/* ============================================================================
+   13. Reduced Motion Overrides
+   ============================================================================ */
+
 @media (prefers-reduced-motion: reduce) {
   .mori-card {
     animation: none;
@@ -2418,6 +2512,10 @@ body.is-dragging {
   }
 }
 
+/* ============================================================================
+   10. Todo List Stats View
+   ============================================================================ */
+
 /* Todo list stats view & comparison graphs */
 .stats-view {
   --stats-green: var(--green);
@@ -2429,7 +2527,7 @@ body.is-dragging {
 }
 
 .stats-body {
-  padding: 14px 12px 18px;
+  padding: 12px 12px 18px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -2568,8 +2666,10 @@ body.is-dragging {
   padding-bottom: 13px;
 }
 
-.stats-daily-row:hover {
-  background: rgba(255, 255, 255, 0.025);
+@media (hover: hover) {
+  .stats-daily-row:hover {
+    background: rgba(255, 255, 255, 0.025);
+  }
 }
 
 .stats-daily-meta {
@@ -2772,12 +2872,20 @@ body.is-dragging {
   font-weight: var(--weight-bold);
 }
 
+/* ============================================================================
+   13. Reduced Motion Overrides
+   ============================================================================ */
+
 @media (prefers-reduced-motion: reduce) {
   .stats-track-fill,
   .stats-svg-bar {
     transition: none;
   }
 }
+
+/* ============================================================================
+   11. Form Cards, Inputs & Category Manager
+   ============================================================================ */
 
 /* Mobile grouped form cards & shared input boxes */
 .card-group {
@@ -2985,7 +3093,7 @@ body.is-dragging {
   border: 1px solid var(--line);
   background: var(--surface2);
   color: var(--muted);
-  border-radius: 99px;
+  border-radius: 999px;
   padding: 7px 12px;
   font-size: 13px;
   font-weight: var(--weight-semibold);
@@ -3058,6 +3166,7 @@ body.is-dragging {
   padding-bottom: 8px;
 }
 
+/* Shares numeric right-aligned field styling with `.mori-param-input` in HTML/JS. */
 .cat-limit-input {
   width: 108px;
   min-height: 34px;
@@ -3130,7 +3239,7 @@ body.is-dragging {
   color: var(--muted);
   background: var(--surface2);
   padding: 1px 7px;
-  border-radius: 99px;
+  border-radius: 999px;
   font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
@@ -3206,6 +3315,10 @@ body.is-dragging {
   cursor: pointer;
 }
 
+/* ============================================================================
+   12. Top-Down Modal Trays, Wheel Picker & Toast
+   ============================================================================ */
+
 /* Mobile Top-Down Trays with full-screen dark backdrop (no white keyboard gap) */
 .sheet-backdrop {
   position: fixed;
@@ -3267,7 +3380,7 @@ body.is-dragging {
 .sheet-handle {
   width: 38px;
   height: 4px;
-  border-radius: 99px;
+  border-radius: 999px;
   background: #3a3f52;
   margin: 12px auto 2px;
 }
@@ -3337,9 +3450,14 @@ body.is-dragging {
   border-top: 0;
 }
 
-.sheet-menu-item:active:not(:disabled),
-.sheet-menu-item:hover:not(:disabled) {
+.sheet-menu-item:active:not(:disabled) {
   background: var(--surface2);
+}
+
+@media (hover: hover) {
+  .sheet-menu-item:hover:not(:disabled) {
+    background: var(--surface2);
+  }
 }
 
 .sheet-menu-item:disabled {
@@ -3368,13 +3486,14 @@ body.is-dragging {
 
 .data-usage-label #dataUsageValue {
   color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .data-usage-track {
   height: 7px;
   overflow: hidden;
-  border-radius: 99px;
+  border-radius: 999px;
   background: var(--surface3);
 }
 
@@ -3501,7 +3620,7 @@ body.is-dragging {
   background: var(--toast-bg);
   color: var(--text);
   padding: 10px 16px;
-  border-radius: 99px;
+  border-radius: 999px;
   font-size: 13px;
   font-weight: var(--weight-semibold);
   opacity: 0;
@@ -3515,6 +3634,10 @@ body.is-dragging {
   opacity: 1;
   transform: translate(-50%, -50%);
 }
+
+/* ============================================================================
+   13. Reduced Motion Overrides
+   ============================================================================ */
 
 @media (prefers-reduced-motion: reduce) {
   .sheet,
