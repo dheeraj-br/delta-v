@@ -1182,7 +1182,8 @@ body.is-dragging {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--status-color);
+  background: transparent;
+  border: 1.5px solid var(--status-color);
   flex-shrink: 0;
   box-shadow: 0 0 8px color-mix(in srgb, var(--status-color) 45%, transparent);
 }
@@ -1190,19 +1191,21 @@ body.is-dragging {
 .item-note-dot {
   display: inline-block;
   align-self: center;
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
+  background: transparent;
+  border: 1.5px solid var(--muted);
   flex-shrink: 0;
 }
 
 .item-note-dot.has-note {
-  background: var(--text);
+  border-color: var(--text);
   box-shadow: 0 0 6px color-mix(in srgb, var(--text) 35%, transparent);
 }
 
 .item-note-dot.no-note {
-  background: var(--muted);
+  border-color: var(--muted);
   opacity: 0.55;
 }
 

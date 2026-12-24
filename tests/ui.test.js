@@ -377,10 +377,14 @@ test("detailView places status badge button next to detailMenuBtn and style.css 
   }
   assert.match(
     css,
-    /\.task-status-dot\s*\{[\s\S]*?align-self:\s*center[\s\S]*?width:\s*8px[\s\S]*?height:\s*8px[\s\S]*?border-radius:\s*50%[\s\S]*?background:\s*var\(--status-color\)/,
+    /\.task-status-dot\s*\{[\s\S]*?align-self:\s*center[\s\S]*?width:\s*8px[\s\S]*?height:\s*8px[\s\S]*?border-radius:\s*50%[\s\S]*?background:\s*transparent[\s\S]*?border:\s*1\.5px solid var\(--status-color\)/,
   );
-  assert.match(css, /\.item-note-dot\.has-note\s*\{[\s\S]*?background:\s*var\(--text\)/);
-  assert.match(css, /\.item-note-dot\.no-note\s*\{[\s\S]*?background:\s*var\(--muted\)/);
+  assert.match(
+    css,
+    /\.item-note-dot\s*\{[\s\S]*?background:\s*transparent[\s\S]*?border:\s*1\.5px solid var\(--muted\)/,
+  );
+  assert.match(css, /\.item-note-dot\.has-note\s*\{[\s\S]*?border-color:\s*var\(--text\)/);
+  assert.match(css, /\.item-note-dot\.no-note\s*\{[\s\S]*?border-color:\s*var\(--muted\)/);
   assert.equal(css.includes(".desc-dot"), false);
   assert.equal(css.includes(".item-note-icon"), false);
   assert.equal(css.includes(".task-status-pill"), false);
