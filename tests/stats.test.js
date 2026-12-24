@@ -389,9 +389,18 @@ test("stats view renders daily/monthly DOM, excludes undated tasks, and toggles 
       startDue: "",
       endDue: "",
       description: "",
+      done: true,
     });
     assert.equal(undated.ok, true);
-    toggleTaskDone(undated.task.id, true);
+
+    const toggledDoneUndated = createTask({
+      title: "Toggled done undated task",
+      category: "Uncategorized",
+      startDue: "",
+      endDue: "",
+      description: "",
+    });
+    assert.equal(toggledDoneUndated.ok, true);
 
     activateStatsView();
 
@@ -455,6 +464,14 @@ test("stats view renders daily/monthly DOM, excludes undated tasks, and toggles 
     assert.doesNotMatch(elements.get("statsDailyList").innerHTML, /stats-avg-line is-done/);
     assert.match(svgEl.innerHTML, /stats-svg-avg-plan/);
     assert.doesNotMatch(svgEl.innerHTML, /stats-svg-avg-done/);
+
+    // Marking an undated task done adds today's endDue and includes it in today's stats.
+    toggleTaskDone(toggledDoneUndated.task.id, true);
+    assert.ok(toggledDoneUndated.task.endDue);
+    refreshStatsView();
+    assert.equal(elements.get("statsDailyDoneLegend").textContent, "done 1.0");
+    assert.equal(elements.get("statsDailyPlanLegend").textContent, "plan 2.0");
+    assert.match(elements.get("statsDailyList").innerHTML, /plan 2 · act 1/);
 
     deactivateStatsView();
     assert.equal(storageMap.has(TASKS_STORAGE_KEY), true);

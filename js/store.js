@@ -38,6 +38,8 @@ import {
   parseLocalInput,
   parseTaskStatus,
   toDayStr,
+  toLocalInput,
+  validateStartEnd,
   validateSubtaskAgainstParent,
 } from "./utils.js";
 
@@ -172,12 +174,14 @@ function normalizeSubtask(raw, seenSubIds) {
   const startDue = parseLocalInput(raw.startDue) != null ? raw.startDue : "";
   const endDue = parseLocalInput(raw.endDue) != null ? raw.endDue : "";
   const status = normalizeTaskStatus(raw.status, raw.done);
+  const autoStartDue = Boolean(raw.autoStartDue && startDue && !endDue);
 
   return {
     id: ensureUniqueId(raw.id, seenSubIds),
     title,
     startDue,
     endDue,
+    ...(autoStartDue ? { autoStartDue: true } : {}),
     description: normalizeMultiline(raw.description, DESC_MAX),
     status,
     done: status === "done",
@@ -201,6 +205,7 @@ function normalizeTask(raw, seenTaskIds) {
     ? raw.subs.map((s) => normalizeSubtask(s, subIds)).filter(Boolean)
     : [];
   const status = normalizeTaskStatus(raw.status, raw.done);
+  const autoStartDue = Boolean(raw.autoStartDue && startDue && !endDue);
 
   return {
     id: ensureUniqueId(raw.id, seenTaskIds),
@@ -209,6 +214,7 @@ function normalizeTask(raw, seenTaskIds) {
     category,
     startDue,
     endDue,
+    ...(autoStartDue ? { autoStartDue: true } : {}),
     description: normalizeMultiline(raw.description, DESC_MAX),
     status,
     done: status === "done",
@@ -1222,34 +1228,85 @@ function applyCommonItemUpdates(item, updates, emptyTitleError) {
     if (!cleanTitle) return { ok: false, error: emptyTitleError };
     item.title = cleanTitle;
   }
+  const prevStartDue = item.startDue || "";
+  const prevEndDue = item.endDue || "";
   if (updates.startDue !== undefined) item.startDue = updates.startDue || "";
   if (updates.endDue !== undefined) item.endDue = updates.endDue || "";
+  if (
+    (updates.startDue !== undefined && item.startDue !== prevStartDue) ||
+    (updates.endDue !== undefined && item.endDue !== prevEndDue) ||
+    !item.startDue ||
+    item.endDue
+  ) {
+    delete item.autoStartDue;
+  }
   if (updates.description !== undefined) {
     item.description = normalizeMultiline(updates.description, DESC_MAX);
   }
   return applyItemStatusUpdates(item, updates);
 }
 
-/** Resolve an owning main task or subtask in the active scope. */
+/** Resolve an owning main task or subtask (plus its parent task) in the active scope. */
 function resolveTaskOrSubtask({ taskId, subId = null }) {
   if (subId != null) {
     const { task, sub } = getSubtaskById(taskId, subId);
-    if (!task || !sub) return { item: null, error: "Subtask no longer exists" };
-    return { item: sub, error: "" };
+    if (!task || !sub) {
+      return { item: null, parent: null, error: "Subtask no longer exists" };
+    }
+    return { item: sub, parent: task, error: "" };
   }
   const task = getTaskById(taskId);
-  if (!task) return { item: null, error: "Task no longer exists" };
-  return { item: task, error: "" };
+  if (!task) return { item: null, parent: null, error: "Task no longer exists" };
+  return { item: task, parent: null, error: "" };
+}
+
+/** Auto-fill `startDue` on `doing` and `endDue` on `done` for items without a planned schedule. */
+function applyAutoScheduleOnStatusChange(item, parent, prevStatus, nextStatus, nowMs) {
+  if (prevStatus === nextStatus) return;
+
+  const ts = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const hasStart = parseLocalInput(item.startDue) != null;
+  const hasEnd = parseLocalInput(item.endDue) != null;
+
+  if (nextStatus === "doing" && !hasStart && !hasEnd) {
+    const nowStr = toLocalInput(ts);
+    const boundsOk = parent
+      ? validateSubtaskAgainstParent(parent, nowStr, "").valid
+      : true;
+    if (boundsOk) {
+      item.startDue = nowStr;
+      item.autoStartDue = true;
+    }
+    return;
+  }
+
+  if (nextStatus === "done" && !hasEnd && (!hasStart || item.autoStartDue)) {
+    const nowStr = toLocalInput(ts);
+    const nextStart = hasStart ? item.startDue : "";
+    const boundsOk = parent
+      ? validateSubtaskAgainstParent(parent, nextStart, nowStr).valid
+      : validateStartEnd(nextStart, nowStr).valid;
+    if (boundsOk) {
+      item.endDue = nowStr;
+      delete item.autoStartDue;
+    }
+  }
 }
 
 /** Commit a status change or status cycle on a task or subtask with rollback protection. */
-function mutateItemStatus({ taskId, subId = null, nextStatus = null, cycle = false }) {
+function mutateItemStatus({
+  taskId,
+  subId = null,
+  nextStatus = null,
+  cycle = false,
+  nowMs = Date.now(),
+}) {
   return commitTasksMutation(() => {
-    const { item, error } = resolveTaskOrSubtask({ taskId, subId });
+    const { item, parent, error } = resolveTaskOrSubtask({ taskId, subId });
     if (!item) return { ok: false, error };
+    const current = normalizeTaskStatus(item.status, item.done);
     let targetStatus;
     if (cycle) {
-      const current = normalizeTaskStatus(item.status, item.done);
       const idx = TASK_STATUS_CYCLE.indexOf(current);
       targetStatus = TASK_STATUS_CYCLE[(idx + 1) % TASK_STATUS_CYCLE.length];
     } else {
@@ -1257,6 +1314,7 @@ function mutateItemStatus({ taskId, subId = null, nextStatus = null, cycle = fal
       if (!targetStatus) return { ok: false, error: "Invalid status" };
     }
     applyItemStatus(item, targetStatus);
+    applyAutoScheduleOnStatusChange(item, parent, current, targetStatus, nowMs);
     return { ok: true, status: item.status, done: item.done };
   });
 }
@@ -1355,21 +1413,22 @@ export function deleteTask(taskId) {
 }
 
 /** Toggle a main task's completion checkbox in place (`done` <-> `todo`). */
-export function toggleTaskDone(taskId, done) {
+export function toggleTaskDone(taskId, done, nowMs = Date.now()) {
   return mutateItemStatus({
     taskId,
     nextStatus: done ? "done" : "todo",
+    nowMs,
   });
 }
 
 /** Explicitly set and persist a main task's status (`todo` | `doing` | `done` | `wont-do`). */
-export function setTaskStatus(taskId, status) {
-  return mutateItemStatus({ taskId, nextStatus: status });
+export function setTaskStatus(taskId, status, nowMs = Date.now()) {
+  return mutateItemStatus({ taskId, nextStatus: status, nowMs });
 }
 
 /** Cycle a main task's status (`todo` -> `doing` -> `done` -> `wont-do` -> `todo`) and persist. */
-export function cycleTaskStatus(taskId) {
-  return mutateItemStatus({ taskId, cycle: true });
+export function cycleTaskStatus(taskId, nowMs = Date.now()) {
+  return mutateItemStatus({ taskId, cycle: true, nowMs });
 }
 
 /** Reorder tasks within a category regardless of timestamps (when reorder layout is on). */
@@ -1472,22 +1531,23 @@ export function deleteSubtask(taskId, subId) {
 }
 
 /** Toggle a subtask's completion checkbox in place (`done` <-> `todo`). */
-export function toggleSubtaskDone(taskId, subId, done) {
+export function toggleSubtaskDone(taskId, subId, done, nowMs = Date.now()) {
   return mutateItemStatus({
     taskId,
     subId,
     nextStatus: done ? "done" : "todo",
+    nowMs,
   });
 }
 
 /** Explicitly set and persist a subtask's status (`todo` | `doing` | `done` | `wont-do`). */
-export function setSubtaskStatus(taskId, subId, status) {
-  return mutateItemStatus({ taskId, subId, nextStatus: status });
+export function setSubtaskStatus(taskId, subId, status, nowMs = Date.now()) {
+  return mutateItemStatus({ taskId, subId, nextStatus: status, nowMs });
 }
 
 /** Cycle a subtask's status (`todo` -> `doing` -> `done` -> `wont-do` -> `todo`) and persist. */
-export function cycleSubtaskStatus(taskId, subId) {
-  return mutateItemStatus({ taskId, subId, cycle: true });
+export function cycleSubtaskStatus(taskId, subId, nowMs = Date.now()) {
+  return mutateItemStatus({ taskId, subId, cycle: true, nowMs });
 }
 
 /** Reorder subtasks under a parent task regardless of timestamps (when reorder layout is on). */
@@ -1581,6 +1641,9 @@ export function convertTaskToSubtask(taskId, targetTaskId, targetIndex = null) {
         title: task.title,
         startDue: task.startDue || "",
         endDue: task.endDue || "",
+        ...(task.autoStartDue && task.startDue && !task.endDue
+          ? { autoStartDue: true }
+          : {}),
         description: task.description || "",
         status: subStatus,
         done: subStatus === "done",
@@ -1633,6 +1696,9 @@ export function promoteSubtaskToTask(
         category: targetCat.name,
         startDue: sub.startDue || "",
         endDue: sub.endDue || "",
+        ...(sub.autoStartDue && sub.startDue && !sub.endDue
+          ? { autoStartDue: true }
+          : {}),
         description: sub.description || "",
         status: taskStatus,
         done: taskStatus === "done",

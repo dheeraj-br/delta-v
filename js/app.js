@@ -531,7 +531,7 @@ function resetDetailComposer() {
 }
 
 /** Render the detail page timestamp block (start+end timeline, single start/end, or hidden). */
-function renderDetailTime(timeEl, item) {
+export function renderDetailTime(timeEl, item) {
   if (!timeEl) return;
   const s = item?.startDue || "";
   const e = item?.endDue || "";
@@ -1226,7 +1226,10 @@ function bindMenus() {
       return;
     }
     const item = getActiveDetailItem();
-    if (item) renderDetailStatus(item);
+    if (item) {
+      renderDetailStatus(item);
+      renderDetailTime($("detailTime"), item);
+    }
     renderTaskList($("list"));
   });
 

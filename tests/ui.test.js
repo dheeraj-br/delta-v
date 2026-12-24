@@ -7,9 +7,10 @@ import {
   buildDetailCommentsHTML,
   renderDetailNavButtons,
   renderDetailStatus,
+  renderDetailTime,
 } from "../js/app.js";
 import { UNCATEGORIZED_ID } from "../js/constants.js";
-import { dateLabel } from "../js/utils.js";
+import { dateLabel, parseLocalInput } from "../js/utils.js";
 import { renderTaskList, renderWorkspaceList } from "../js/renderer.js";
 import {
   initCategoryManager,
@@ -28,6 +29,7 @@ import {
   createSubtask,
   createTask,
   createWorkspace,
+  cycleTaskStatus,
   getSubtaskById,
   getTaskById,
   loadState,
@@ -478,10 +480,10 @@ test("renderTaskList renders status dot then note dot (white vs muted gray) then
     title: "Done sub",
     startDue: "",
     endDue: "",
+    status: "done",
   }).sub;
   setSubtaskStatus(futureTask.id, doingSub.id, "doing");
   setSubtaskStatus(futureTask.id, wontSub.id, "wont-do");
-  setSubtaskStatus(futureTask.id, doneSub.id, "done");
   setTaskStatus(lateTask.id, "todo");
   setReorderMode(false);
 
@@ -552,6 +554,52 @@ test("renderDetailStatus updates detail status badge label, class, and dot color
   } finally {
     globalThis.document = prevDoc;
   }
+});
+
+test("renderDetailTime and renderTaskList reflect auto-added start and end dates on doing/done", () => {
+  globalThis.localStorage = createMemoryStorage();
+  setActiveWorkspace(null);
+  loadState();
+
+  const task = createTask({ title: "Track me" }).task;
+  const timeEl = makeFakeElement({ innerHTML: "" });
+  timeEl.classList.add("hidden");
+
+  // Initially undated: detail time stays hidden.
+  renderDetailTime(timeEl, task);
+  assert.equal(timeEl.classList.contains("hidden"), true);
+  assert.equal(timeEl.innerHTML, "");
+
+  // Press doing -> startDue added and detail time shows FROM.
+  const t1Ms = parseLocalInput("2026-12-24T10:15");
+  cycleTaskStatus(task.id, t1Ms);
+  renderDetailTime(timeEl, getTaskById(task.id));
+  assert.equal(timeEl.classList.contains("hidden"), false);
+  assert.match(timeEl.innerHTML, /FROM/);
+  assert.ok(timeEl.innerHTML.includes(dateLabel("2026-12-24T10:15")));
+  assert.doesNotMatch(timeEl.innerHTML, /TO/);
+
+  // Press done -> endDue added and detail time shows FROM, TO, and duration.
+  const t2Ms = parseLocalInput("2026-12-24T11:00");
+  cycleTaskStatus(task.id, t2Ms);
+  renderDetailTime(timeEl, getTaskById(task.id));
+  assert.match(timeEl.innerHTML, /FROM/);
+  assert.match(timeEl.innerHTML, /TO/);
+  assert.ok(timeEl.innerHTML.includes(dateLabel("2026-12-24T10:15")));
+  assert.ok(timeEl.innerHTML.includes(dateLabel("2026-12-24T11:00")));
+  assert.match(timeEl.innerHTML, /45 mins/);
+
+  const listEl = { innerHTML: "", classList: { toggle: () => {} } };
+  renderTaskList(listEl, t2Ms);
+  assert.match(listEl.innerHTML, /class="task done"/);
+  assert.match(listEl.innerHTML, /class="due is-done"/);
+
+  // Detail status click handler updates both detailStatus and detailTime.
+  const appSource = fs.readFileSync(path.join(rootDir, "js", "app.js"), "utf8");
+  assert.match(
+    appSource,
+    /\$\("detailStatusBtn"\)\?\.addEventListener\("click"[\s\S]*?renderDetailStatus\(item\)[\s\S]*?renderDetailTime\(\$\("detailTime"\), item\)/,
+  );
 });
 
 test("renderTaskList and category chips show total tasks + subtasks, limits, and duplicate-named categories separately", () => {

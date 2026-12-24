@@ -72,7 +72,7 @@ import {
   updateTask,
   updateWorkspace,
 } from "../js/store.js";
-import { shiftDay, toDayStr } from "../js/utils.js";
+import { parseLocalInput, shiftDay, toDayStr, toLocalInput } from "../js/utils.js";
 
 function createMemoryStorage(initial = {}) {
   const map = new Map(Object.entries(initial));
@@ -753,6 +753,117 @@ test("task & subtask status cycling, checkbox sync, conversions, persistence, an
   loadState();
   setActiveWorkspace(ws.id);
   assert.equal(getTaskById(wsTask.id).status, "doing");
+});
+
+test("tasks and subtasks without date time auto-fill startDue on doing and endDue on done", () => {
+  const storage = resetStore();
+
+  const t1Ms = parseLocalInput("2026-12-24T10:15");
+  const t2Ms = parseLocalInput("2026-12-24T11:45");
+  const t3Ms = parseLocalInput("2026-12-24T12:30");
+
+  // 1. Undated task: doing sets startDue, subsequent done sets endDue while preserving startDue.
+  const undated = createTask({ title: "Undated flow" }).task;
+  assert.equal(cycleTaskStatus(undated.id, t1Ms).status, "doing");
+  assert.equal(getTaskById(undated.id).startDue, "2026-12-24T10:15");
+  assert.equal(getTaskById(undated.id).endDue, "");
+  assert.equal(getTaskById(undated.id).autoStartDue, true);
+
+  // Editing title/description while doing preserves autoStartDue; reload & backup preserve it too.
+  assert.equal(updateTask(undated.id, { title: "Undated flow edited", startDue: "2026-12-24T10:15", endDue: "" }).ok, true);
+  loadState();
+  assert.equal(getTaskById(undated.id).autoStartDue, true);
+
+  assert.equal(cycleTaskStatus(undated.id, t2Ms).status, "done");
+  assert.equal(getTaskById(undated.id).startDue, "2026-12-24T10:15");
+  assert.equal(getTaskById(undated.id).endDue, "2026-12-24T11:45");
+  assert.equal("autoStartDue" in getTaskById(undated.id), false);
+
+  // Cycling back through wont-do -> todo -> doing does not overwrite existing start/end dates.
+  assert.equal(cycleTaskStatus(undated.id, t3Ms).status, "wont-do");
+  assert.equal(cycleTaskStatus(undated.id, t3Ms).status, "todo");
+  assert.equal(cycleTaskStatus(undated.id, t3Ms).status, "doing");
+  assert.equal(getTaskById(undated.id).startDue, "2026-12-24T10:15");
+  assert.equal(getTaskById(undated.id).endDue, "2026-12-24T11:45");
+
+  // 2. Undated task: pressing done directly (e.g. checkbox) sets endDue and leaves startDue empty.
+  const directDone = createTask({ title: "Checkbox done" }).task;
+  assert.equal(toggleTaskDone(directDone.id, true, t2Ms).ok, true);
+  assert.equal(getTaskById(directDone.id).startDue, "");
+  assert.equal(getTaskById(directDone.id).endDue, "2026-12-24T11:45");
+
+  // 3. Tasks that already have a startDue-only, endDue-only, or full schedule are left untouched.
+  const startOnly = createTask({ title: "Start only", startDue: "2026-12-27T09:00" }).task;
+  assert.equal(setTaskStatus(startOnly.id, "doing", t1Ms).ok, true);
+  assert.equal(setTaskStatus(startOnly.id, "done", t2Ms).ok, true);
+  assert.equal(getTaskById(startOnly.id).startDue, "2026-12-27T09:00");
+  assert.equal(getTaskById(startOnly.id).endDue, "");
+
+  const endOnly = createTask({ title: "End only", endDue: "2026-12-27T17:00" }).task;
+  assert.equal(setTaskStatus(endOnly.id, "doing", t1Ms).ok, true);
+  assert.equal(setTaskStatus(endOnly.id, "done", t2Ms).ok, true);
+  assert.equal(getTaskById(endOnly.id).startDue, "");
+  assert.equal(getTaskById(endOnly.id).endDue, "2026-12-27T17:00");
+
+  // 4. Manually editing startDue after doing clears autoStartDue so done won't add endDue.
+  const editedStart = createTask({ title: "Edited start" }).task;
+  assert.equal(setTaskStatus(editedStart.id, "doing", t1Ms).ok, true);
+  assert.equal(updateTask(editedStart.id, { startDue: "2026-12-24T09:30", endDue: "" }).ok, true);
+  assert.equal("autoStartDue" in getTaskById(editedStart.id), false);
+  assert.equal(setTaskStatus(editedStart.id, "done", t2Ms).ok, true);
+  assert.equal(getTaskById(editedStart.id).startDue, "2026-12-24T09:30");
+  assert.equal(getTaskById(editedStart.id).endDue, "");
+
+  // Clearing dates back to empty makes it eligible again.
+  assert.equal(updateTask(editedStart.id, { startDue: "", endDue: "", status: "todo" }).ok, true);
+  assert.equal(setTaskStatus(editedStart.id, "doing", t2Ms).ok, true);
+  assert.equal(getTaskById(editedStart.id).startDue, "2026-12-24T11:45");
+
+  // 5. Subtasks: undated subtask under undated parent fills startDue/endDue and preserves across promote/convert.
+  setReorderMode(true);
+  const parent = createTask({ title: "Parent undated" }).task;
+  const sub = createSubtask(parent.id, { title: "Sub undated" }).sub;
+  assert.equal(cycleSubtaskStatus(parent.id, sub.id, t1Ms).status, "doing");
+  assert.equal(getSubtaskById(parent.id, sub.id).sub.startDue, "2026-12-24T10:15");
+  assert.equal(getSubtaskById(parent.id, sub.id).sub.autoStartDue, true);
+
+  assert.equal(promoteSubtaskToTask(parent.id, sub.id, UNCATEGORIZED_NAME).ok, true);
+  const promoted = getTasks().find((item) => item.title === "Sub undated");
+  assert.equal(promoted.autoStartDue, true);
+  assert.equal(convertTaskToSubtask(promoted.id, parent.id).ok, true);
+  const reconverted = getTaskById(parent.id).subs.find((s) => s.title === "Sub undated");
+  assert.equal(reconverted.autoStartDue, true);
+  assert.equal(cycleSubtaskStatus(parent.id, reconverted.id, t2Ms).status, "done");
+  assert.equal(getSubtaskById(parent.id, reconverted.id).sub.endDue, "2026-12-24T11:45");
+
+  // Subtask under a future-dated parent skips out-of-bounds auto-date without failing status change.
+  const futureParent = createTask({ title: "Future parent", startDue: "2026-12-28T09:00" }).task;
+  const boundedSub = createSubtask(futureParent.id, { title: "Bounded sub" }).sub;
+  assert.equal(cycleSubtaskStatus(futureParent.id, boundedSub.id, t1Ms).status, "doing");
+  assert.equal(getSubtaskById(futureParent.id, boundedSub.id).sub.startDue, "");
+  assert.equal(cycleSubtaskStatus(futureParent.id, boundedSub.id, t2Ms).status, "done");
+  assert.equal(getSubtaskById(futureParent.id, boundedSub.id).sub.endDue, "");
+
+  // 6. Backup export/import and storage rollback preserve autoStartDue & dates accurately.
+  const ws = createWorkspace({ name: "Auto Date WS" }).workspace;
+  setActiveWorkspace(ws.id);
+  const wsUndated = createTask({ title: "WS undated" }).task;
+  assert.equal(cycleTaskStatus(wsUndated.id, t1Ms).status, "doing");
+  const backup = exportState();
+  const nextStorage = resetStore();
+  assert.equal(importState(backup).ok, true);
+  setActiveWorkspace(ws.id);
+  const restoredWsTask = getTaskById(wsUndated.id);
+  assert.equal(restoredWsTask.startDue, "2026-12-24T10:15");
+  assert.equal(restoredWsTask.autoStartDue, true);
+
+  nextStorage.setFailKey(WORKSPACES_STORAGE_KEY);
+  assert.equal(cycleTaskStatus(wsUndated.id, t2Ms).ok, false);
+  assert.equal(getTaskById(wsUndated.id).status, "doing");
+  assert.equal(getTaskById(wsUndated.id).endDue, "");
+  nextStorage.setFailKey(null);
+  assert.equal(toLocalInput(t3Ms), "2026-12-24T12:30");
+  assert.ok(storage);
 });
 
 test("categories allow duplicate names, support editing name/color/limit, keep Uncategorized immutable, and enforce limits across tasks + subtasks", () => {
