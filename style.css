@@ -1164,7 +1164,6 @@ body.is-dragging {
   color: var(--red);
 }
 
-.due.is-empty,
 .due.is-wont {
   color: var(--muted);
 }
