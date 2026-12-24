@@ -232,6 +232,102 @@ input[type="checkbox"]:focus-visible,
   margin-left: auto;
 }
 
+#detailView .detail-top-actions {
+  margin-left: 0;
+}
+
+.detail-nav-group {
+  display: inline-flex;
+  align-items: center;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--surface2);
+  border: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.detail-nav-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--line-strong);
+  flex-shrink: 0;
+}
+
+.detail-nav-btn {
+  position: relative;
+  width: 44px;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text);
+  transition:
+    transform 0.1s ease,
+    background 0.15s ease,
+    color 0.15s ease,
+    opacity 0.15s ease;
+}
+
+/* Expand vertical tap zone to 48px inside the sticky header without visual bloat. */
+.detail-nav-btn::after {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+
+.detail-nav-btn.is-prev {
+  border-radius: 11px 0 0 11px;
+}
+
+.detail-nav-btn.is-next {
+  border-radius: 0 11px 11px 0;
+}
+
+.detail-nav-btn:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+  z-index: 1;
+}
+
+@media (hover: hover) {
+  .detail-nav-btn:hover:not(:disabled) {
+    background: var(--surface3);
+  }
+}
+
+.detail-nav-btn:active:not(:disabled) {
+  transform: scale(0.94);
+  background: var(--surface3);
+}
+
+.detail-nav-btn:disabled {
+  opacity: 0.28;
+  cursor: not-allowed;
+}
+
+@media (max-width: 359px) {
+  #detailView .top.detail-top {
+    padding: 10px;
+    gap: 6px;
+  }
+
+  #detailView .detail-top-actions {
+    gap: 6px;
+  }
+
+  #backBtn {
+    padding: 8px 10px;
+  }
+
+  .detail-status-btn {
+    padding: 6px 10px;
+  }
+
+  .detail-nav-btn {
+    width: 40px;
+  }
+}
+
 .detail-status-btn,
 .task-status-dot {
   --status-color: #2563EB;
@@ -303,69 +399,6 @@ input[type="checkbox"]:focus-visible,
   padding: 24px 20px 36px;
   display: flex;
   flex-direction: column;
-}
-
-.detail-nav-overlay {
-  position: fixed;
-  top: calc(var(--vv-offset-top, 0px) + var(--vv-height, 100dvh) / 2);
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 100%;
-  height: 0;
-  pointer-events: none;
-  z-index: 15;
-}
-
-@media (min-width: 520px) {
-  .detail-nav-overlay {
-    max-width: 430px;
-  }
-}
-
-.detail-nav-btn {
-  position: absolute;
-  top: 0;
-  transform: translateY(-50%);
-  pointer-events: auto;
-  width: 44px;
-  height: 56px;
-  border-radius: 16px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: rgba(245, 246, 250, 0.72);
-  background: rgba(24, 27, 38, 0.36);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  transition:
-    transform 0.12s ease,
-    background 0.15s ease,
-    border-color 0.15s ease,
-    color 0.15s ease;
-}
-
-.detail-nav-btn.is-prev {
-  left: max(8px, env(safe-area-inset-left));
-}
-
-.detail-nav-btn.is-next {
-  right: max(8px, env(safe-area-inset-right));
-}
-
-@media (hover: hover) {
-  .detail-nav-btn:hover {
-    color: var(--text);
-    background: rgba(24, 27, 38, 0.66);
-    border-color: rgba(255, 255, 255, 0.22);
-  }
-}
-
-.detail-nav-btn:active {
-  transform: translateY(-50%) scale(0.94);
-  color: var(--text);
-  background: rgba(24, 27, 38, 0.75);
 }
 
 .detail-article {

@@ -648,8 +648,9 @@ export function renderDetailStatus(item) {
   btn.setAttribute("title", `Status: ${meta.label}`);
 }
 
-/** Show or hide the floating Previous/Next detail buttons for `target` within its category. */
+/** Show or hide the header Previous/Next detail controls for `target` within its category. */
 export function renderDetailNavButtons(target = getActiveDetailTarget()) {
+  const navGroup = $("detailNavGroup");
   const prevBtn = $("detailPrevBtn");
   const nextBtn = $("detailNextBtn");
   if (!prevBtn || !nextBtn) return;
@@ -659,9 +660,12 @@ export function renderDetailNavButtons(target = getActiveDetailTarget()) {
       ? getCategoryDetailNeighbors(target.taskId, target.subId)
       : { prev: null, next: null };
 
+  const hasAnyNeighbor = Boolean(prev || next);
+  navGroup?.classList.toggle("hidden", !hasAnyNeighbor);
+
   const applyNavState = (btn, neighbor, direction) => {
     if (!neighbor) {
-      btn.classList.add("hidden");
+      btn.disabled = true;
       btn.removeAttribute("data-nav-task-id");
       btn.removeAttribute("data-nav-sub-id");
       btn.setAttribute("aria-label", `${direction} item in category`);
@@ -669,7 +673,7 @@ export function renderDetailNavButtons(target = getActiveDetailTarget()) {
       return;
     }
 
-    btn.classList.remove("hidden");
+    btn.disabled = false;
     btn.setAttribute("data-nav-task-id", neighbor.taskId);
     if (neighbor.subId) {
       btn.setAttribute("data-nav-sub-id", neighbor.subId);

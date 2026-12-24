@@ -740,25 +740,34 @@ test("Category Manager renders Edit next to Delete, disables both for Uncategori
   }
 });
 
-test("detailView includes translucent floating prev/next controls and renderDetailNavButtons hides unavailable edges", () => {
+test("detailView places prev/next segmented controls in header with finger-friendly touch target and hides group when solo", () => {
   const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
   const css = fs.readFileSync(path.join(rootDir, "style.css"), "utf8");
 
+  assert.equal(html.includes('id="detailNavOverlay"'), false);
+
   const detailStart = html.indexOf('id="detailView"');
-  const detailBodyEnd = html.indexOf('id="detailNavOverlay"', detailStart);
-  const detailEnd = html.indexOf("</section>", detailBodyEnd);
-  assert.ok(detailStart !== -1 && detailBodyEnd !== -1 && detailEnd !== -1);
+  const detailBodyStart = html.indexOf('id="detailBody"', detailStart);
+  assert.ok(detailStart !== -1 && detailBodyStart !== -1);
 
-  const navHtml = html.slice(detailBodyEnd, detailEnd);
-  assert.ok(navHtml.includes('id="detailPrevBtn"'));
-  assert.ok(navHtml.includes('id="detailNextBtn"'));
-  assert.match(navHtml, /class="detail-nav-btn is-prev hidden"/);
-  assert.match(navHtml, /class="detail-nav-btn is-next hidden"/);
+  const detailHeaderHtml = html.slice(detailStart, detailBodyStart);
+  assert.ok(detailHeaderHtml.includes('id="detailNavGroup"'));
+  assert.ok(detailHeaderHtml.includes('id="detailPrevBtn"'));
+  assert.ok(detailHeaderHtml.includes('id="detailNextBtn"'));
+  assert.match(detailHeaderHtml, /class="detail-nav-group hidden"/);
+  assert.match(detailHeaderHtml, /class="detail-nav-btn is-prev"/);
+  assert.match(detailHeaderHtml, /class="detail-nav-btn is-next"/);
+  assert.ok(
+    detailHeaderHtml.indexOf('id="backBtn"') <
+      detailHeaderHtml.indexOf('id="detailNavGroup"') &&
+      detailHeaderHtml.indexOf('id="detailNavGroup"') <
+        detailHeaderHtml.indexOf('id="detailStatusBtn"'),
+  );
 
-  assert.match(css, /\.detail-nav-overlay\s*\{[\s\S]*?pointer-events:\s*none/);
-  assert.match(css, /\.detail-nav-btn\s*\{[\s\S]*?width:\s*44px[\s\S]*?height:\s*56px[\s\S]*?backdrop-filter:/);
-  assert.match(css, /\.detail-nav-btn\.is-prev\s*\{/);
-  assert.match(css, /\.detail-nav-btn\.is-next\s*\{/);
+  assert.equal(css.includes(".detail-nav-overlay"), false);
+  assert.match(css, /\.detail-nav-group\s*\{[\s\S]*?height:\s*38px/);
+  assert.match(css, /\.detail-nav-btn\s*\{[\s\S]*?width:\s*44px/);
+  assert.match(css, /\.detail-nav-btn::after\s*\{[\s\S]*?inset:\s*-6px 0/);
 
   const prevDoc = globalThis.document;
   globalThis.localStorage = createMemoryStorage();
@@ -774,9 +783,11 @@ test("detailView includes translucent floating prev/next controls and renderDeta
   const t2 = createTask({ title: "Second", categoryId: catA.id }).task;
   const solo = createTask({ title: "Alone", categoryId: catSolo.id }).task;
 
+  const navGroup = makeFakeElement();
   const prevBtn = makeFakeElement();
   const nextBtn = makeFakeElement();
   const byId = new Map([
+    ["detailNavGroup", navGroup],
     ["detailPrevBtn", prevBtn],
     ["detailNextBtn", nextBtn],
   ]);
@@ -785,39 +796,44 @@ test("detailView includes translucent floating prev/next controls and renderDeta
   };
 
   try {
-    // Start of category: Previous hidden, Next points to subtask
+    // Start of category: group visible, Previous disabled, Next points to subtask
     renderDetailNavButtons({ taskId: t1.id, subId: null });
-    assert.equal(prevBtn.classList.contains("hidden"), true);
-    assert.equal(nextBtn.classList.contains("hidden"), false);
+    assert.equal(navGroup.classList.contains("hidden"), false);
+    assert.equal(prevBtn.disabled, true);
+    assert.equal(nextBtn.disabled, false);
     assert.equal(nextBtn.getAttribute("data-nav-task-id"), t1.id);
     assert.equal(nextBtn.getAttribute("data-nav-sub-id"), s1.id);
     assert.equal(nextBtn.getAttribute("aria-label"), "Next: First Sub");
 
-    // Middle (subtask): Both visible
+    // Middle (subtask): Both enabled
     renderDetailNavButtons({ taskId: t1.id, subId: s1.id });
-    assert.equal(prevBtn.classList.contains("hidden"), false);
-    assert.equal(nextBtn.classList.contains("hidden"), false);
+    assert.equal(navGroup.classList.contains("hidden"), false);
+    assert.equal(prevBtn.disabled, false);
+    assert.equal(nextBtn.disabled, false);
     assert.equal(prevBtn.getAttribute("data-nav-task-id"), t1.id);
     assert.equal(prevBtn.getAttribute("data-nav-sub-id"), null);
     assert.equal(nextBtn.getAttribute("data-nav-task-id"), t2.id);
     assert.equal(nextBtn.getAttribute("data-nav-sub-id"), null);
 
-    // End of category: Next hidden, Previous points to subtask
+    // End of category: Next disabled, Previous points to subtask
     renderDetailNavButtons({ taskId: t2.id, subId: null });
-    assert.equal(prevBtn.classList.contains("hidden"), false);
-    assert.equal(nextBtn.classList.contains("hidden"), true);
+    assert.equal(navGroup.classList.contains("hidden"), false);
+    assert.equal(prevBtn.disabled, false);
+    assert.equal(nextBtn.disabled, true);
     assert.equal(prevBtn.getAttribute("data-nav-task-id"), t1.id);
     assert.equal(prevBtn.getAttribute("data-nav-sub-id"), s1.id);
 
-    // Single-item category: Both hidden
+    // Single-item category: Group hidden and both disabled
     renderDetailNavButtons({ taskId: solo.id, subId: null });
-    assert.equal(prevBtn.classList.contains("hidden"), true);
-    assert.equal(nextBtn.classList.contains("hidden"), true);
+    assert.equal(navGroup.classList.contains("hidden"), true);
+    assert.equal(prevBtn.disabled, true);
+    assert.equal(nextBtn.disabled, true);
 
-    // Null target (non-detail view): Both hidden
+    // Null target (non-detail view): Group hidden and both disabled
     renderDetailNavButtons(null);
-    assert.equal(prevBtn.classList.contains("hidden"), true);
-    assert.equal(nextBtn.classList.contains("hidden"), true);
+    assert.equal(navGroup.classList.contains("hidden"), true);
+    assert.equal(prevBtn.disabled, true);
+    assert.equal(nextBtn.disabled, true);
   } finally {
     globalThis.document = prevDoc;
   }
