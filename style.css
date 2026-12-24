@@ -1175,13 +1175,13 @@ body.is-dragging {
 
 .task-status-pill {
   display: inline-block;
-  width: 1.85em;
-  height: 1em;
+  align-self: center;
+  width: 1.25em;
+  height: 0.55em;
   border-radius: 999px;
-  border: 1.75px solid var(--status-color);
-  background: transparent;
+  background: var(--status-color);
   flex-shrink: 0;
-  box-shadow: 0 0 8px color-mix(in srgb, var(--status-color) 28%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--status-color) 35%, transparent);
 }
 
 .desc-dot {

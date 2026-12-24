@@ -247,64 +247,57 @@ export function formatCountdownDuration(absMs) {
   return formatUnitPair(totalMinutes, "minute", 0, "");
 }
 
-function buildTargetCountdown(targetMs, nowMinMs, zeroLabel) {
+/**
+ * Compute the footer summary label and semantic state for a task or subtask row.
+ * Uses minute-aligned current time so minute-precision schedules stay exact at minute rollovers.
+ */
+export function getTaskCountdown(item, nowMs = Date.now()) {
+  const status = normalizeTaskStatus(item?.status, item?.done);
+  const startMs = parseLocalInput(item?.startDue);
+  const endMs = parseLocalInput(item?.endDue);
+  const hasSchedule = startMs != null || endMs != null;
+
+  if (status === "doing") {
+    return { label: "In progress", state: "doing" };
+  }
+
+  if (status === "done") {
+    return {
+      label: rangeLabel(item),
+      state: hasSchedule ? "done" : "empty",
+    };
+  }
+
+  if (status === "wont-do") {
+    return {
+      label: rangeLabel(item),
+      state: hasSchedule ? "wont-do" : "empty",
+    };
+  }
+
+  if (!hasSchedule) {
+    return { label: "No planned dates", state: "empty" };
+  }
+
+  const nowMinMs = Math.floor(nowMs / 60000) * 60000;
+  const targetMs = startMs != null ? startMs : endMs;
   const diffMs = targetMs - nowMinMs;
+
   if (diffMs > 0) {
     return {
       label: `${formatCountdownDuration(diffMs)} left`,
       state: "upcoming",
     };
   }
-  if (diffMs === 0) {
-    return { label: zeroLabel, state: "now" };
-  }
+
+  const elapsedMs = -diffMs;
   return {
-    label: `${formatCountdownDuration(-diffMs)} late`,
+    label:
+      elapsedMs < 60000
+        ? "less than a minute late"
+        : `${formatCountdownDuration(elapsedMs)} late`,
     state: "late",
   };
-}
-
-/**
- * Compute the countdown summary label and semantic state for a task or subtask row.
- * Uses minute-aligned current time so minute-precision schedules don't lose an hour to sub-minute seconds.
- */
-export function getTaskCountdown(item, nowMs = Date.now()) {
-  const status = normalizeTaskStatus(item?.status, item?.done);
-  const startMs = parseLocalInput(item?.startDue);
-  const endMs = parseLocalInput(item?.endDue);
-
-  if (startMs == null && endMs == null) {
-    return { label: "No planned dates", state: "empty" };
-  }
-  if (status === "done") {
-    return { label: "Completed", state: "done" };
-  }
-  if (status === "wont-do") {
-    return { label: "Won't do", state: "wont-do" };
-  }
-
-  const nowMinMs = Math.floor(nowMs / 60000) * 60000;
-
-  if (status === "doing") {
-    if (endMs != null) {
-      return buildTargetCountdown(endMs, nowMinMs, "Due now");
-    }
-    const elapsedMs = nowMinMs - startMs;
-    if (elapsedMs > 0) {
-      return {
-        label: `Started ${formatCountdownDuration(elapsedMs)} ago`,
-        state: "doing",
-      };
-    }
-    return { label: "In progress", state: "doing" };
-  }
-
-  const targetMs = startMs != null ? startMs : endMs;
-  return buildTargetCountdown(
-    targetMs,
-    nowMinMs,
-    startMs != null ? "Starting now" : "Due now",
-  );
 }
 
 /** Validate that an optional start/end pair has End >= Start. */

@@ -557,8 +557,43 @@ function renderDetailTime(timeEl, item) {
   `;
 }
 
-const LIST_COUNTDOWN_REFRESH_MS = 30000;
 let listCountdownTimerId = null;
+
+function stopListCountdownTick() {
+  if (listCountdownTimerId !== null) {
+    clearTimeout(listCountdownTimerId);
+    listCountdownTimerId = null;
+  }
+}
+
+function scheduleListCountdownTick() {
+  stopListCountdownTick();
+  if (typeof setTimeout !== "function") return;
+  if (typeof document !== "undefined" && document.hidden) return;
+  if (activeRoute.type !== "list" && activeRoute.type !== "ws") return;
+
+  const nowMs = Date.now();
+  const delayMs = Math.max(50, 60000 - (nowMs % 60000) + 25);
+  listCountdownTimerId = setTimeout(() => {
+    listCountdownTimerId = null;
+    if (typeof document !== "undefined" && document.hidden) return;
+    if (activeRoute.type !== "list" && activeRoute.type !== "ws") return;
+    if (!document.body?.classList?.contains("is-dragging")) {
+      refreshTaskListCountdowns(Date.now());
+    }
+    scheduleListCountdownTick();
+  }, delayMs);
+  listCountdownTimerId.unref?.();
+}
+
+function syncRealtimeListRefresh() {
+  if (activeRoute.type !== "list" && activeRoute.type !== "ws") {
+    stopListCountdownTick();
+    return;
+  }
+  refreshTaskListCountdowns(Date.now());
+  scheduleListCountdownTick();
+}
 
 /** Apply a task or subtask's current countdown text and semantic class to a `.due` element. */
 function applyCountdownToElement(dueEl, item, nowMs = Date.now()) {
@@ -673,6 +708,11 @@ function showView(viewId) {
     "statsView",
   ]) {
     $(id)?.classList.toggle("hidden", id !== viewId);
+  }
+  if (viewId === "listView") {
+    scheduleListCountdownTick();
+  } else {
+    stopListCountdownTick();
   }
 }
 
@@ -1719,18 +1759,13 @@ export function startApp() {
 
   window.addEventListener("hashchange", syncRoute);
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && (activeRoute.type === "list" || activeRoute.type === "ws")) {
-      refreshTaskListCountdowns();
+    if (document.hidden) {
+      stopListCountdownTick();
+      return;
     }
+    syncRealtimeListRefresh();
   });
-  if (listCountdownTimerId === null && typeof setInterval === "function") {
-    listCountdownTimerId = setInterval(() => {
-      if (document.hidden) return;
-      if (activeRoute.type !== "list" && activeRoute.type !== "ws") return;
-      if (document.body.classList.contains("is-dragging")) return;
-      refreshTaskListCountdowns();
-    }, LIST_COUNTDOWN_REFRESH_MS);
-    listCountdownTimerId.unref?.();
-  }
+  window.addEventListener("focus", syncRealtimeListRefresh);
+  window.addEventListener("pageshow", syncRealtimeListRefresh);
   syncRoute();
 }

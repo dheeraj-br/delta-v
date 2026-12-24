@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { buildDetailCommentsHTML, renderDetailStatus } from "../js/app.js";
+import { dateLabel } from "../js/utils.js";
 import { renderTaskList } from "../js/renderer.js";
 import {
   closeAllTrays,
@@ -374,10 +375,13 @@ test("detailView places status badge button next to detailMenuBtn and style.css 
   for (const hex of ["#FACC15", "#2563EB", "#16A34A", "#9CA3AF"]) {
     assert.ok(css.toUpperCase().includes(hex), `Expected ${hex} in style.css`);
   }
-  assert.match(css, /\.task-status-pill\s*\{[\s\S]*?height:\s*1em[\s\S]*?background:\s*transparent/);
+  assert.match(
+    css,
+    /\.task-status-pill\s*\{[\s\S]*?align-self:\s*center[\s\S]*?height:\s*0\.55em[\s\S]*?background:\s*var\(--status-color\)/,
+  );
 });
 
-test("renderTaskList renders countdowns and empty status pill indicators for tasks and subtasks", () => {
+test("renderTaskList renders countdowns, In progress, dates for done/wont-do, and filled status pill indicators", () => {
   globalThis.localStorage = createMemoryStorage();
   setActiveWorkspace(null);
   loadState();
@@ -405,7 +409,7 @@ test("renderTaskList renders countdowns and empty status pill indicators for tas
   }).sub;
   const doneSub = createSubtask(futureTask.id, {
     title: "Done sub",
-    startDue: "2026-12-22T08:47",
+    startDue: "",
     endDue: "",
   }).sub;
   setSubtaskStatus(futureTask.id, doingSub.id, "doing");
@@ -423,9 +427,9 @@ test("renderTaskList renders countdowns and empty status pill indicators for tas
 
   assert.match(listEl.innerHTML, /3 days and 4 hours left/);
   assert.match(listEl.innerHTML, /2 days and 3 hours late/);
-  assert.match(listEl.innerHTML, /1 day left/);
-  assert.match(listEl.innerHTML, /Won&#39;t do/);
-  assert.match(listEl.innerHTML, /Completed/);
+  assert.match(listEl.innerHTML, /In progress/);
+  assert.ok(listEl.innerHTML.includes(dateLabel("2026-12-22T08:47")));
+  assert.match(listEl.innerHTML, /No planned dates/);
   assert.match(listEl.innerHTML, /class="task-status-pill is-todo"/);
   assert.match(listEl.innerHTML, /class="task-status-pill is-doing"/);
   assert.match(listEl.innerHTML, /class="task-status-pill is-done"/);

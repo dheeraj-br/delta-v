@@ -243,7 +243,23 @@ test("formatCountdownDuration and getTaskCountdown compute future, late, doing, 
     { label: "2 days and 3 hours late", state: "late" },
   );
 
-  // Already started ("doing") with future endDue counts down to endDue
+  // Exact target minute ("todo") avoids "Due now" / "Starting now"
+  assert.deepEqual(
+    getTaskCountdown(
+      { status: "todo", startDue: "2026-12-24T11:47", endDue: "" },
+      nowMs,
+    ),
+    { label: "less than a minute late", state: "late" },
+  );
+
+  // "doing" always displays "In progress" (no dates, future endDue, or past endDue)
+  assert.deepEqual(
+    getTaskCountdown(
+      { status: "doing", startDue: "", endDue: "" },
+      nowMs,
+    ),
+    { label: "In progress", state: "doing" },
+  );
   assert.deepEqual(
     getTaskCountdown(
       {
@@ -253,19 +269,8 @@ test("formatCountdownDuration and getTaskCountdown compute future, late, doing, 
       },
       nowMs,
     ),
-    { label: "1 day and 2 hours left", state: "upcoming" },
+    { label: "In progress", state: "doing" },
   );
-
-  // Already started ("doing") with only startDue in past shows elapsed active progress
-  assert.deepEqual(
-    getTaskCountdown(
-      { status: "doing", startDue: "2026-12-24T09:47", endDue: "" },
-      nowMs,
-    ),
-    { label: "Started 2 hours ago", state: "doing" },
-  );
-
-  // Already started ("doing") past endDue deadline is late
   assert.deepEqual(
     getTaskCountdown(
       {
@@ -275,22 +280,37 @@ test("formatCountdownDuration and getTaskCountdown compute future, late, doing, 
       },
       nowMs,
     ),
-    { label: "1 hour late", state: "late" },
+    { label: "In progress", state: "doing" },
   );
 
-  // Done and won't-do items with schedules show terminal state instead of late
+  // Done and won't-do items show their scheduled date/range or "No planned dates"
+  const expectedDec22 = rangeLabel({ startDue: "2026-12-22T08:47", endDue: "" });
   assert.deepEqual(
     getTaskCountdown(
       { status: "done", done: true, startDue: "2026-12-22T08:47", endDue: "" },
       nowMs,
     ),
-    { label: "Completed", state: "done" },
+    { label: expectedDec22, state: "done" },
+  );
+  assert.deepEqual(
+    getTaskCountdown(
+      { status: "done", done: true, startDue: "", endDue: "" },
+      nowMs,
+    ),
+    { label: "No planned dates", state: "empty" },
   );
   assert.deepEqual(
     getTaskCountdown(
       { status: "wont-do", done: false, startDue: "2026-12-22T08:47", endDue: "" },
       nowMs,
     ),
-    { label: "Won't do", state: "wont-do" },
+    { label: expectedDec22, state: "wont-do" },
+  );
+  assert.deepEqual(
+    getTaskCountdown(
+      { status: "wont-do", done: false, startDue: "", endDue: "" },
+      nowMs,
+    ),
+    { label: "No planned dates", state: "empty" },
   );
 });
