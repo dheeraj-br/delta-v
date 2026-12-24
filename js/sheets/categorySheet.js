@@ -4,8 +4,11 @@
  */
 
 import {
+  ARCHIVE_ICON,
   CAT_MAX,
   COLOR_PALETTE,
+  DELETE_ICON,
+  EDIT_ICON,
   UNCATEGORIZED_COLOR,
   UNCATEGORIZED_ID,
   UNCATEGORIZED_NAME,
@@ -13,11 +16,14 @@ import {
 import {
   addCategory,
   deleteCategory,
+  getActiveCategories,
+  getActiveWorkspaceId,
   getCategories,
   getCategoryById,
   getTasks,
   isReservedCategory,
   resolveCategoryId,
+  setCategoryArchived,
   updateCategory,
   updateCategoryColor,
 } from "../store.js";
@@ -141,8 +147,13 @@ const chipHandlers = new WeakMap();
 /** Render interactive category selection chips + "＋ Manage" button. */
 export function renderCategoryChips(container, selected, onSelect, onManageOpen) {
   if (!container) return;
-  const cats = getCategories();
+  const activeCats = getActiveCategories();
   const validSelectedId = resolveCategoryId(selected);
+  const selectedCat = getCategoryById(validSelectedId);
+  const cats =
+    selectedCat && selectedCat.archived
+      ? [...activeCats, selectedCat]
+      : activeCats;
   const counts = buildCategoryCountMap();
 
   chipHandlers.set(container, { onSelect, onManageOpen });
@@ -174,7 +185,10 @@ export function renderCategoryChips(container, selected, onSelect, onManageOpen)
           : count > 0
             ? `<span class="cat-chip-count">${count}</span>`
             : "";
-        return `<button class="chip ${c.id === validSelectedId ? "active" : ""}" type="button" data-cat="${esc(c.id)}" aria-pressed="${c.id === validSelectedId ? "true" : "false"}"><span class="cat-dot" style="background:${esc(c.color)}"></span><span>${esc(c.name)}</span>${countHTML}</button>`;
+        const archivedSuffix = c.archived
+          ? '<span class="cat-chip-archived">(Archived)</span>'
+          : "";
+        return `<button class="chip ${c.id === validSelectedId ? "active" : ""}" type="button" data-cat="${esc(c.id)}" aria-pressed="${c.id === validSelectedId ? "true" : "false"}"><span class="cat-dot" style="background:${esc(c.color)}"></span><span>${esc(c.name)}</span>${archivedSuffix}${countHTML}</button>`;
       })
       .join("") +
     '<button class="chip add" type="button" data-cat="__manage">＋ Manage</button>';
@@ -194,8 +208,9 @@ function renderCatSheet() {
 
   const counts = buildCategoryCountMap();
   const selectedId = catCtx?.getSelected ? resolveCategoryId(catCtx.getSelected()) : null;
+  const allowCategoryArchive = !getActiveWorkspaceId();
 
-  $("catList").innerHTML = getCategories()
+  $("catList").innerHTML = getActiveCategories()
     .map((c) => {
       const reserved = isReservedCategory(c);
       const count = counts.get(c.id) || 0;
@@ -209,6 +224,15 @@ function renderCatSheet() {
       const isEditing = !reserved && catEditingId === c.id && catEditDraft != null;
       const isQuickPaletteOpen = !reserved && !isEditing && catEditingColorId === c.id;
       const isSelected = selectedId === c.id;
+      const archiveBtnHTML = allowCategoryArchive
+        ? `<button
+              class="icon-btn cat-action-btn"
+              type="button"
+              ${reserved ? "disabled" : `data-cat-archive="${esc(c.id)}"`}
+              aria-label="${reserved ? `${esc(c.name)} cannot be archived` : `Archive ${esc(c.name)}`}"
+              title="${reserved ? `${esc(c.name)} cannot be archived` : "Archive category"}"
+            >${ARCHIVE_ICON}</button>`
+        : "";
 
       return `<div class="cat-row-wrap ${isEditing ? "is-editing" : ""}" data-cat-id="${esc(c.id)}">
         <div class="field-row cat-item">
@@ -228,22 +252,21 @@ function renderCatSheet() {
             ${countLabel ? `<span class="cat-count${atLimit ? " is-at-limit" : ""}">${esc(countLabel)}</span>` : ""}
           </button>
           <div class="cat-actions">
+            ${archiveBtnHTML}
             <button
-              class="btn sm cat-edit-btn ${isEditing ? "active" : ""}"
+              class="icon-btn cat-action-btn cat-edit-btn ${isEditing ? "active" : ""}"
               type="button"
               ${reserved ? "disabled" : `data-cat-edit="${esc(c.id)}" aria-expanded="${isEditing ? "true" : "false"}"`}
               aria-label="${reserved ? `${esc(c.name)} cannot be edited` : `Edit ${esc(c.name)}`}"
-            >
-              Edit
-            </button>
+              title="${reserved ? `${esc(c.name)} cannot be edited` : "Edit category"}"
+            >${EDIT_ICON}</button>
             <button
-              class="btn sm danger"
+              class="icon-btn icon-btn-danger cat-action-btn"
               type="button"
               ${reserved ? "disabled" : `data-cat-del="${esc(c.id)}"`}
               aria-label="${reserved ? `${esc(c.name)} cannot be deleted` : `Delete ${esc(c.name)}`}"
-            >
-              Delete
-            </button>
+              title="${reserved ? `${esc(c.name)} cannot be deleted` : "Delete category"}"
+            >${DELETE_ICON}</button>
           </div>
         </div>
         ${isQuickPaletteOpen ? `<div class="cat-palette">${paletteHTML(c.color, "quick", c.id)}</div>` : ""}
@@ -256,10 +279,12 @@ function renderCatSheet() {
 /** Refresh the Category Manager list if it is currently open (e.g., on cross-tab storage sync). */
 export function refreshCategoryManager() {
   if (!isTrayOpen("catSheet")) return;
-  if (catEditingColorId && !getCategoryById(catEditingColorId)) {
+  const activeCat = catEditingColorId ? getCategoryById(catEditingColorId) : null;
+  if (!activeCat || activeCat.archived) {
     catEditingColorId = null;
   }
-  if (catEditingId && !getCategoryById(catEditingId)) {
+  const editingCat = catEditingId ? getCategoryById(catEditingId) : null;
+  if (!editingCat || editingCat.archived) {
     catEditingId = null;
     catEditDraft = null;
   }
@@ -476,6 +501,50 @@ export function initCategoryManager() {
       catEditingColorId = null;
       renderCatSheet();
       catCtx?.onChanged?.();
+      return;
+    }
+
+    const archiveBtn = e.target.closest("[data-cat-archive]");
+    if (archiveBtn) {
+      const catId = archiveBtn.dataset.catArchive;
+      const cat = getCategoryById(catId);
+      if (!cat || isReservedCategory(cat) || cat.archived || getActiveWorkspaceId()) {
+        return;
+      }
+      const usedCount = getTasks().filter(
+        (t) => (t.categoryId || t.category) === catId,
+      ).length;
+      const msg =
+        usedCount > 0
+          ? `Archive “${cat.name}”? Its ${usedCount} ${usedCount === 1 ? "task" : "tasks"} will move to Archived categories.`
+          : `Archive category “${cat.name}”?`;
+
+      let confirmed = false;
+      busyAction = true;
+      try {
+        confirmed = await askConfirm(msg, "Archive", { variant: "primary" });
+      } finally {
+        busyAction = false;
+      }
+      if (!confirmed || !isTrayOpen("catSheet")) return;
+
+      const res = setCategoryArchived(catId, true);
+      if (!res.ok) {
+        toast(res.error || "Could not archive category");
+        return;
+      }
+
+      if (catEditingColorId === catId) catEditingColorId = null;
+      if (catEditingId === catId) {
+        catEditingId = null;
+        catEditDraft = null;
+      }
+      if (catCtx?.getSelected && resolveCategoryId(catCtx.getSelected()) === catId) {
+        catCtx.onPick?.(UNCATEGORIZED_ID);
+      }
+      renderCatSheet();
+      catCtx?.onChanged?.();
+      toast("Category archived");
       return;
     }
 

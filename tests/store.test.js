@@ -30,7 +30,11 @@ import {
   deleteHabit,
   deleteWorkspace,
   exportState,
+  getActiveCategories,
   getActiveWorkspaceId,
+  getActiveWorkspaces,
+  getArchivedCategories,
+  getArchivedWorkspaces,
   getCategories,
   getCategoryById,
   getCategoryDetailNeighbors,
@@ -57,9 +61,11 @@ import {
   reorderHabits,
   reorderWorkspaces,
   setActiveWorkspace,
+  setCategoryArchived,
   setReorderMode,
   setSubtaskStatus,
   setTaskStatus,
+  setWorkspaceArchived,
   toggleCategoryCollapsed,
   toggleSubtaskDone,
   toggleTaskDone,
@@ -1085,4 +1091,127 @@ test("getCategoryDetailNeighbors traverses tasks and subtasks within a category 
     prev: { taskId: wsTask1.id, subId: null, title: "WS 1" },
     next: { taskId: wsTask2.id, subId: null, title: "WS 2" },
   });
+});
+
+test("category archiving works on main list, blocks Uncategorized and workspaces, and round-trips backups", () => {
+  const storage = resetStore();
+
+  const cat = addCategory("Archive Me", "#58b9dc", 5).category;
+  const task = createTask({ title: "Kept Task", categoryId: cat.id }).task;
+  setReorderMode(true);
+  const sub = createSubtask(task.id, { title: "Kept Sub" }).sub;
+  setReorderMode(false);
+
+  // Reserved Uncategorized cannot be archived.
+  assert.equal(setCategoryArchived(UNCATEGORIZED_ID, true).ok, false);
+  assert.equal(getCategoryById(UNCATEGORIZED_ID).archived, false);
+
+  // Missing category returns error.
+  assert.equal(setCategoryArchived("missing-cat", true).ok, false);
+
+  // Storage failure rolls back archive toggle.
+  storage.setFailKey(CATEGORIES_STORAGE_KEY);
+  assert.equal(setCategoryArchived(cat.id, true).ok, false);
+  assert.equal(getCategoryById(cat.id).archived, false);
+  storage.setFailKey(null);
+
+  // Archive moves category to getArchivedCategories() while preserving tasks and subtasks.
+  assert.equal(setCategoryArchived(cat.id, true).ok, true);
+  assert.equal(getCategoryById(cat.id).archived, true);
+  assert.equal(
+    getActiveCategories().some((c) => c.id === cat.id),
+    false,
+  );
+  assert.deepEqual(
+    getArchivedCategories().map((c) => c.id),
+    [cat.id],
+  );
+  assert.equal(getTaskById(task.id).categoryId, cat.id);
+  assert.equal(getSubtaskById(task.id, sub.id).sub.title, "Kept Sub");
+
+  // Backup round-trip and reload preserve archived state.
+  const backup = exportState();
+  resetStore();
+  assert.equal(importState(backup).ok, true);
+  loadState();
+  assert.equal(getCategoryById(cat.id).archived, true);
+  assert.equal(getTaskById(task.id).categoryId, cat.id);
+
+  // Unarchive restores category to active list.
+  assert.equal(setCategoryArchived(cat.id, false).ok, true);
+  assert.equal(getArchivedCategories().length, 0);
+  assert.equal(
+    getActiveCategories().some((c) => c.id === cat.id),
+    true,
+  );
+
+  // Category-level archiving is disallowed inside workspaces.
+  const ws = createWorkspace({ name: "No Cat Archive" }).workspace;
+  setActiveWorkspace(ws.id);
+  const wsCat = addCategory("WS Cat", "#5ed394").category;
+  assert.equal(setCategoryArchived(wsCat.id, true).ok, false);
+  assert.equal(getCategoryById(wsCat.id).archived, false);
+  assert.equal(getArchivedCategories().length, 0);
+});
+
+test("workspace archiving partitions active vs archived workspaces, preserves reorder & rollback, and round-trips backups", () => {
+  const storage = resetStore();
+
+  const w1 = createWorkspace({ name: "Alpha" }).workspace;
+  const w2 = createWorkspace({ name: "Beta" }).workspace;
+  const w3 = createWorkspace({ name: "Gamma" }).workspace;
+
+  setActiveWorkspace(w2.id);
+  const w2Task = createTask({ title: "Beta task" }).task;
+  setActiveWorkspace(null);
+
+  // Missing workspace fails cleanly.
+  assert.equal(setWorkspaceArchived("missing-ws", true).ok, false);
+
+  // Storage failure rolls back workspace archive state.
+  storage.setFailKey(WORKSPACES_STORAGE_KEY);
+  assert.equal(setWorkspaceArchived(w2.id, true).ok, false);
+  assert.equal(getWorkspaceById(w2.id).archived, false);
+  storage.setFailKey(null);
+
+  // Archiving w2 removes it from active list and exposes it in archived list.
+  assert.equal(setWorkspaceArchived(w2.id, true).ok, true);
+  assert.deepEqual(
+    getActiveWorkspaces().map((w) => w.id),
+    [w1.id, w3.id],
+  );
+  assert.deepEqual(
+    getArchivedWorkspaces().map((w) => w.id),
+    [w2.id],
+  );
+
+  // Reordering active workspaces preserves archived workspaces in place while rejecting invalid lists.
+  assert.equal(reorderWorkspaces([w1.id]).ok, false);
+  assert.equal(reorderWorkspaces([w3.id, w1.id]).ok, true);
+  assert.deepEqual(
+    getActiveWorkspaces().map((w) => w.id),
+    [w3.id, w1.id],
+  );
+  assert.deepEqual(
+    getArchivedWorkspaces().map((w) => w.id),
+    [w2.id],
+  );
+
+  // Backup round-trip and reload preserve workspace archived state and segregated tasks.
+  const backup = exportState();
+  resetStore();
+  assert.equal(importState(backup).ok, true);
+  loadState();
+  assert.deepEqual(
+    getArchivedWorkspaces().map((w) => w.id),
+    [w2.id],
+  );
+  setActiveWorkspace(w2.id);
+  assert.equal(getTaskById(w2Task.id).title, "Beta task");
+  setActiveWorkspace(null);
+
+  // Unarchiving restores workspace to active list.
+  assert.equal(setWorkspaceArchived(w2.id, false).ok, true);
+  assert.equal(getArchivedWorkspaces().length, 0);
+  assert.equal(getActiveWorkspaces().length, 3);
 });

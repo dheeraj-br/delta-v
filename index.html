@@ -109,6 +109,29 @@
               </svg>
             </button>
             <button
+              class="icon-btn hidden"
+              id="wsArchiveBtn"
+              type="button"
+              aria-label="Archive workspace"
+              title="Archive workspace"
+            >
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect width="20" height="5" x="2" y="3" rx="1" />
+                <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
+                <path d="M10 12h4" />
+              </svg>
+            </button>
+            <button
               class="icon-btn icon-btn-danger hidden"
               id="wsDeleteBtn"
               type="button"
@@ -298,6 +321,19 @@
           </article>
         </div>
       </section>
+      <!-- Archived Categories View -->
+      <section id="archivedCategoriesView" class="hidden">
+        <div class="top detail-top">
+          <div class="detail-top-left">
+            <button class="btn" type="button" id="archivedCategoriesBackBtn">
+              ← Back
+            </button>
+          </div>
+          <h1 class="view-top-title">Archived categories</h1>
+        </div>
+        <div class="list-wrap" id="archivedCategoriesList"></div>
+      </section>
+
       <!-- Workspaces List View -->
       <section id="workspacesView" class="hidden">
         <div class="top detail-top">
@@ -307,6 +343,29 @@
             </button>
           </div>
           <div class="detail-top-actions">
+            <button
+              class="icon-btn"
+              id="workspacesArchivedBtn"
+              type="button"
+              aria-label="Archived workspaces"
+              title="Archived workspaces"
+            >
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect width="20" height="5" x="2" y="3" rx="1" />
+                <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
+                <path d="M10 12h4" />
+              </svg>
+            </button>
             <button
               class="icon-btn"
               id="workspacesAddBtn"
@@ -332,6 +391,19 @@
           </div>
         </div>
         <div class="list-wrap workspace-list" id="workspacesList"></div>
+      </section>
+
+      <!-- Archived Workspaces List View -->
+      <section id="archivedWorkspacesView" class="hidden">
+        <div class="top detail-top">
+          <div class="detail-top-left">
+            <button class="btn" type="button" id="archivedWorkspacesBackBtn">
+              ← Back
+            </button>
+          </div>
+          <h1 class="view-top-title">Archived workspaces</h1>
+        </div>
+        <div class="list-wrap workspace-list" id="archivedWorkspacesList"></div>
       </section>
 
       <!-- Habit Chains List View -->
@@ -692,6 +764,29 @@
                 <path d="M10 17v4M14 17v4" />
               </svg>
               <span>Memento mori</span>
+            </button>
+            <button
+              class="sheet-menu-item"
+              type="button"
+              id="menuArchivedCategoriesBtn"
+            >
+              <svg
+                class="sheet-menu-item-icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect width="20" height="5" x="2" y="3" rx="1" />
+                <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
+                <path d="M10 12h4" />
+              </svg>
+              <span>Archived categories</span>
             </button>
             <button class="sheet-menu-item" type="button" id="menuExportBtn">
               <svg

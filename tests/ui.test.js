@@ -11,7 +11,12 @@ import {
 } from "../js/app.js";
 import { UNCATEGORIZED_ID } from "../js/constants.js";
 import { dateLabel, parseLocalInput } from "../js/utils.js";
-import { renderTaskList, renderWorkspaceList } from "../js/renderer.js";
+import {
+  renderArchivedCategoriesList,
+  renderArchivedWorkspaceList,
+  renderTaskList,
+  renderWorkspaceList,
+} from "../js/renderer.js";
 import {
   initCategoryManager,
   openCategoryManager,
@@ -34,9 +39,11 @@ import {
   getTaskById,
   loadState,
   setActiveWorkspace,
+  setCategoryArchived,
   setReorderMode,
   setSubtaskStatus,
   setTaskStatus,
+  setWorkspaceArchived,
 } from "../js/store.js";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -105,12 +112,14 @@ test("index.html puts Add/Reorder/Workspace actions in header, flattens utilitie
     "listAddBtn",
     "listReorderBtn",
     "wsRenameBtn",
+    "wsArchiveBtn",
     "wsDeleteBtn",
     "menuBtn",
   ]) {
     assert.ok(listHeaderHtml.includes(`id="${id}"`), `Missing #${id} in list header`);
   }
   assert.match(listHeaderHtml, /id="listReorderBtn"[\s\S]*?aria-pressed="false"/);
+  assert.match(listHeaderHtml, /id="wsArchiveBtn"[\s\S]*?<svg\b[\s\S]*?<\/svg>/);
 
   // Old menu buttons, utilities/add submenu sheets, and intermediate workspace detail view removed
   for (const removedId of [
@@ -137,6 +146,7 @@ test("index.html puts Add/Reorder/Workspace actions in header, flattens utilitie
   }
 
   // Workspaces, Habit chains, and Countdowns headers expose direct + add buttons
+  // and Workspaces header exposes Archived workspaces button
   for (const [viewId, addBtnId] of [
     ["workspacesView", "workspacesAddBtn"],
     ["habitsView", "habitsAddBtn"],
@@ -152,8 +162,21 @@ test("index.html puts Add/Reorder/Workspace actions in header, flattens utilitie
       `Expected + SVG button #${addBtnId} inside #${viewId}`,
     );
   }
+  const wsViewStart = html.indexOf('id="workspacesView"');
+  const wsViewEnd = html.indexOf("</section>", wsViewStart);
+  const wsViewHtml = html.slice(wsViewStart, wsViewEnd);
+  assert.match(
+    wsViewHtml,
+    /id="workspacesArchivedBtn"[\s\S]*?<svg\b[\s\S]*?<\/svg>/,
+  );
+  assert.ok(html.includes('id="archivedCategoriesView"'));
+  assert.ok(html.includes('id="archivedCategoriesBackBtn"'));
+  assert.ok(html.includes('id="archivedCategoriesList"'));
+  assert.ok(html.includes('id="archivedWorkspacesView"'));
+  assert.ok(html.includes('id="archivedWorkspacesBackBtn"'));
+  assert.ok(html.includes('id="archivedWorkspacesList"'));
 
-  // #appMenuSheet directly holds the 5 utility views + Export/Import, each with a prepended icon
+  // #appMenuSheet directly holds utility views + Archived categories + Export/Import, each with a prepended icon
   const appMenuStart = html.indexOf('id="appMenuSheet"');
   const detailMenuStart = html.indexOf('id="detailMenuSheet"');
   assert.ok(appMenuStart !== -1 && detailMenuStart !== -1);
@@ -166,6 +189,7 @@ test("index.html puts Add/Reorder/Workspace actions in header, flattens utilitie
     ["menuStatsBtn", "Todo list stats"],
     ["menuWorkspacesBtn", "Workspaces"],
     ["menuMementoBtn", "Memento mori"],
+    ["menuArchivedCategoriesBtn", "Archived categories"],
     ["menuExportBtn", "Export app data"],
     ["menuImportBtn", "Import backup"],
   ];
@@ -373,7 +397,9 @@ test("all top-level view sections start hidden and .app avoids redundant bottom 
   for (const viewId of [
     "listView",
     "detailView",
+    "archivedCategoriesView",
     "workspacesView",
+    "archivedWorkspacesView",
     "habitsView",
     "habitDetailView",
     "countdownsView",
@@ -674,7 +700,7 @@ test("renderTaskList and category chips show total tasks + subtasks, limits, and
   assert.ok(html.includes('id="catLimitInput"'));
 });
 
-test("Category Manager renders Edit next to Delete, disables both for Uncategorized, and opens inline edit menu", () => {
+test("Category Manager renders Archive/Edit/Delete icons, disables all for Uncategorized, omits Archive in workspaces, and opens inline edit menu", async () => {
   const prevDoc = globalThis.document;
   const prevHTMLElement = globalThis.HTMLElement;
   const prevCSS = globalThis.CSS;
@@ -708,6 +734,22 @@ test("Category Manager renders Edit next to Delete, disables both for Uncategori
   const catSheetSheet = makeBox({ contains: () => true });
   catSheet.classList.add("hidden");
 
+  const confirmSheet = makeBox({
+    querySelector: (sel) => (sel === ".sheet" ? confirmSheetSheet : null),
+  });
+  const confirmSheetSheet = makeBox({ contains: () => true });
+  confirmSheet.classList.add("hidden");
+  const confirmMsg = makeBox({ textContent: "" });
+  const confirmOkBtn = makeBox({ textContent: "Delete" });
+  const confirmCancelBtn = makeBox();
+  const textPopoutInput = makeBox();
+  const textPopoutSheet = makeBox({
+    querySelector: () => makeBox({ contains: () => true }),
+  });
+  textPopoutSheet.classList.add("hidden");
+  const textPopoutCancelBtn = makeBox();
+  const textPopoutDoneBtn = makeBox();
+
   const newCatColorBtn = makeBox();
   const newCatPalette = makeBox();
   const catNameInput = makeBox();
@@ -721,6 +763,14 @@ test("Category Manager renders Edit next to Delete, disables both for Uncategori
 
   const byId = new Map([
     ["catSheet", catSheet],
+    ["confirmSheet", confirmSheet],
+    ["confirmMsg", confirmMsg],
+    ["confirmOkBtn", confirmOkBtn],
+    ["confirmCancelBtn", confirmCancelBtn],
+    ["textPopoutInput", textPopoutInput],
+    ["textPopoutSheet", textPopoutSheet],
+    ["textPopoutCancelBtn", textPopoutCancelBtn],
+    ["textPopoutDoneBtn", textPopoutDoneBtn],
     ["newCatColorBtn", newCatColorBtn],
     ["newCatPalette", newCatPalette],
     ["catNameInput", catNameInput],
@@ -738,20 +788,24 @@ test("Category Manager renders Edit next to Delete, disables both for Uncategori
   };
 
   try {
+    const { initModalSheets } = await import("../js/sheets/modalSheets.js");
+    initModalSheets();
     initCategoryManager();
     openCategoryManager();
 
-    // Uncategorized has Edit and Delete disabled; custom row shows combined count "2 / 5" and Edit + Delete.
+    // Uncategorized has Archive, Edit, and Delete icons disabled; custom row renders all 3 SVG icons.
     assert.match(
       catList.innerHTML,
-      /data-cat-id="uncategorized"[\s\S]*?disabled[\s\S]*?Edit[\s\S]*?disabled[\s\S]*?Delete/,
+      /data-cat-id="uncategorized"[\s\S]*?disabled[\s\S]*?cannot be archived[\s\S]*?<svg\b[\s\S]*?disabled[\s\S]*?cannot be edited[\s\S]*?<svg\b[\s\S]*?disabled[\s\S]*?cannot be deleted[\s\S]*?<svg\b/,
     );
     assert.match(
       catList.innerHTML,
       new RegExp(
-        `data-cat-id="${customCat.id}"[\\s\\S]*?<span class="cat-count">2 \\/ 5<\\/span>[\\s\\S]*?data-cat-edit="${customCat.id}"[\\s\\S]*?data-cat-del="${customCat.id}"`,
+        `data-cat-id="${customCat.id}"[\\s\\S]*?<span class="cat-count">2 \\/ 5<\\/span>[\\s\\S]*?data-cat-archive="${customCat.id}"[\\s\\S]*?<svg\\b[\\s\\S]*?data-cat-edit="${customCat.id}"[\\s\\S]*?<svg\\b[\\s\\S]*?data-cat-del="${customCat.id}"[\\s\\S]*?<svg\\b`,
       ),
     );
+    assert.doesNotMatch(catList.innerHTML, />\s*Edit\s*</);
+    assert.doesNotMatch(catList.innerHTML, />\s*Delete\s*</);
     assert.doesNotMatch(catList.innerHTML, /class="cat-edit-panel"/);
 
     // Simulate clicking Edit on the custom category to open the inline edit menu.
@@ -806,8 +860,35 @@ test("Category Manager renders Edit next to Delete, disables both for Uncategori
     assert.match(catList.innerHTML, /Shopping/);
     assert.match(catList.innerHTML, /background:#ff6b78/);
     assert.match(catList.innerHTML, /<span class="cat-count">2 \/ 8<\/span>/);
+
+    // Clicking Archive opens confirmSheet first and archives after confirmation.
+    const archivePromise = clickHandler({
+      target: {
+        closest: (sel) =>
+          sel === "[data-cat-archive]"
+            ? { dataset: { catArchive: customCat.id } }
+            : null,
+      },
+    });
+    assert.equal(isTrayOpen("confirmSheet"), true);
+    assert.equal(confirmOkBtn.textContent, "Archive");
+    assert.match(confirmMsg.textContent, /Archive “Shopping”\?/);
+    confirmOkBtn.listeners.get("click")();
+    await archivePromise;
+    assert.doesNotMatch(catList.innerHTML, /Shopping/);
+
+    // Inside a workspace, Category Manager shows Edit & Delete icons without Archive.
+    closeAllTrays();
+    const ws = createWorkspace({ name: "WS" }).workspace;
+    setActiveWorkspace(ws.id);
+    addCategory("WS Cat", "#58b9dc");
+    openCategoryManager();
+    assert.doesNotMatch(catList.innerHTML, /data-cat-archive/);
+    assert.match(catList.innerHTML, /data-cat-edit=/);
+    assert.match(catList.innerHTML, /data-cat-del=/);
   } finally {
     closeAllTrays();
+    setActiveWorkspace(null);
     globalThis.document = prevDoc;
     globalThis.HTMLElement = prevHTMLElement;
     globalThis.CSS = prevCSS;
@@ -935,4 +1016,74 @@ test("renderWorkspaceList renders direct + prompt when empty and reorderable car
     /class="drag-handle card-drag-handle workspace-drag-handle"/,
   );
   assert.match(listEl.innerHTML, /aria-keyshortcuts="ArrowUp ArrowDown"/);
+});
+
+test("archived categories and archived workspaces render separately and hide archived items from active lists", () => {
+  globalThis.localStorage = createMemoryStorage();
+  setActiveWorkspace(null);
+  loadState();
+
+  const listEl = { innerHTML: "", classList: { toggle: () => {} } };
+  const archivedCatEl = { innerHTML: "" };
+  renderArchivedCategoriesList(archivedCatEl);
+  assert.match(archivedCatEl.innerHTML, /No archived categories\./);
+
+  const activeCat = addCategory("Active Cat", "#5ed394").category;
+  const archivedCat = addCategory("Archived Cat", "#58b9dc", 3).category;
+  const emptyArchivedCat = addCategory("Empty Archived", "#ff6b78").category;
+  createTask({ title: "Visible task", categoryId: activeCat.id });
+  createTask({ title: "Archived task", categoryId: archivedCat.id });
+
+  setCategoryArchived(archivedCat.id, true);
+  setCategoryArchived(emptyArchivedCat.id, true);
+
+  // Active task list and chips exclude archived categories (unless archived chip is currently selected).
+  renderTaskList(listEl);
+  assert.match(listEl.innerHTML, /Visible task/);
+  assert.doesNotMatch(listEl.innerHTML, /Archived task/);
+  assert.doesNotMatch(listEl.innerHTML, /Archived Cat/);
+
+  const chipContainer = { innerHTML: "", dataset: {}, addEventListener: () => {} };
+  renderCategoryChips(chipContainer, activeCat.id, () => {}, () => {});
+  assert.doesNotMatch(chipContainer.innerHTML, /Archived Cat/);
+  renderCategoryChips(chipContainer, archivedCat.id, () => {}, () => {});
+  assert.match(chipContainer.innerHTML, /Archived Cat[\s\S]*?\(Archived\)/);
+
+  // Archived categories view shows both populated and empty archived categories with unarchive & delete controls.
+  renderArchivedCategoriesList(archivedCatEl);
+  assert.match(archivedCatEl.innerHTML, /Archived Cat/);
+  assert.match(archivedCatEl.innerHTML, /Archived task/);
+  assert.match(archivedCatEl.innerHTML, /Empty Archived/);
+  assert.match(archivedCatEl.innerHTML, /No tasks in this category/);
+  assert.match(archivedCatEl.innerHTML, new RegExp(`data-cat-unarchive="${archivedCat.id}"`));
+  assert.match(archivedCatEl.innerHTML, new RegExp(`data-cat-del="${archivedCat.id}"`));
+
+  // Workspaces active vs archived rendering.
+  const wsActive = createWorkspace({ name: "Active WS" }).workspace;
+  const wsArchived = createWorkspace({ name: "Old WS" }).workspace;
+  setWorkspaceArchived(wsArchived.id, true);
+
+  const wsListEl = { innerHTML: "" };
+  const archivedWsListEl = { innerHTML: "" };
+  renderWorkspaceList(wsListEl);
+  assert.match(wsListEl.innerHTML, /Active WS/);
+  assert.doesNotMatch(wsListEl.innerHTML, /Old WS/);
+
+  renderArchivedWorkspaceList(archivedWsListEl);
+  assert.match(archivedWsListEl.innerHTML, /Old WS/);
+  assert.doesNotMatch(archivedWsListEl.innerHTML, /Active WS/);
+  assert.match(
+    archivedWsListEl.innerHTML,
+    new RegExp(`data-workspace-unarchive="${wsArchived.id}"`),
+  );
+  assert.match(
+    archivedWsListEl.innerHTML,
+    new RegExp(`data-workspace-delete="${wsArchived.id}"`),
+  );
+
+  // Empty archived workspaces message when unarchived.
+  setWorkspaceArchived(wsArchived.id, false);
+  renderArchivedWorkspaceList(archivedWsListEl);
+  assert.match(archivedWsListEl.innerHTML, /No archived workspaces\./);
+  assert.ok(wsActive.id);
 });

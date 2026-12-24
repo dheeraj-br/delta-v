@@ -224,7 +224,7 @@ function normalizeTask(raw, seenTaskIds) {
 }
 
 /** Ensure the reserved "Uncategorized" entry is present while allowing duplicate custom names. */
-function normalizeCategories(rawList) {
+function normalizeCategories(rawList, { allowArchived = true } = {}) {
   const seenIds = new Set([UNCATEGORIZED_ID]);
   const result = [];
   let hasReserved = false;
@@ -243,6 +243,7 @@ function normalizeCategories(rawList) {
           name: UNCATEGORIZED_NAME,
           color: UNCATEGORIZED_COLOR,
           limit: null,
+          archived: false,
         });
         continue;
       }
@@ -253,6 +254,7 @@ function normalizeCategories(rawList) {
         name,
         color: normalizeHexColor(item.color),
         limit: normalizeCategoryLimit(item.limit),
+        archived: allowArchived ? Boolean(item.archived) : false,
       });
     }
   }
@@ -264,6 +266,7 @@ function normalizeCategories(rawList) {
       name: UNCATEGORIZED_NAME,
       color: UNCATEGORIZED_COLOR,
       limit: null,
+      archived: false,
     });
   }
 
@@ -271,7 +274,13 @@ function normalizeCategories(rawList) {
 }
 
 /** Normalize tasks, categories, reorder mode, and collapsed sections for a single scope. */
-function normalizeScopeData({ rawTasks, rawCats, rawReorder, rawCollapsed }) {
+function normalizeScopeData({
+  rawTasks,
+  rawCats,
+  rawReorder,
+  rawCollapsed,
+  allowArchivedCategories = true,
+}) {
   let tasksList;
   try {
     const parsed = typeof rawTasks === "string" ? JSON.parse(rawTasks) : rawTasks;
@@ -286,9 +295,13 @@ function normalizeScopeData({ rawTasks, rawCats, rawReorder, rawCollapsed }) {
   let catsList;
   try {
     const parsed = typeof rawCats === "string" ? JSON.parse(rawCats) : rawCats;
-    catsList = normalizeCategories(parsed);
+    catsList = normalizeCategories(parsed, {
+      allowArchived: allowArchivedCategories,
+    });
   } catch {
-    catsList = normalizeCategories([]);
+    catsList = normalizeCategories([], {
+      allowArchived: allowArchivedCategories,
+    });
   }
 
   // Ensure every task points to a valid category ID + synchronized name.
@@ -352,11 +365,13 @@ function normalizeWorkspace(raw, seenWorkspaceIds) {
     rawCats: raw.categories,
     rawReorder: raw.reorderMode,
     rawCollapsed: raw.collapsedCategories,
+    allowArchivedCategories: false,
   });
 
   return {
     id: ensureUniqueId(raw.id, seenWorkspaceIds),
     name,
+    archived: Boolean(raw.archived),
     ...scope,
   };
 }
@@ -366,6 +381,7 @@ function serializeWorkspace(ws) {
   return {
     id: ws.id,
     name: ws.name,
+    archived: Boolean(ws.archived),
     tasks: ws.tasks,
     categories: ws.categories,
     reorderMode: ws.reorderMode,
@@ -379,11 +395,13 @@ function restoreWorkspacesSnapshot(jsonStr) {
   workspaces = rawList.map((raw) => ({
     id: raw.id,
     name: raw.name,
+    archived: Boolean(raw.archived),
     ...normalizeScopeData({
       rawTasks: raw.tasks,
       rawCats: raw.categories,
       rawReorder: raw.reorderMode,
       rawCollapsed: raw.collapsedCategories,
+      allowArchivedCategories: false,
     }).scope,
   }));
 }
@@ -1119,6 +1137,19 @@ export function getTasks() {
 /** Return the in-memory list of all categories in the active scope (including "Uncategorized"). */
 export function getCategories() {
   return getActiveScope().categories;
+}
+
+/** Return non-archived categories in the active scope. */
+export function getActiveCategories() {
+  return getActiveScope().categories.filter((c) => !c.archived);
+}
+
+/** Return archived custom categories in the main scope (always empty inside workspaces). */
+export function getArchivedCategories() {
+  if (getActiveScope() !== mainScope) return [];
+  return mainScope.categories.filter(
+    (c) => Boolean(c.archived) && !isReservedCategory(c),
+  );
 }
 
 /** Find a category by ID in the active scope, or return null if missing. */
@@ -1900,6 +1931,7 @@ export function addCategory(rawName, color, rawLimit = null) {
       name,
       color: normalizeHexColor(color),
       limit: limitCheck.limit,
+      archived: false,
     };
     scope.categories.push(category);
     return { ok: true, category };
@@ -2033,11 +2065,45 @@ export function deleteCategory(categoryRef) {
   });
 }
 
+/** Archive or unarchive a custom category on the main todo list (workspaces archive as a whole). */
+export function setCategoryArchived(categoryRef, archived) {
+  if (getActiveScope() !== mainScope) {
+    return {
+      ok: false,
+      error: "Categories can only be archived on the main todo list",
+    };
+  }
+  return commitCategoriesMutation((scope) => {
+    const cat = findCategoryInScope(scope, categoryRef);
+    if (!cat) {
+      if (isReservedCategory(categoryRef)) {
+        return { ok: false, error: `"${UNCATEGORIZED_NAME}" cannot be archived` };
+      }
+      return { ok: false, error: "Category no longer exists" };
+    }
+    if (isReservedCategory(cat)) {
+      return { ok: false, error: `"${UNCATEGORIZED_NAME}" cannot be archived` };
+    }
+    cat.archived = Boolean(archived);
+    return { ok: true, category: cat };
+  });
+}
+
 /* ── Workspaces CRUD ─────────────────────────────────────────────────────── */
 
 /** Return the in-memory list of all workspaces. */
 export function getWorkspaces() {
   return workspaces;
+}
+
+/** Return the in-memory list of active (non-archived) workspaces. */
+export function getActiveWorkspaces() {
+  return workspaces.filter((w) => !w.archived);
+}
+
+/** Return the in-memory list of archived workspaces. */
+export function getArchivedWorkspaces() {
+  return workspaces.filter((w) => Boolean(w.archived));
 }
 
 /** Find a workspace by ID, or return null if missing. */
@@ -2052,6 +2118,7 @@ export function createWorkspace({ name }) {
   const workspace = {
     id: generateId(),
     name: cleanName,
+    archived: false,
     ...createDefaultScope(),
   };
   return commitWorkspacesMutation(() => {
@@ -2075,6 +2142,16 @@ export function updateWorkspace(workspaceId, updates) {
   });
 }
 
+/** Archive or unarchive an entire workspace and persist. */
+export function setWorkspaceArchived(workspaceId, archived) {
+  return commitWorkspacesMutation(() => {
+    const workspace = getWorkspaceById(workspaceId);
+    if (!workspace) return { ok: false, error: "Workspace no longer exists" };
+    workspace.archived = Boolean(archived);
+    return { ok: true, workspace };
+  });
+}
+
 /** Delete a workspace and all tasks, subtasks, and categories stored inside it. */
 export function deleteWorkspace(workspaceId) {
   const res = commitWorkspacesMutation(() => {
@@ -2091,12 +2168,38 @@ export function deleteWorkspace(workspaceId) {
   return res;
 }
 
-/** Reorder workspaces and persist the updated sequence. */
+/** Reorder workspaces (either all workspaces or the active/archived partition) and persist. */
 export function reorderWorkspaces(orderedWorkspaceIds) {
   return commitWorkspacesMutation(() => {
-    const check = reorderByIds(workspaces, orderedWorkspaceIds);
+    if (!Array.isArray(orderedWorkspaceIds) || orderedWorkspaceIds.length === 0) {
+      return { ok: false, error: "Invalid item order" };
+    }
+    if (orderedWorkspaceIds.length === workspaces.length) {
+      const check = reorderByIds(workspaces, orderedWorkspaceIds);
+      if (!check.ok) return check;
+      workspaces = check.reordered;
+      return { ok: true };
+    }
+
+    const first = getWorkspaceById(orderedWorkspaceIds[0]);
+    if (!first) return { ok: false, error: "Invalid item order" };
+
+    const targetArchived = Boolean(first.archived);
+    const subsetIndices = [];
+    const subsetItems = [];
+    for (let i = 0; i < workspaces.length; i++) {
+      if (Boolean(workspaces[i].archived) === targetArchived) {
+        subsetIndices.push(i);
+        subsetItems.push(workspaces[i]);
+      }
+    }
+
+    const check = reorderByIds(subsetItems, orderedWorkspaceIds);
     if (!check.ok) return check;
-    workspaces = check.reordered;
+
+    for (let i = 0; i < subsetIndices.length; i++) {
+      workspaces[subsetIndices[i]] = check.reordered[i];
+    }
     return { ok: true };
   });
 }

@@ -35,12 +35,19 @@ export function toast(message) {
 }
 
 /** Open a confirmation tray and resolve to `true` (OK) or `false` (Cancel). */
-export function askConfirm(message, okLabel = "Delete") {
+export function askConfirm(
+  message,
+  okLabel = "Delete",
+  { variant = "danger" } = {},
+) {
   // Prevent concurrent confirm prompts from clobbering each other.
   if (confirmResolver) return Promise.resolve(false);
 
   $("confirmMsg").textContent = message;
-  $("confirmOkBtn").textContent = okLabel;
+  const okBtn = $("confirmOkBtn");
+  okBtn.textContent = okLabel;
+  okBtn.classList.toggle("danger", variant === "danger");
+  okBtn.classList.toggle("primary", variant === "primary");
   confirmBusy = false;
 
   return new Promise((resolve) => {

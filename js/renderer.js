@@ -2,13 +2,19 @@
  * Pure HTML/DOM renderer for the main grouped task list and subtasks.
  */
 
-import { DRAG_HANDLE_ICON } from "./constants.js";
 import {
-  getCategories,
+  DELETE_ICON,
+  DRAG_HANDLE_ICON,
+  UNARCHIVE_ICON,
+} from "./constants.js";
+import {
+  getActiveCategories,
+  getActiveWorkspaces,
+  getArchivedCategories,
+  getArchivedWorkspaces,
   getCategoryColor,
   getHabits,
   getTasks,
-  getWorkspaces,
   isCategoryCollapsed,
   isReorderMode,
 } from "./store.js";
@@ -104,25 +110,70 @@ function taskHTML(task, locked, nowMs = Date.now()) {
   </article>`;
 }
 
+/** Build HTML for one collapsible category section header and task timeline. */
+function categorySectionHTML(
+  cat,
+  items,
+  { locked, nowMs = Date.now(), actionsHTML = "", emptyTimelineHTML = "" } = {},
+) {
+  const totalItems = items.reduce(
+    (sum, t) => sum + 1 + (Array.isArray(t.subs) ? t.subs.length : 0),
+    0,
+  );
+  const countText =
+    cat.limit != null ? `${totalItems} / ${cat.limit}` : String(totalItems);
+  const atLimit = cat.limit != null && totalItems >= cat.limit;
+  const collapsed = isCategoryCollapsed(cat.id);
+  const catHandleHTML = locked
+    ? ""
+    : `<button class="drag-handle category-drag-handle" type="button" aria-keyshortcuts="ArrowUp ArrowDown" aria-label="Reorder category ${esc(cat.name)}">${DRAG_HANDLE_ICON}</button>`;
+  const bodyHTML = items.length
+    ? items.map((t) => taskHTML(t, locked, nowMs)).join("")
+    : emptyTimelineHTML;
+
+  return `<section class="section ${collapsed ? "collapsed" : ""}" style="--accent:${esc(cat.color)}" data-category="${esc(cat.name)}" data-category-id="${esc(cat.id)}">
+    <h2 class="section-head">
+      ${catHandleHTML}
+      <button
+        class="section-toggle"
+        type="button"
+        aria-expanded="${collapsed ? "false" : "true"}"
+        aria-label="${collapsed ? `Expand ${esc(cat.name)}` : `Collapse ${esc(cat.name)}`}"
+      >
+        <span class="section-chevron" aria-hidden="true">${CHEVRON_ICON}</span>
+        <span class="section-name">${esc(cat.name)}</span>
+        <span class="section-line" aria-hidden="true"></span>
+        <span class="section-count${atLimit ? " is-at-limit" : ""}">${esc(countText)}</span>
+      </button>
+      ${actionsHTML}
+    </h2>
+    <div class="timeline ${collapsed ? "hidden" : ""}" data-category="${esc(cat.name)}" data-category-id="${esc(cat.id)}">${bodyHTML}</div>
+  </section>`;
+}
+
 /**
- * Render all tasks grouped by category in stable category order,
+ * Render all non-archived tasks grouped by category in stable category order,
  * preserving the user's exact manual task and subtask ordering.
  */
 export function renderTaskList(container, nowMs = Date.now()) {
   if (!container) return;
   const tasks = getTasks();
-  const categories = getCategories();
+  const categories = getActiveCategories();
+  const archivedIds = new Set(getArchivedCategories().map((c) => c.id));
+  const visibleTasks = tasks.filter(
+    (t) => !archivedIds.has(t.categoryId || t.category),
+  );
   const locked = !isReorderMode();
   container.classList.toggle("reorder-mode", !locked);
 
-  if (!tasks.length) {
+  if (!visibleTasks.length) {
     container.innerHTML =
       '<div class="empty">No tasks yet. Tap <strong>+</strong> to add your first task.</div>';
     return;
   }
 
   const byCategoryId = new Map();
-  for (const task of tasks) {
+  for (const task of visibleTasks) {
     const key = task.categoryId || task.category;
     if (!byCategoryId.has(key)) byCategoryId.set(key, []);
     byCategoryId.get(key).push(task);
@@ -149,36 +200,58 @@ export function renderTaskList(container, nowMs = Date.now()) {
   }
 
   container.innerHTML = orderedCategories
+    .map((cat) =>
+      categorySectionHTML(cat, byCategoryId.get(cat.id), { locked, nowMs }),
+    )
+    .join("");
+}
+
+/**
+ * Render all archived categories on the main todo list (including empty categories)
+ * with Unarchive and Delete controls plus interactive task rows.
+ */
+export function renderArchivedCategoriesList(container, nowMs = Date.now()) {
+  if (!container) return;
+  const archivedCategories = getArchivedCategories();
+
+  if (!archivedCategories.length) {
+    container.innerHTML = '<div class="empty">No archived categories.</div>';
+    return;
+  }
+
+  const byCategoryId = new Map();
+  for (const task of getTasks()) {
+    const key = task.categoryId || task.category;
+    if (!byCategoryId.has(key)) byCategoryId.set(key, []);
+    byCategoryId.get(key).push(task);
+  }
+
+  container.innerHTML = archivedCategories
     .map((cat) => {
-      const items = byCategoryId.get(cat.id);
-      const totalItems = items.reduce(
-        (sum, t) => sum + 1 + (Array.isArray(t.subs) ? t.subs.length : 0),
-        0,
-      );
-      const countText =
-        cat.limit != null ? `${totalItems} / ${cat.limit}` : String(totalItems);
-      const atLimit = cat.limit != null && totalItems >= cat.limit;
-      const collapsed = isCategoryCollapsed(cat.id);
-      const catHandleHTML = locked
-        ? ""
-        : `<button class="drag-handle category-drag-handle" type="button" aria-keyshortcuts="ArrowUp ArrowDown" aria-label="Reorder category ${esc(cat.name)}">${DRAG_HANDLE_ICON}</button>`;
-      return `<section class="section ${collapsed ? "collapsed" : ""}" style="--accent:${esc(cat.color)}" data-category="${esc(cat.name)}" data-category-id="${esc(cat.id)}">
-        <h2 class="section-head">
-          ${catHandleHTML}
-          <button
-            class="section-toggle"
-            type="button"
-            aria-expanded="${collapsed ? "false" : "true"}"
-            aria-label="${collapsed ? `Expand ${esc(cat.name)}` : `Collapse ${esc(cat.name)}`}"
-          >
-            <span class="section-chevron" aria-hidden="true">${CHEVRON_ICON}</span>
-            <span class="section-name">${esc(cat.name)}</span>
-            <span class="section-line" aria-hidden="true"></span>
-            <span class="section-count${atLimit ? " is-at-limit" : ""}">${esc(countText)}</span>
-          </button>
-        </h2>
-        <div class="timeline ${collapsed ? "hidden" : ""}" data-category="${esc(cat.name)}" data-category-id="${esc(cat.id)}">${items.map((t) => taskHTML(t, locked, nowMs)).join("")}</div>
-      </section>`;
+      const items = byCategoryId.get(cat.id) || [];
+      const actionsHTML = `<div class="section-actions">
+        <button
+          class="icon-btn section-action-btn"
+          type="button"
+          data-cat-unarchive="${esc(cat.id)}"
+          aria-label="Unarchive ${esc(cat.name)}"
+          title="Unarchive category"
+        >${UNARCHIVE_ICON}</button>
+        <button
+          class="icon-btn icon-btn-danger section-action-btn"
+          type="button"
+          data-cat-del="${esc(cat.id)}"
+          aria-label="Delete ${esc(cat.name)}"
+          title="Delete category"
+        >${DELETE_ICON}</button>
+      </div>`;
+      return categorySectionHTML(cat, items, {
+        locked: true,
+        nowMs,
+        actionsHTML,
+        emptyTimelineHTML:
+          '<div class="archived-cat-empty">No tasks in this category</div>',
+      });
     })
     .join("");
 }
@@ -213,9 +286,9 @@ function renderReorderableCardList(
     .join("");
 }
 
-/** Render the list of workspaces as reorderable cards. */
+/** Render the list of active workspaces as reorderable cards. */
 export function renderWorkspaceList(container) {
-  renderReorderableCardList(container, getWorkspaces(), {
+  renderReorderableCardList(container, getActiveWorkspaces(), {
     emptyMessage:
       "No workspaces yet. Tap <strong>+</strong> to add your first workspace.",
     cardClass: "workspace-card",
@@ -223,6 +296,43 @@ export function renderWorkspaceList(container) {
     titleClass: "workspace-title",
     handleClass: "workspace-drag-handle",
   });
+}
+
+/** Render the list of archived workspaces with open-on-tap and quick unarchive/delete controls. */
+export function renderArchivedWorkspaceList(container) {
+  if (!container) return;
+  const items = getArchivedWorkspaces();
+
+  if (!items.length) {
+    container.innerHTML = '<div class="empty">No archived workspaces.</div>';
+    return;
+  }
+
+  container.innerHTML = items
+    .map(
+      (ws) => `<article class="workspace-card archived-workspace-card" data-workspace-id="${esc(ws.id)}">
+        <button class="workspace-card-open" type="button">
+          <div class="workspace-title">${esc(ws.name)}</div>
+        </button>
+        <div class="workspace-card-actions">
+          <button
+            class="icon-btn workspace-card-action-btn"
+            type="button"
+            data-workspace-unarchive="${esc(ws.id)}"
+            aria-label="Unarchive ${esc(ws.name)}"
+            title="Unarchive workspace"
+          >${UNARCHIVE_ICON}</button>
+          <button
+            class="icon-btn icon-btn-danger workspace-card-action-btn"
+            type="button"
+            data-workspace-delete="${esc(ws.id)}"
+            aria-label="Delete ${esc(ws.name)}"
+            title="Delete workspace"
+          >${DELETE_ICON}</button>
+        </div>
+      </article>`,
+    )
+    .join("");
 }
 
 /** Render the list of habit chains as reorderable cards matching workspaces. */

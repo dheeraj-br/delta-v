@@ -4,10 +4,12 @@
  */
 
 import {
+  ARCHIVE_ICON,
   COMMENT_MAX,
   DEFAULT_AUTHOR,
   STORAGE_KEYS,
   TASK_STATUS_CYCLE,
+  UNARCHIVE_ICON,
 } from "./constants.js";
 import {
   initCountdownDragManager,
@@ -34,6 +36,8 @@ import {
   refreshMementoView,
 } from "./memento.js";
 import {
+  renderArchivedCategoriesList,
+  renderArchivedWorkspaceList,
   renderHabitList,
   renderTaskList,
   renderWorkspaceList,
@@ -90,6 +94,7 @@ import {
   addComment,
   cycleSubtaskStatus,
   cycleTaskStatus,
+  deleteCategory,
   deleteCountdown,
   deleteHabit,
   deleteItemComment,
@@ -97,18 +102,22 @@ import {
   deleteTask,
   deleteWorkspace,
   exportState,
+  getCategoryById,
   getCategoryDetailNeighbors,
   getCountdownById,
   getHabitById,
   getStorageUsageBytes,
   getSubtaskById,
   getTaskById,
+  getTasks,
   getWorkspaceById,
   importState,
   isReorderMode,
   loadState,
   setActiveWorkspace,
+  setCategoryArchived,
   setReorderMode,
+  setWorkspaceArchived,
   toggleCategoryCollapsed,
   toggleCommentLike,
   toggleSubtaskDone,
@@ -197,13 +206,19 @@ let replyToCommentId = null;
 let animateCommentId = null;
 let animateLikeId = null;
 
-/** Guard destructive confirmation flows against concurrent triggers and stale route transitions. */
-async function withDeleteLock(confirmMessage, okLabel, isStillValid, onConfirm) {
+/** Guard confirmation flows against concurrent triggers and stale route transitions. */
+async function withDeleteLock(
+  confirmMessage,
+  okLabel,
+  isStillValid,
+  onConfirm,
+  confirmOptions = undefined,
+) {
   if (deletingItem) return;
   let confirmed = false;
   deletingItem = true;
   try {
-    confirmed = await askConfirm(confirmMessage, okLabel);
+    confirmed = await askConfirm(confirmMessage, okLabel, confirmOptions);
   } finally {
     deletingItem = false;
   }
@@ -327,11 +342,17 @@ function isSubDetailRoute() {
   return activeRoute.type === "sub" || activeRoute.type === "ws-sub";
 }
 
-/** Return the list-view hash matching the active scope (main list or open workspace). */
+/** Return the list-view hash matching the active scope (main list, archived categories, or open workspace). */
 function getListRouteHash() {
-  return activeRoute.workspaceId
-    ? `#ws=${encodeURIComponent(activeRoute.workspaceId)}`
-    : "";
+  if (activeRoute.workspaceId) {
+    return `#ws=${encodeURIComponent(activeRoute.workspaceId)}`;
+  }
+  if (isTaskDetailRoute() && activeRoute.taskId) {
+    const task = getTaskById(activeRoute.taskId);
+    const cat = task ? getCategoryById(task.categoryId) : null;
+    if (cat?.archived) return "#archived-categories";
+  }
+  return "";
 }
 
 /** Build the detail-view hash for a task in the active scope. */
@@ -586,10 +607,12 @@ export function renderDetailTime(timeEl, item) {
 
 let listCountdownTimerId = null;
 
-/** Return true when the main or workspace task list is currently visible in the foreground. */
+/** Return true when the main, workspace, or archived-categories task list is visible in the foreground. */
 function isListViewActive() {
   return (
-    (activeRoute.type === "list" || activeRoute.type === "ws") &&
+    (activeRoute.type === "list" ||
+      activeRoute.type === "ws" ||
+      activeRoute.type === "archived-categories") &&
     (typeof document === "undefined" || !document.hidden)
   );
 }
@@ -641,11 +664,10 @@ function applyCountdownToElement(dueEl, item, nowMs = Date.now()) {
   }
 }
 
-/** Refresh list countdown labels in place without disturbing focus, scroll, or drags. */
-function refreshTaskListCountdowns(nowMs = Date.now()) {
-  const listEl = $("list");
-  if (!listEl || $("listView")?.classList.contains("hidden")) return;
-  const taskEls = listEl.querySelectorAll(".task[data-id]");
+/** Refresh countdown labels inside a task list container without disturbing focus or drags. */
+function refreshContainerCountdowns(containerEl, nowMs = Date.now()) {
+  if (!containerEl) return;
+  const taskEls = containerEl.querySelectorAll(".task[data-id]");
   for (const taskEl of taskEls) {
     const task = getTaskById(taskEl.dataset.id);
     if (!task) continue;
@@ -659,6 +681,16 @@ function refreshTaskListCountdowns(nowMs = Date.now()) {
       const subDueEl = subEl.querySelector(".sub-time .due");
       if (subDueEl) applyCountdownToElement(subDueEl, sub, nowMs);
     }
+  }
+}
+
+/** Refresh list countdown labels in place without disturbing focus, scroll, or drags. */
+function refreshTaskListCountdowns(nowMs = Date.now()) {
+  if (!$("listView")?.classList.contains("hidden")) {
+    refreshContainerCountdowns($("list"), nowMs);
+  }
+  if (!$("archivedCategoriesView")?.classList.contains("hidden")) {
+    refreshContainerCountdowns($("archivedCategoriesList"), nowMs);
   }
 }
 
@@ -779,7 +811,9 @@ function showView(viewId) {
   for (const id of [
     "listView",
     "detailView",
+    "archivedCategoriesView",
     "workspacesView",
+    "archivedWorkspacesView",
     "habitsView",
     "habitDetailView",
     "countdownsView",
@@ -788,21 +822,42 @@ function showView(viewId) {
   ]) {
     $(id)?.classList.toggle("hidden", id !== viewId);
   }
-  if (viewId === "listView") {
+  if (viewId === "listView" || viewId === "archivedCategoriesView") {
     scheduleListCountdownTick();
   } else {
     stopListCountdownTick();
   }
 }
 
-/** Sync main-vs-workspace list header controls (brand/menu vs Back/rename/delete). */
+/** Sync main-vs-workspace list header controls (brand/menu vs Back/rename/archive/delete). */
 function syncListScopeUI() {
   const inWorkspace = activeRoute.type === "ws";
+  const ws =
+    inWorkspace && activeRoute.workspaceId
+      ? getWorkspaceById(activeRoute.workspaceId)
+      : null;
+  const isArchivedWs = Boolean(ws?.archived);
+
   $("listBrand")?.classList.toggle("hidden", inWorkspace);
   $("listBackBtn")?.classList.toggle("hidden", !inWorkspace);
   $("wsRenameBtn")?.classList.toggle("hidden", !inWorkspace);
+  $("wsArchiveBtn")?.classList.toggle("hidden", !inWorkspace);
   $("wsDeleteBtn")?.classList.toggle("hidden", !inWorkspace);
   $("menuBtn")?.classList.toggle("hidden", inWorkspace);
+
+  const archiveBtn = $("wsArchiveBtn");
+  if (archiveBtn && inWorkspace) {
+    archiveBtn.innerHTML = isArchivedWs ? UNARCHIVE_ICON : ARCHIVE_ICON;
+    archiveBtn.classList.toggle("is-active", isArchivedWs);
+    archiveBtn.setAttribute(
+      "aria-label",
+      isArchivedWs ? "Unarchive workspace" : "Archive workspace",
+    );
+    archiveBtn.setAttribute(
+      "title",
+      isArchivedWs ? "Unarchive workspace" : "Archive workspace",
+    );
+  }
 }
 
 /** Render the active list/workspace/habit/countdown views and validate/refresh any open detail route. */
@@ -810,7 +865,9 @@ function renderApp() {
   syncListScopeUI();
   syncReorderUI();
   renderTaskList($("list"));
+  renderArchivedCategoriesList($("archivedCategoriesList"));
   renderWorkspaceList($("workspacesList"));
+  renderArchivedWorkspaceList($("archivedWorkspacesList"));
   renderHabitList($("habitsList"));
   refreshHabitTrackerView();
   refreshCountdownsView();
@@ -860,6 +917,16 @@ function openDetailView(item, { isSub }) {
   window.scrollTo(0, 0);
 }
 
+/** Activate `#archivedCategoriesView` and reset scope to main. */
+function openArchivedCategoriesView() {
+  setActiveWorkspace(null);
+  activeRoute = makeRoute({ type: "archived-categories" });
+  renderDetailContent(null, { resetCollapse: true, resetComposer: true });
+  renderArchivedCategoriesList($("archivedCategoriesList"));
+  showView("archivedCategoriesView");
+  window.scrollTo(0, 0);
+}
+
 /** Activate `#workspacesView` and reset scope to main. */
 function openWorkspacesListView() {
   setActiveWorkspace(null);
@@ -867,6 +934,16 @@ function openWorkspacesListView() {
   renderDetailContent(null, { resetCollapse: true, resetComposer: true });
   showView("workspacesView");
   renderWorkspaceList($("workspacesList"));
+  window.scrollTo(0, 0);
+}
+
+/** Activate `#archivedWorkspacesView` and reset scope to main. */
+function openArchivedWorkspacesView() {
+  setActiveWorkspace(null);
+  activeRoute = makeRoute({ type: "archived-workspaces" });
+  renderDetailContent(null, { resetCollapse: true, resetComposer: true });
+  showView("archivedWorkspacesView");
+  renderArchivedWorkspaceList($("archivedWorkspacesList"));
   window.scrollTo(0, 0);
 }
 
@@ -966,8 +1043,18 @@ function syncRoute() {
     return;
   }
 
+  if (hash === "#archived-categories") {
+    openArchivedCategoriesView();
+    return;
+  }
+
   if (hash === "#workspaces") {
     openWorkspacesListView();
+    return;
+  }
+
+  if (hash === "#archived-workspaces") {
+    openArchivedWorkspacesView();
     return;
   }
 
@@ -1090,8 +1177,13 @@ function syncRoute() {
 
 /** Bind header actions, main menu, and inner-page menu handlers. */
 function bindMenus() {
-  // List header Back button (when inside an open workspace) returns to Workspaces list.
-  $("listBackBtn").addEventListener("click", () => navigate("#workspaces"));
+  // List header Back button returns to either active or archived workspaces list.
+  $("listBackBtn").addEventListener("click", () => {
+    const ws = activeRoute.workspaceId
+      ? getWorkspaceById(activeRoute.workspaceId)
+      : null;
+    navigate(ws?.archived ? "#archived-workspaces" : "#workspaces");
+  });
 
   $("listAddBtn").addEventListener("click", () => {
     openAddTaskSheet();
@@ -1150,6 +1242,11 @@ function bindMenus() {
   $("menuMementoBtn").addEventListener("click", () => {
     closeAllTrays();
     navigate("#memento-mori");
+  });
+
+  $("menuArchivedCategoriesBtn").addEventListener("click", () => {
+    closeAllTrays();
+    navigate("#archived-categories");
   });
 
   $("menuExportBtn").addEventListener("click", () => {
@@ -1231,6 +1328,7 @@ function bindMenus() {
       renderDetailTime($("detailTime"), item);
     }
     renderTaskList($("list"));
+    renderArchivedCategoriesList($("archivedCategoriesList"));
   });
 
   bindMenuTrayButton("detailMenuBtn", "detailMenuSheet", {
@@ -1333,9 +1431,10 @@ function bindCardListKeyboardReorder(listEl, handleSelector, dragManager) {
   });
 }
 
-/** Bind workspaces list navigation, add action, card reordering, and rename/delete actions. */
+/** Bind workspaces list navigation, archived view, add/reorder, and workspace header archive/rename/delete actions. */
 function bindWorkspaceEvents() {
   const listEl = $("workspacesList");
+  const archivedListEl = $("archivedWorkspacesList");
   const workspaceDragManager = initWorkspaceDragManager(listEl, () =>
     renderWorkspaceList(listEl),
   );
@@ -1343,11 +1442,66 @@ function bindWorkspaceEvents() {
 
   $("workspacesBackBtn").addEventListener("click", () => navigate(""));
 
+  $("workspacesArchivedBtn").addEventListener("click", () => {
+    navigate("#archived-workspaces");
+  });
+
+  $("archivedWorkspacesBackBtn").addEventListener("click", () => {
+    navigate("#workspaces");
+  });
+
   $("workspacesAddBtn").addEventListener("click", () => {
     openAddWorkspaceSheet();
   });
 
   listEl.addEventListener("click", (e) => {
+    const openBtn = e.target.closest(".workspace-card-open");
+    const card = openBtn?.closest(".workspace-card");
+    const workspaceId = card?.dataset.workspaceId;
+    if (workspaceId) {
+      navigate(`#ws=${encodeURIComponent(workspaceId)}`);
+    }
+  });
+
+  archivedListEl?.addEventListener("click", async (e) => {
+    const unarchiveBtn = e.target.closest("[data-workspace-unarchive]");
+    if (unarchiveBtn) {
+      const workspaceId = unarchiveBtn.dataset.workspaceUnarchive;
+      const res = setWorkspaceArchived(workspaceId, false);
+      if (!res.ok) {
+        toast(res.error);
+        return;
+      }
+      toast("Workspace unarchived");
+      renderApp();
+      return;
+    }
+
+    const deleteBtn = e.target.closest("[data-workspace-delete]");
+    if (deleteBtn) {
+      const workspaceId = deleteBtn.dataset.workspaceDelete;
+      const workspace = getWorkspaceById(workspaceId);
+      if (!workspace) {
+        renderApp();
+        return;
+      }
+      await withDeleteLock(
+        `Delete workspace “${workspace.name}”?`,
+        "Delete workspace",
+        () => activeRoute.type === "archived-workspaces",
+        () => {
+          const res = deleteWorkspace(workspaceId);
+          if (!res.ok) {
+            toast(res.error);
+            return;
+          }
+          toast("Workspace deleted");
+          renderApp();
+        },
+      );
+      return;
+    }
+
     const openBtn = e.target.closest(".workspace-card-open");
     const card = openBtn?.closest(".workspace-card");
     const workspaceId = card?.dataset.workspaceId;
@@ -1367,6 +1521,43 @@ function bindWorkspaceEvents() {
     openRenameWorkspaceSheet(activeRoute.workspaceId);
   });
 
+  $("wsArchiveBtn").addEventListener("click", async () => {
+    if (activeRoute.type !== "ws" || !activeRoute.workspaceId) return;
+    const workspaceId = activeRoute.workspaceId;
+    const workspace = getWorkspaceById(workspaceId);
+    if (!workspace) {
+      navigate("#workspaces");
+      return;
+    }
+
+    if (workspace.archived) {
+      const res = setWorkspaceArchived(workspaceId, false);
+      if (!res.ok) {
+        toast(res.error);
+        return;
+      }
+      toast("Workspace unarchived");
+      renderApp();
+      return;
+    }
+
+    await withDeleteLock(
+      `Archive workspace “${workspace.name}”?`,
+      "Archive",
+      () => activeRoute.type === "ws" && activeRoute.workspaceId === workspaceId,
+      () => {
+        const res = setWorkspaceArchived(workspaceId, true);
+        if (!res.ok) {
+          toast(res.error);
+          return;
+        }
+        toast("Workspace archived");
+        navigate("#workspaces");
+      },
+      { variant: "primary" },
+    );
+  });
+
   $("wsDeleteBtn").addEventListener("click", async () => {
     if (activeRoute.type !== "ws" || !activeRoute.workspaceId) return;
     const workspaceId = activeRoute.workspaceId;
@@ -1375,6 +1566,7 @@ function bindWorkspaceEvents() {
       navigate("#workspaces");
       return;
     }
+    const returnHash = workspace.archived ? "#archived-workspaces" : "#workspaces";
 
     await withDeleteLock(
       `Delete workspace “${workspace.name}”?`,
@@ -1387,7 +1579,7 @@ function bindWorkspaceEvents() {
           return;
         }
         toast("Workspace deleted");
-        navigate("#workspaces");
+        navigate(returnHash);
       },
     );
   });
@@ -1548,13 +1740,14 @@ function bindCountdownEvents() {
   });
 }
 
-/** Bind delegated click, keyboard, collapse, and checkbox events on the task list. */
-function bindTaskListEvents() {
-  const listEl = $("list");
-  const dragManager = initDragManager(listEl, () => renderTaskList(listEl));
-  cancelTaskDrag = dragManager.cancelActiveDrag;
+/** Bind shared click, keyboard, collapse, and checkbox events on a task container. */
+function bindTaskContainerEvents(
+  containerEl,
+  { onRender, dragManager = null, allowCheckWhenReorder = false },
+) {
+  if (!containerEl) return;
 
-  listEl.addEventListener("click", (e) => {
+  containerEl.addEventListener("click", (e) => {
     // Category collapse/expand toggle.
     const sectionToggle = e.target.closest(".section-toggle");
     if (sectionToggle) {
@@ -1564,7 +1757,7 @@ function bindTaskListEvents() {
       if (categoryRef) {
         const res = toggleCategoryCollapsed(categoryRef);
         if (!res.ok) toast(res.error);
-        renderTaskList(listEl);
+        onRender();
       }
       return;
     }
@@ -1604,15 +1797,17 @@ function bindTaskListEvents() {
   });
 
   // Keyboard activation for task/subtask rows & arrow-key reordering on handles.
-  listEl.addEventListener("keydown", (e) => {
-    const dragHandle = e.target.closest(".drag-handle");
-    if (dragHandle && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
-      e.preventDefault();
-      dragManager.handleKeyboardReorder(
-        dragHandle,
-        e.key === "ArrowUp" ? -1 : 1,
-      );
-      return;
+  containerEl.addEventListener("keydown", (e) => {
+    if (dragManager) {
+      const dragHandle = e.target.closest(".drag-handle");
+      if (dragHandle && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+        e.preventDefault();
+        dragManager.handleKeyboardReorder(
+          dragHandle,
+          e.key === "ArrowUp" ? -1 : 1,
+        );
+        return;
+      }
     }
 
     if (e.key !== "Enter" && e.key !== " ") return;
@@ -1623,9 +1818,9 @@ function bindTaskListEvents() {
     target.click();
   });
 
-  // Checkbox toggle strikes through tasks & subtasks in place (when reorder layout is off).
-  listEl.addEventListener("change", (e) => {
-    if (isReorderMode()) return;
+  // Checkbox toggle strikes through tasks & subtasks in place.
+  containerEl.addEventListener("change", (e) => {
+    if (!allowCheckWhenReorder && isReorderMode()) return;
     const article = e.target.closest(".task");
     if (!article) return;
     const taskId = article.dataset.id;
@@ -1633,7 +1828,7 @@ function bindTaskListEvents() {
     if (e.target.classList.contains("task-check")) {
       const res = toggleTaskDone(taskId, e.target.checked);
       if (!res.ok) toast(res.error);
-      renderTaskList(listEl);
+      onRender();
       return;
     }
 
@@ -1646,8 +1841,82 @@ function bindTaskListEvents() {
         e.target.checked,
       );
       if (!res.ok) toast(res.error);
-      renderTaskList(listEl);
+      onRender();
     }
+  });
+}
+
+/** Bind delegated click, keyboard, collapse, and checkbox events on the task list. */
+function bindTaskListEvents() {
+  const listEl = $("list");
+  const dragManager = initDragManager(listEl, () => renderTaskList(listEl));
+  cancelTaskDrag = dragManager.cancelActiveDrag;
+
+  bindTaskContainerEvents(listEl, {
+    onRender: () => renderTaskList(listEl),
+    dragManager,
+  });
+}
+
+/** Bind Archived Categories header, unarchive/delete category controls, and interactive tasks. */
+function bindArchivedCategoryEvents() {
+  const listEl = $("archivedCategoriesList");
+
+  $("archivedCategoriesBackBtn")?.addEventListener("click", () => navigate(""));
+
+  listEl?.addEventListener("click", async (e) => {
+    const unarchiveBtn = e.target.closest("[data-cat-unarchive]");
+    if (unarchiveBtn) {
+      const catId = unarchiveBtn.dataset.catUnarchive;
+      const res = setCategoryArchived(catId, false);
+      if (!res.ok) {
+        toast(res.error);
+        return;
+      }
+      toast("Category unarchived");
+      renderApp();
+      return;
+    }
+
+    const deleteBtn = e.target.closest("[data-cat-del]");
+    if (deleteBtn) {
+      const catId = deleteBtn.dataset.catDel;
+      const cat = getCategoryById(catId);
+      if (!cat) {
+        renderApp();
+        return;
+      }
+      const usedCount = getTasks().filter(
+        (t) => (t.categoryId || t.category) === catId,
+      ).length;
+      const msg =
+        usedCount > 0
+          ? `Delete “${cat.name}”? ${usedCount} ${usedCount === 1 ? "task" : "tasks"} will move to “Uncategorized”.`
+          : `Delete category “${cat.name}”?`;
+
+      await withDeleteLock(
+        msg,
+        "Delete",
+        () => activeRoute.type === "archived-categories",
+        () => {
+          const res = deleteCategory(catId);
+          if (!res.ok) {
+            toast(res.error);
+            return;
+          }
+          toast("Category deleted");
+          renderApp();
+        },
+      );
+    }
+  });
+
+  bindTaskContainerEvents(listEl, {
+    onRender: () => {
+      renderArchivedCategoriesList(listEl);
+      renderTaskList($("list"));
+    },
+    allowCheckWhenReorder: true,
   });
 }
 
@@ -1802,6 +2071,7 @@ export function startApp() {
   bindHabitEvents();
   bindCountdownEvents();
   bindTaskListEvents();
+  bindArchivedCategoryEvents();
   bindDetailComments();
 
   // Inner detail page collapsible description toggle & viewport resize sync.

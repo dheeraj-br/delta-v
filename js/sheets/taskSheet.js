@@ -14,6 +14,7 @@ import {
   canAddToCategory,
   createSubtask,
   createTask,
+  getCategoryById,
   getSubtaskById,
   getTaskById,
   isReorderMode,
@@ -139,6 +140,12 @@ function syncTaskCategoryChips() {
   if (!isTrayOpen("itemFormSheet") || !cfg || cfg.isSub) return;
 
   formState.categoryId = resolveCategoryId(formState.categoryId);
+  if (
+    formState.mode === "add-task" &&
+    getCategoryById(formState.categoryId)?.archived
+  ) {
+    formState.categoryId = UNCATEGORIZED_ID;
+  }
 
   renderCategoryChips(
     $("itemFormCategoryChips"),
