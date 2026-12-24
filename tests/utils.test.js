@@ -2,11 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   esc,
+  formatCountdownDuration,
   formatDurationLabel,
+  getTaskCountdown,
+  getTaskStatusMeta,
   normalizeMultiline,
   normalizeSingleLine,
+  normalizeTaskStatus,
   pad2,
   parseLocalInput,
+  parseTaskStatus,
   rangeLabel,
   shiftDay,
   syncFieldPreview,
@@ -163,4 +168,129 @@ test("pad2 and syncFieldPreview format padded numbers and field previews consist
 
   syncFieldPreview(previewEl, countEl, "1234567890", "Placeholder", 10);
   assert.equal(countEl.classList.contains("full"), true);
+});
+
+test("parseTaskStatus, normalizeTaskStatus, and getTaskStatusMeta map all statuses and colors", () => {
+  assert.equal(parseTaskStatus("to-do"), "todo");
+  assert.equal(parseTaskStatus("todo"), "todo");
+  assert.equal(parseTaskStatus("DOING"), "doing");
+  assert.equal(parseTaskStatus("done"), "done");
+  assert.equal(parseTaskStatus("wont do"), "wont-do");
+  assert.equal(parseTaskStatus("wont-do"), "wont-do");
+  assert.equal(parseTaskStatus("unknown"), null);
+
+  assert.equal(normalizeTaskStatus(undefined, false), "todo");
+  assert.equal(normalizeTaskStatus(undefined, true), "done");
+  assert.equal(normalizeTaskStatus("doing", true), "doing");
+
+  assert.deepEqual(getTaskStatusMeta("todo"), {
+    key: "todo",
+    label: "to-do",
+    color: "#FACC15",
+  });
+  assert.deepEqual(getTaskStatusMeta("doing"), {
+    key: "doing",
+    label: "doing",
+    color: "#2563EB",
+  });
+  assert.deepEqual(getTaskStatusMeta("done"), {
+    key: "done",
+    label: "done",
+    color: "#16A34A",
+  });
+  assert.deepEqual(getTaskStatusMeta("wont-do"), {
+    key: "wont-do",
+    label: "wont do",
+    color: "#9CA3AF",
+  });
+});
+
+test("formatCountdownDuration and getTaskCountdown compute future, late, doing, done, and wont-do labels", () => {
+  assert.equal(formatCountdownDuration(30_000), "less than a minute");
+  assert.equal(formatCountdownDuration(60_000), "1 minute");
+  assert.equal(formatCountdownDuration(45 * 60_000), "45 minutes");
+  assert.equal(formatCountdownDuration(60 * 60_000), "1 hour");
+  assert.equal(formatCountdownDuration(95 * 60_000), "1 hour and 35 minutes");
+  assert.equal(formatCountdownDuration((3 * 24 + 4) * 3600_000), "3 days and 4 hours");
+  assert.equal(formatCountdownDuration(24 * 3600_000), "1 day");
+
+  const nowMs = parseLocalInput("2026-12-24T11:47") + 22_000; // 11:47:22
+
+  assert.deepEqual(getTaskCountdown({ status: "todo", startDue: "", endDue: "" }, nowMs), {
+    label: "No planned dates",
+    state: "empty",
+  });
+
+  // 3 days and 4 hours in future (minute-aligned so :22s does not drop an hour)
+  assert.deepEqual(
+    getTaskCountdown(
+      { status: "todo", startDue: "2026-12-27T15:47", endDue: "" },
+      nowMs,
+    ),
+    { label: "3 days and 4 hours left", state: "upcoming" },
+  );
+
+  // 2 days and 3 hours in past and not yet started ("todo")
+  assert.deepEqual(
+    getTaskCountdown(
+      {
+        status: "todo",
+        startDue: "2026-12-22T08:47",
+        endDue: "2026-12-25T08:47",
+      },
+      nowMs,
+    ),
+    { label: "2 days and 3 hours late", state: "late" },
+  );
+
+  // Already started ("doing") with future endDue counts down to endDue
+  assert.deepEqual(
+    getTaskCountdown(
+      {
+        status: "doing",
+        startDue: "2026-12-22T08:47",
+        endDue: "2026-12-25T13:47",
+      },
+      nowMs,
+    ),
+    { label: "1 day and 2 hours left", state: "upcoming" },
+  );
+
+  // Already started ("doing") with only startDue in past shows elapsed active progress
+  assert.deepEqual(
+    getTaskCountdown(
+      { status: "doing", startDue: "2026-12-24T09:47", endDue: "" },
+      nowMs,
+    ),
+    { label: "Started 2 hours ago", state: "doing" },
+  );
+
+  // Already started ("doing") past endDue deadline is late
+  assert.deepEqual(
+    getTaskCountdown(
+      {
+        status: "doing",
+        startDue: "2026-12-22T08:47",
+        endDue: "2026-12-24T10:47",
+      },
+      nowMs,
+    ),
+    { label: "1 hour late", state: "late" },
+  );
+
+  // Done and won't-do items with schedules show terminal state instead of late
+  assert.deepEqual(
+    getTaskCountdown(
+      { status: "done", done: true, startDue: "2026-12-22T08:47", endDue: "" },
+      nowMs,
+    ),
+    { label: "Completed", state: "done" },
+  );
+  assert.deepEqual(
+    getTaskCountdown(
+      { status: "wont-do", done: false, startDue: "2026-12-22T08:47", endDue: "" },
+      nowMs,
+    ),
+    { label: "Won't do", state: "wont-do" },
+  );
 });

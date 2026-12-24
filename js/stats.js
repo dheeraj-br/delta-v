@@ -4,7 +4,15 @@
  */
 
 import { getTasks } from "./store.js";
-import { $, esc, pad2, parseLocalInput, shiftDay, toDayStr } from "./utils.js";
+import {
+  $,
+  esc,
+  normalizeTaskStatus,
+  pad2,
+  parseLocalInput,
+  shiftDay,
+  toDayStr,
+} from "./utils.js";
 
 const DAILY_WINDOW_DAYS = 7;
 
@@ -49,7 +57,10 @@ function accumulateItemIntoBuckets(
   const toDay = span.endDay < windowEndDay ? span.endDay : windowEndDay;
   if (fromDay > toDay) return;
 
-  const isDone = Boolean(item?.done);
+  const isDone =
+    item?.status !== undefined
+      ? normalizeTaskStatus(item.status, item.done) === "done"
+      : Boolean(item?.done);
   for (let day = fromDay; day <= toDay; day = shiftDay(day, 1)) {
     const bucket = buckets.get(day);
     if (!bucket) break;

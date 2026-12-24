@@ -156,7 +156,8 @@ interface Subtask {
   startDue: string;    // Local "YYYY-MM-DDTHH:mm" or ""
   endDue: string;      // Local "YYYY-MM-DDTHH:mm" or ""
   description: string; // Multiline, trimmed, max DESC_MAX (1000)
-  done: boolean;
+  status: "todo" | "doing" | "done" | "wont-do";
+  done: boolean;       // Always synchronized with `status === "done"`
   comments: Comment[];
 }
 
@@ -167,7 +168,8 @@ interface Task {
   startDue: string;
   endDue: string;
   description: string;
-  done: boolean;
+  status: "todo" | "doing" | "done" | "wont-do";
+  done: boolean;       // Always synchronized with `status === "done"`
   subs: Subtask[];
   comments: Comment[];
 }

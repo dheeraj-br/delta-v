@@ -22,6 +22,7 @@ import {
   NAME_MAX,
   REORDER_LAYOUT_STORAGE_KEY,
   STORAGE_KEYS,
+  TASK_STATUS_CYCLE,
   TASKS_STORAGE_KEY,
   UNCATEGORIZED_COLOR,
   UNCATEGORIZED_NAME,
@@ -31,7 +32,9 @@ import {
   generateId,
   normalizeMultiline,
   normalizeSingleLine,
+  normalizeTaskStatus,
   parseLocalInput,
+  parseTaskStatus,
   toDayStr,
   validateSubtaskAgainstParent,
 } from "./utils.js";
@@ -135,6 +138,7 @@ function normalizeSubtask(raw, seenSubIds) {
 
   const startDue = parseLocalInput(raw.startDue) != null ? raw.startDue : "";
   const endDue = parseLocalInput(raw.endDue) != null ? raw.endDue : "";
+  const status = normalizeTaskStatus(raw.status, raw.done);
 
   return {
     id: ensureUniqueId(raw.id, seenSubIds),
@@ -142,7 +146,8 @@ function normalizeSubtask(raw, seenSubIds) {
     startDue,
     endDue,
     description: normalizeMultiline(raw.description, DESC_MAX),
-    done: Boolean(raw.done),
+    status,
+    done: status === "done",
     comments: normalizeComments(raw.comments),
   };
 }
@@ -161,6 +166,7 @@ function normalizeTask(raw, seenTaskIds) {
   const subs = Array.isArray(raw.subs)
     ? raw.subs.map((s) => normalizeSubtask(s, subIds)).filter(Boolean)
     : [];
+  const status = normalizeTaskStatus(raw.status, raw.done);
 
   return {
     id: ensureUniqueId(raw.id, seenTaskIds),
@@ -169,7 +175,8 @@ function normalizeTask(raw, seenTaskIds) {
     startDue,
     endDue,
     description: normalizeMultiline(raw.description, DESC_MAX),
-    done: Boolean(raw.done),
+    status,
+    done: status === "done",
     subs,
     comments: normalizeComments(raw.comments),
   };
@@ -1030,11 +1037,70 @@ export function getCategoryColor(categoryName) {
   return found ? found.color : UNCATEGORIZED_COLOR;
 }
 
+/** Synchronize a task or subtask's canonical `status` and `done` boolean. */
+function applyItemStatus(item, status) {
+  const canonical = normalizeTaskStatus(status, false);
+  item.status = canonical;
+  item.done = canonical === "done";
+}
+
+/** Apply optional `status` or `done` updates while keeping both fields synchronized. */
+function applyItemStatusUpdates(item, updates) {
+  if (updates.status !== undefined) {
+    const parsed = parseTaskStatus(updates.status);
+    if (!parsed) return { ok: false, error: "Invalid status" };
+    applyItemStatus(item, parsed);
+  } else if (updates.done !== undefined) {
+    applyItemStatus(item, updates.done ? "done" : "todo");
+  }
+  return { ok: true };
+}
+
+/** Resolve an owning main task or subtask in the active scope. */
+function resolveTaskOrSubtask({ taskId, subId = null }) {
+  if (subId != null) {
+    const { task, sub } = getSubtaskById(taskId, subId);
+    if (!task || !sub) return { item: null, error: "Subtask no longer exists" };
+    return { item: sub, error: "" };
+  }
+  const task = getTaskById(taskId);
+  if (!task) return { item: null, error: "Task no longer exists" };
+  return { item: task, error: "" };
+}
+
+/** Commit a status change or status cycle on a task or subtask with rollback protection. */
+function mutateItemStatus({ taskId, subId = null, nextStatus = null, cycle = false }) {
+  return commitTasksMutation(() => {
+    const { item, error } = resolveTaskOrSubtask({ taskId, subId });
+    if (!item) return { ok: false, error };
+    let targetStatus;
+    if (cycle) {
+      const current = normalizeTaskStatus(item.status, item.done);
+      const idx = TASK_STATUS_CYCLE.indexOf(current);
+      targetStatus = TASK_STATUS_CYCLE[(idx + 1) % TASK_STATUS_CYCLE.length];
+    } else {
+      targetStatus = parseTaskStatus(nextStatus);
+      if (!targetStatus) return { ok: false, error: "Invalid status" };
+    }
+    applyItemStatus(item, targetStatus);
+    return { ok: true, status: item.status, done: item.done };
+  });
+}
+
 /** Create and persist a new main task in the active scope. */
-export function createTask({ title, category, startDue, endDue, description }) {
+export function createTask({
+  title,
+  category,
+  startDue,
+  endDue,
+  description,
+  status: rawStatus,
+  done: rawDone,
+}) {
   const cleanTitle = normalizeSingleLine(title, NAME_MAX);
   if (!cleanTitle) return { ok: false, error: "Enter a task name" };
   const safeCat = resolveCategoryName(category);
+  const status = normalizeTaskStatus(rawStatus, rawDone);
   const task = {
     id: generateId(),
     title: cleanTitle,
@@ -1042,7 +1108,8 @@ export function createTask({ title, category, startDue, endDue, description }) {
     startDue: startDue || "",
     endDue: endDue || "",
     description: normalizeMultiline(description, DESC_MAX),
-    done: false,
+    status,
+    done: status === "done",
     subs: [],
     comments: [],
   };
@@ -1078,6 +1145,8 @@ export function updateTask(taskId, updates) {
       if (updates.description !== undefined) {
         task.description = normalizeMultiline(updates.description, DESC_MAX);
       }
+      const statusRes = applyItemStatusUpdates(task, updates);
+      if (!statusRes.ok) return statusRes;
 
       if (task.category !== prevCat) {
         scope.tasks = scope.tasks.filter((t) => t.id !== task.id);
@@ -1103,14 +1172,22 @@ export function deleteTask(taskId) {
   });
 }
 
-/** Toggle a main task's completion checkbox in place. */
+/** Toggle a main task's completion checkbox in place (`done` <-> `todo`). */
 export function toggleTaskDone(taskId, done) {
-  return commitTasksMutation(() => {
-    const task = getTaskById(taskId);
-    if (!task) return { ok: false, error: "Task no longer exists" };
-    task.done = Boolean(done);
-    return { ok: true };
+  return mutateItemStatus({
+    taskId,
+    nextStatus: done ? "done" : "todo",
   });
+}
+
+/** Explicitly set and persist a main task's status (`todo` | `doing` | `done` | `wont-do`). */
+export function setTaskStatus(taskId, status) {
+  return mutateItemStatus({ taskId, nextStatus: status });
+}
+
+/** Cycle a main task's status (`todo` -> `doing` -> `done` -> `wont-do` -> `todo`) and persist. */
+export function cycleTaskStatus(taskId) {
+  return mutateItemStatus({ taskId, cycle: true });
 }
 
 /** Reorder tasks within a category regardless of timestamps (when reorder layout is on). */
@@ -1146,12 +1223,16 @@ export function moveTask(taskId, targetCategory, targetIndex = null) {
 }
 
 /** Create and persist a subtask under a parent task (only when reorder layout is on). */
-export function createSubtask(parentId, { title, startDue, endDue, description }) {
+export function createSubtask(
+  parentId,
+  { title, startDue, endDue, description, status: rawStatus, done: rawDone },
+) {
   if (!isReorderMode()) {
     return { ok: false, error: "Turn on reorder layout to add subtasks" };
   }
   const cleanTitle = normalizeSingleLine(title, NAME_MAX);
   if (!cleanTitle) return { ok: false, error: "Enter a subtask name" };
+  const status = normalizeTaskStatus(rawStatus, rawDone);
   return commitTasksMutation(() => {
     const parent = getTaskById(parentId);
     if (!parent) return { ok: false, error: "Parent task no longer exists" };
@@ -1162,7 +1243,8 @@ export function createSubtask(parentId, { title, startDue, endDue, description }
       startDue: startDue || "",
       endDue: endDue || "",
       description: normalizeMultiline(description, DESC_MAX),
-      done: false,
+      status,
+      done: status === "done",
       comments: [],
     };
     parent.subs.push(sub);
@@ -1186,7 +1268,7 @@ export function updateSubtask(taskId, subId, updates) {
     if (updates.description !== undefined) {
       sub.description = normalizeMultiline(updates.description, DESC_MAX);
     }
-    return { ok: true };
+    return applyItemStatusUpdates(sub, updates);
   });
 }
 
@@ -1204,14 +1286,23 @@ export function deleteSubtask(taskId, subId) {
   });
 }
 
-/** Toggle a subtask's completion checkbox in place. */
+/** Toggle a subtask's completion checkbox in place (`done` <-> `todo`). */
 export function toggleSubtaskDone(taskId, subId, done) {
-  return commitTasksMutation(() => {
-    const { sub } = getSubtaskById(taskId, subId);
-    if (!sub) return { ok: false, error: "Subtask no longer exists" };
-    sub.done = Boolean(done);
-    return { ok: true };
+  return mutateItemStatus({
+    taskId,
+    subId,
+    nextStatus: done ? "done" : "todo",
   });
+}
+
+/** Explicitly set and persist a subtask's status (`todo` | `doing` | `done` | `wont-do`). */
+export function setSubtaskStatus(taskId, subId, status) {
+  return mutateItemStatus({ taskId, subId, nextStatus: status });
+}
+
+/** Cycle a subtask's status (`todo` -> `doing` -> `done` -> `wont-do` -> `todo`) and persist. */
+export function cycleSubtaskStatus(taskId, subId) {
+  return mutateItemStatus({ taskId, subId, cycle: true });
 }
 
 /** Reorder subtasks under a parent task regardless of timestamps (when reorder layout is on). */
@@ -1288,13 +1379,15 @@ export function convertTaskToSubtask(taskId, targetTaskId, targetIndex = null) {
         task.id,
         new Set(target.subs.map((s) => s.id)),
       );
+      const subStatus = normalizeTaskStatus(task.status, task.done);
       const sub = {
         id: subId,
         title: task.title,
         startDue: task.startDue || "",
         endDue: task.endDue || "",
         description: task.description || "",
-        done: Boolean(task.done),
+        status: subStatus,
+        done: subStatus === "done",
         comments: Array.isArray(task.comments) ? task.comments : [],
       };
       insertSubtaskAtIndex(target, sub, targetIndex);
@@ -1328,6 +1421,7 @@ export function promoteSubtaskToTask(
         sub.id,
         new Set(scope.tasks.map((t) => t.id)),
       );
+      const taskStatus = normalizeTaskStatus(sub.status, sub.done);
       const task = {
         id: promotedId,
         title: sub.title,
@@ -1335,7 +1429,8 @@ export function promoteSubtaskToTask(
         startDue: sub.startDue || "",
         endDue: sub.endDue || "",
         description: sub.description || "",
-        done: Boolean(sub.done),
+        status: taskStatus,
+        done: taskStatus === "done",
         subs: [],
         comments: Array.isArray(sub.comments) ? sub.comments : [],
       };
@@ -1348,16 +1443,10 @@ export function promoteSubtaskToTask(
 
 /** Resolve the owning task or subtask for comment mutations. */
 function resolveCommentTarget({ taskId, subId = null }) {
-  if (subId) {
-    const { task, sub } = getSubtaskById(taskId, subId);
-    if (!task || !sub) return { item: null, error: "Subtask no longer exists" };
-    if (!Array.isArray(sub.comments)) sub.comments = [];
-    return { item: sub, error: "" };
-  }
-  const task = getTaskById(taskId);
-  if (!task) return { item: null, error: "Task no longer exists" };
-  if (!Array.isArray(task.comments)) task.comments = [];
-  return { item: task, error: "" };
+  const { item, error } = resolveTaskOrSubtask({ taskId, subId });
+  if (!item) return { item: null, error };
+  if (!Array.isArray(item.comments)) item.comments = [];
+  return { item, error: "" };
 }
 
 /** Add a top-level comment or reply on a task or subtask and persist. */

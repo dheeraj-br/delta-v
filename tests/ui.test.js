@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { buildDetailCommentsHTML } from "../js/app.js";
+import { buildDetailCommentsHTML, renderDetailStatus } from "../js/app.js";
 import { renderTaskList } from "../js/renderer.js";
 import {
   closeAllTrays,
@@ -21,6 +21,8 @@ import {
   loadState,
   setActiveWorkspace,
   setReorderMode,
+  setSubtaskStatus,
+  setTaskStatus,
 } from "../js/store.js";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -353,4 +355,116 @@ test("all top-level view sections start hidden and .app avoids redundant bottom 
   assert.doesNotMatch(sheetBlock, /max-width:\s*430px/);
   assert.match(css, /@media\s*\(hover:\s*hover\)/);
   assert.match(css, /\.sheet-menu-item:focus-visible\s*\{[^}]*outline-offset:\s*-2px/);
+});
+
+test("detailView places status badge button next to detailMenuBtn and style.css defines exact status colors and empty pill", () => {
+  const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
+  const css = fs.readFileSync(path.join(rootDir, "style.css"), "utf8");
+
+  const detailStart = html.indexOf('id="detailView"');
+  const detailBodyStart = html.indexOf('id="detailBody"', detailStart);
+  const detailHeaderHtml = html.slice(detailStart, detailBodyStart);
+
+  const statusIdx = detailHeaderHtml.indexOf('id="detailStatusBtn"');
+  const menuIdx = detailHeaderHtml.indexOf('id="detailMenuBtn"');
+  assert.ok(statusIdx !== -1 && menuIdx !== -1 && statusIdx < menuIdx);
+  assert.match(detailHeaderHtml, /class="detail-status-dot"/);
+  assert.match(detailHeaderHtml, /id="detailStatusLabel"/);
+
+  for (const hex of ["#FACC15", "#2563EB", "#16A34A", "#9CA3AF"]) {
+    assert.ok(css.toUpperCase().includes(hex), `Expected ${hex} in style.css`);
+  }
+  assert.match(css, /\.task-status-pill\s*\{[\s\S]*?height:\s*1em[\s\S]*?background:\s*transparent/);
+});
+
+test("renderTaskList renders countdowns and empty status pill indicators for tasks and subtasks", () => {
+  globalThis.localStorage = createMemoryStorage();
+  setActiveWorkspace(null);
+  loadState();
+
+  const futureTask = createTask({
+    title: "Future task",
+    startDue: "2026-12-27T15:47",
+    endDue: "",
+  }).task;
+  const lateTask = createTask({
+    title: "Past unstarted",
+    startDue: "2026-12-22T08:47",
+    endDue: "",
+  }).task;
+  setReorderMode(true);
+  const doingSub = createSubtask(futureTask.id, {
+    title: "Active sub",
+    startDue: "2026-12-23T11:47",
+    endDue: "2026-12-25T11:47",
+  }).sub;
+  const wontSub = createSubtask(futureTask.id, {
+    title: "Dropped sub",
+    startDue: "2026-12-22T08:47",
+    endDue: "",
+  }).sub;
+  const doneSub = createSubtask(futureTask.id, {
+    title: "Done sub",
+    startDue: "2026-12-22T08:47",
+    endDue: "",
+  }).sub;
+  setSubtaskStatus(futureTask.id, doingSub.id, "doing");
+  setSubtaskStatus(futureTask.id, wontSub.id, "wont-do");
+  setSubtaskStatus(futureTask.id, doneSub.id, "done");
+  setTaskStatus(lateTask.id, "todo");
+  setReorderMode(false);
+
+  const listEl = {
+    innerHTML: "",
+    classList: { toggle: () => {} },
+  };
+  const nowMs = new Date(2026, 11, 24, 11, 47, 0, 0).getTime();
+  renderTaskList(listEl, nowMs);
+
+  assert.match(listEl.innerHTML, /3 days and 4 hours left/);
+  assert.match(listEl.innerHTML, /2 days and 3 hours late/);
+  assert.match(listEl.innerHTML, /1 day left/);
+  assert.match(listEl.innerHTML, /Won&#39;t do/);
+  assert.match(listEl.innerHTML, /Completed/);
+  assert.match(listEl.innerHTML, /class="task-status-pill is-todo"/);
+  assert.match(listEl.innerHTML, /class="task-status-pill is-doing"/);
+  assert.match(listEl.innerHTML, /class="task-status-pill is-done"/);
+  assert.match(listEl.innerHTML, /class="task-status-pill is-wont-do"/);
+  assert.doesNotMatch(listEl.innerHTML, /Dec 27/);
+});
+
+test("renderDetailStatus updates detail status badge label, class, and dot color across all statuses", () => {
+  const prevDoc = globalThis.document;
+  const props = new Map();
+  const statusBtn = makeFakeElement({
+    dataset: {},
+    style: {
+      setProperty: (k, v) => props.set(k, v),
+    },
+  });
+  const statusLabel = makeFakeElement({ textContent: "" });
+  const byId = new Map([
+    ["detailStatusBtn", statusBtn],
+    ["detailStatusLabel", statusLabel],
+  ]);
+  globalThis.document = {
+    getElementById: (id) => byId.get(id) || null,
+  };
+
+  try {
+    for (const [status, expectedLabel, expectedColor] of [
+      ["todo", "to-do", "#FACC15"],
+      ["doing", "doing", "#2563EB"],
+      ["done", "done", "#16A34A"],
+      ["wont-do", "wont do", "#9CA3AF"],
+    ]) {
+      renderDetailStatus({ status, done: status === "done" });
+      assert.equal(statusLabel.textContent, expectedLabel);
+      assert.equal(props.get("--status-color"), expectedColor);
+      assert.equal(statusBtn.classList.contains(`is-${status}`), true);
+      assert.equal(statusBtn.dataset.status, status);
+    }
+  } finally {
+    globalThis.document = prevDoc;
+  }
 });

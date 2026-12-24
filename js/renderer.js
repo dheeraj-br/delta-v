@@ -12,7 +12,12 @@ import {
   isCategoryCollapsed,
   isReorderMode,
 } from "./store.js";
-import { esc, rangeLabel } from "./utils.js";
+import {
+  COUNTDOWN_STATE_CLASSES,
+  esc,
+  getTaskCountdown,
+  getTaskStatusMeta,
+} from "./utils.js";
 
 const CHEVRON_ICON =
   '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
@@ -24,16 +29,17 @@ const CHEVRON_ICON =
  */
 function leadingControlHTML({ kind, item, locked }) {
   const checkClass = kind === "task" ? "task-check" : "sub-check";
+  const isDone = getTaskStatusMeta(item?.status, item?.done).key === "done";
   if (locked) {
-    return `<input class="check ${checkClass}" type="checkbox" ${item.done ? "checked" : ""} aria-label="Mark ${esc(item.title)} complete" />`;
+    return `<input class="check ${checkClass}" type="checkbox" ${isDone ? "checked" : ""} aria-label="Mark ${esc(item.title)} complete" />`;
   }
   const handleClass =
     kind === "task" ? "task-drag-handle" : "sub-drag-handle";
   return `<button class="drag-handle ${handleClass}" type="button" aria-keyshortcuts="ArrowUp ArrowDown" aria-label="Move or reorder ${esc(item.title)}">${DRAG_HANDLE_ICON}</button>`;
 }
 
-/** Build the footer row showing an optional blue indicator dot before the timestamp. */
-function timeFooterHTML(item) {
+/** Build the footer row showing an optional indicator dot, countdown summary, and status pill. */
+function timeFooterHTML(item, nowMs = Date.now()) {
   const hasDesc = Boolean(item?.description);
   const hasComments = Array.isArray(item?.comments) && item.comments.length > 0;
   const indicatorLabel =
@@ -46,27 +52,35 @@ function timeFooterHTML(item) {
     hasDesc || hasComments
       ? `<span class="desc-dot" role="img" title="${indicatorLabel}" aria-label="${indicatorLabel}"></span>`
       : "";
-  return `${dotHTML}<span class="due">${esc(rangeLabel(item))}</span>`;
+  const countdown = getTaskCountdown(item, nowMs);
+  const meta = getTaskStatusMeta(item?.status, item?.done);
+  const stateClass = COUNTDOWN_STATE_CLASSES[countdown.state];
+  const dueClassAttr = stateClass ? `due ${stateClass}` : "due";
+
+  const pillHTML = `<span class="task-status-pill is-${esc(meta.key)}" role="img" title="${esc(`Status: ${meta.label}`)}" aria-label="${esc(`Status: ${meta.label}`)}"></span>`;
+  return `${dotHTML}<span class="${dueClassAttr}">${esc(countdown.label)}</span>${pillHTML}`;
 }
 
 /** Build the HTML markup for a single task and its subtasks. */
-function taskHTML(task, locked) {
+function taskHTML(task, locked, nowMs = Date.now()) {
   const subs = Array.isArray(task.subs) ? task.subs : [];
   const accent = getCategoryColor(task.category);
   const hasSubs = subs.length > 0;
+  const taskMeta = getTaskStatusMeta(task?.status, task?.done);
 
   const subRowsHTML = subs
-    .map(
-      (sub) => `<div class="subtask ${sub.done ? "done" : ""}" data-sub="${esc(sub.id)}">
+    .map((sub) => {
+      const subMeta = getTaskStatusMeta(sub?.status, sub?.done);
+      return `<div class="subtask ${subMeta.key === "done" ? "done" : ""}" data-sub="${esc(sub.id)}" data-status="${esc(subMeta.key)}">
         <div class="sub-top">
           ${leadingControlHTML({ kind: "sub", item: sub, locked })}
           <div class="sub-content" role="button" tabindex="0" aria-label="Open ${esc(sub.title)}">
             <div class="sub-title">${esc(sub.title)}</div>
-            <div class="sub-time">${timeFooterHTML(sub)}</div>
+            <div class="sub-time">${timeFooterHTML(sub, nowMs)}</div>
           </div>
         </div>
-      </div>`,
-    )
+      </div>`;
+    })
     .join("");
 
   const subtasksHTML = hasSubs
@@ -77,12 +91,12 @@ function taskHTML(task, locked) {
     ? ""
     : '<button class="add-sub" type="button">＋ Add subtask</button>';
 
-  return `<article class="task ${task.done ? "done" : ""}" style="--accent:${esc(accent)}" data-id="${esc(task.id)}" data-has-subs="${hasSubs ? "true" : "false"}">
+  return `<article class="task ${taskMeta.key === "done" ? "done" : ""}" style="--accent:${esc(accent)}" data-id="${esc(task.id)}" data-has-subs="${hasSubs ? "true" : "false"}" data-status="${esc(taskMeta.key)}">
     <div class="task-main">
       ${leadingControlHTML({ kind: "task", item: task, locked })}
       <div class="task-content" role="button" tabindex="0" aria-label="Open ${esc(task.title)}">
         <div class="task-title">${esc(task.title)}</div>
-        <div class="task-time">${timeFooterHTML(task)}</div>
+        <div class="task-time">${timeFooterHTML(task, nowMs)}</div>
       </div>
     </div>
     ${subtasksHTML}
@@ -94,7 +108,7 @@ function taskHTML(task, locked) {
  * Render all tasks grouped by category in stable category order,
  * preserving the user's exact manual task and subtask ordering.
  */
-export function renderTaskList(container) {
+export function renderTaskList(container, nowMs = Date.now()) {
   if (!container) return;
   const tasks = getTasks();
   const categories = getCategories();
@@ -144,7 +158,7 @@ export function renderTaskList(container) {
             <span class="section-count">${items.length}</span>
           </button>
         </h2>
-        <div class="timeline ${collapsed ? "hidden" : ""}" data-category="${esc(name)}">${items.map((t) => taskHTML(t, locked)).join("")}</div>
+        <div class="timeline ${collapsed ? "hidden" : ""}" data-category="${esc(name)}">${items.map((t) => taskHTML(t, locked, nowMs)).join("")}</div>
       </section>`;
     })
     .join("");

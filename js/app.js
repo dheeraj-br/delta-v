@@ -7,6 +7,7 @@ import {
   COMMENT_MAX,
   DEFAULT_AUTHOR,
   STORAGE_KEYS,
+  TASK_STATUS_CYCLE,
 } from "./constants.js";
 import { initCountdownDragManager, initDragManager } from "./dragManager.js";
 import {
@@ -82,6 +83,8 @@ import {
 } from "./sheets/workspaceSheet.js";
 import {
   addComment,
+  cycleSubtaskStatus,
+  cycleTaskStatus,
   deleteCountdown,
   deleteHabit,
   deleteItemComment,
@@ -107,9 +110,12 @@ import {
 } from "./store.js";
 import {
   $,
+  COUNTDOWN_STATE_CLASSES,
   dateLabel,
   esc,
   formatDurationLabel,
+  getTaskCountdown,
+  getTaskStatusMeta,
   parseLocalInput,
 } from "./utils.js";
 
@@ -551,6 +557,59 @@ function renderDetailTime(timeEl, item) {
   `;
 }
 
+const LIST_COUNTDOWN_REFRESH_MS = 30000;
+let listCountdownTimerId = null;
+
+/** Apply a task or subtask's current countdown text and semantic class to a `.due` element. */
+function applyCountdownToElement(dueEl, item, nowMs = Date.now()) {
+  const countdown = getTaskCountdown(item, nowMs);
+  if (dueEl.textContent !== countdown.label) {
+    dueEl.textContent = countdown.label;
+  }
+  const activeClass = COUNTDOWN_STATE_CLASSES[countdown.state] || null;
+  for (const cls of Object.values(COUNTDOWN_STATE_CLASSES)) {
+    dueEl.classList.toggle(cls, cls === activeClass);
+  }
+}
+
+/** Refresh list countdown labels in place without disturbing focus, scroll, or drags. */
+function refreshTaskListCountdowns(nowMs = Date.now()) {
+  const listEl = $("list");
+  if (!listEl || $("listView")?.classList.contains("hidden")) return;
+  const taskEls = listEl.querySelectorAll(".task[data-id]");
+  for (const taskEl of taskEls) {
+    const task = getTaskById(taskEl.dataset.id);
+    if (!task) continue;
+    const dueEl = taskEl.querySelector(":scope > .task-main .due");
+    if (dueEl) applyCountdownToElement(dueEl, task, nowMs);
+
+    const subEls = taskEl.querySelectorAll(":scope > .subtasks > .subtask[data-sub]");
+    for (const subEl of subEls) {
+      const { sub } = getSubtaskById(task.id, subEl.dataset.sub);
+      if (!sub) continue;
+      const subDueEl = subEl.querySelector(".sub-time .due");
+      if (subDueEl) applyCountdownToElement(subDueEl, sub, nowMs);
+    }
+  }
+}
+
+/** Sync the detail view header status badge button with the active task or subtask. */
+export function renderDetailStatus(item) {
+  const btn = $("detailStatusBtn");
+  const labelEl = $("detailStatusLabel");
+  if (!btn || !labelEl) return;
+
+  const meta = getTaskStatusMeta(item?.status, item?.done);
+  for (const statusKey of TASK_STATUS_CYCLE) {
+    btn.classList.toggle(`is-${statusKey}`, statusKey === meta.key);
+  }
+  btn.style.setProperty("--status-color", meta.color);
+  labelEl.textContent = meta.label;
+  btn.dataset.status = meta.key;
+  btn.setAttribute("aria-label", `Status: ${meta.label}. Tap to change status`);
+  btn.setAttribute("title", `Status: ${meta.label}`);
+}
+
 /** Render the title, description, timestamp, and comments on the inner detail view. */
 function renderDetailContent(
   item,
@@ -567,6 +626,7 @@ function renderDetailContent(
   }
 
   if (!item) {
+    renderDetailStatus(null);
     titleEl.textContent = "";
     textEl.textContent = "";
     if (timeEl) {
@@ -580,6 +640,7 @@ function renderDetailContent(
     return;
   }
 
+  renderDetailStatus(item);
   const desc = item.description || "";
   titleEl.textContent = item.title || "";
   textEl.textContent = desc;
@@ -1019,8 +1080,23 @@ function bindMenus() {
     }
   });
 
-  // Inner detail page Back button and ellipsis menu.
+  // Inner detail page Back button, status badge cycler, and ellipsis menu.
   $("backBtn").addEventListener("click", () => navigate(getListRouteHash()));
+
+  $("detailStatusBtn")?.addEventListener("click", () => {
+    const target = getActiveDetailTarget();
+    if (!target) return;
+    const res = target.subId
+      ? cycleSubtaskStatus(target.taskId, target.subId)
+      : cycleTaskStatus(target.taskId);
+    if (!res.ok) {
+      toast(res.error);
+      return;
+    }
+    const item = getActiveDetailItem();
+    if (item) renderDetailStatus(item);
+    renderTaskList($("list"));
+  });
 
   bindMenuTrayButton("detailMenuBtn", "detailMenuSheet", {
     guard: isTaskDetailRoute,
@@ -1642,5 +1718,19 @@ export function startApp() {
   });
 
   window.addEventListener("hashchange", syncRoute);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && (activeRoute.type === "list" || activeRoute.type === "ws")) {
+      refreshTaskListCountdowns();
+    }
+  });
+  if (listCountdownTimerId === null && typeof setInterval === "function") {
+    listCountdownTimerId = setInterval(() => {
+      if (document.hidden) return;
+      if (activeRoute.type !== "list" && activeRoute.type !== "ws") return;
+      if (document.body.classList.contains("is-dragging")) return;
+      refreshTaskListCountdowns();
+    }, LIST_COUNTDOWN_REFRESH_MS);
+    listCountdownTimerId.unref?.();
+  }
   syncRoute();
 }

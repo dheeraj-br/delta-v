@@ -20,6 +20,8 @@ import {
   createTask,
   createWorkspace,
   cycleHabitDayStatus,
+  cycleSubtaskStatus,
+  cycleTaskStatus,
   deleteCategory,
   deleteCountdown,
   deleteHabit,
@@ -33,6 +35,7 @@ import {
   getHabits,
   getMementoConfig,
   getStorageUsageBytes,
+  getSubtaskById,
   getTaskById,
   getTasks,
   getWorkspaceById,
@@ -46,7 +49,11 @@ import {
   reorderCountdowns,
   setActiveWorkspace,
   setReorderMode,
+  setSubtaskStatus,
+  setTaskStatus,
   toggleCategoryCollapsed,
+  toggleSubtaskDone,
+  toggleTaskDone,
   updateCountdown,
   updateHabit,
   updateMementoConfig,
@@ -599,4 +606,108 @@ test("countdowns CRUD, normalization, backup compatibility, and rollback", () =>
   assert.equal(deleteCountdown("missing-id").ok, false);
   assert.equal(deleteCountdown(created.countdown.id).ok, true);
   assert.equal(getCountdowns().length, 2);
+});
+
+test("task & subtask status cycling, checkbox sync, conversions, persistence, and rollback", () => {
+  const storage = resetStore({
+    [TASKS_STORAGE_KEY]: JSON.stringify([
+      { id: "legacy-done", title: "Legacy done", done: true },
+      { id: "legacy-todo", title: "Legacy todo", done: false },
+      {
+        id: "explicit-doing",
+        title: "Explicit doing",
+        status: "doing",
+        done: true,
+        subs: [
+          { id: "s-legacy-done", title: "Sub done", done: true },
+          { id: "s-wont", title: "Sub wont", status: "wont-do" },
+        ],
+      },
+    ]),
+  });
+
+  // Legacy and mismatched items normalize cleanly with done === (status === "done").
+  assert.equal(getTaskById("legacy-done").status, "done");
+  assert.equal(getTaskById("legacy-done").done, true);
+  assert.equal(getTaskById("legacy-todo").status, "todo");
+  assert.equal(getTaskById("legacy-todo").done, false);
+  assert.equal(getTaskById("explicit-doing").status, "doing");
+  assert.equal(getTaskById("explicit-doing").done, false);
+  assert.equal(getSubtaskById("explicit-doing", "s-legacy-done").sub.status, "done");
+  assert.equal(getSubtaskById("explicit-doing", "s-wont").sub.status, "wont-do");
+  assert.equal(getSubtaskById("explicit-doing", "s-wont").sub.done, false);
+
+  // Create task & subtask default to "todo" and cycle through todo -> doing -> done -> wont-do -> todo.
+  const t = createTask({ title: "Cycle task" }).task;
+  assert.equal(t.status, "todo");
+  assert.equal(t.done, false);
+
+  assert.deepEqual(cycleTaskStatus(t.id), { ok: true, status: "doing", done: false });
+  assert.deepEqual(cycleTaskStatus(t.id), { ok: true, status: "done", done: true });
+  assert.deepEqual(cycleTaskStatus(t.id), { ok: true, status: "wont-do", done: false });
+  assert.deepEqual(cycleTaskStatus(t.id), { ok: true, status: "todo", done: false });
+
+  // Checkbox toggle keeps status and done synchronized.
+  assert.deepEqual(toggleTaskDone(t.id, true), { ok: true, status: "done", done: true });
+  assert.deepEqual(toggleTaskDone(t.id, false), { ok: true, status: "todo", done: false });
+
+  // Invalid explicit status is rejected.
+  assert.equal(setTaskStatus(t.id, "bogus").ok, false);
+  assert.equal(setTaskStatus(t.id, "doing").ok, true);
+
+  // Subtask status cycling, checkbox sync, and preservation across promote/convert.
+  setReorderMode(true);
+  const sub = createSubtask(t.id, { title: "Cycle sub" }).sub;
+  assert.equal(sub.status, "todo");
+  assert.deepEqual(cycleSubtaskStatus(t.id, sub.id), { ok: true, status: "doing", done: false });
+  assert.deepEqual(cycleSubtaskStatus(t.id, sub.id), { ok: true, status: "done", done: true });
+  assert.deepEqual(toggleSubtaskDone(t.id, sub.id, false), { ok: true, status: "todo", done: false });
+  assert.equal(setSubtaskStatus(t.id, sub.id, "wont-do").ok, true);
+
+  // Updating title preserves status.
+  assert.equal(updateSubtask(t.id, sub.id, { title: "Renamed sub" }).ok, true);
+  assert.equal(getSubtaskById(t.id, sub.id).sub.status, "wont-do");
+
+  // Promoting subtask to task and converting back preserves status.
+  assert.equal(promoteSubtaskToTask(t.id, sub.id, UNCATEGORIZED_NAME).ok, true);
+  const promoted = getTasks().find((item) => item.title === "Renamed sub");
+  assert.equal(promoted.status, "wont-do");
+  assert.equal(promoted.done, false);
+
+  assert.equal(convertTaskToSubtask(promoted.id, t.id).ok, true);
+  const reconverted = getTaskById(t.id).subs.find((s) => s.title === "Renamed sub");
+  assert.equal(reconverted.status, "wont-do");
+  assert.equal(reconverted.done, false);
+
+  // Persists cleanly across reload & backup export/import.
+  loadState();
+  assert.equal(getTaskById(t.id).status, "doing");
+  assert.equal(getSubtaskById(t.id, reconverted.id).sub.status, "wont-do");
+
+  const backup = exportState();
+  const nextStorage = resetStore();
+  assert.equal(importState(backup).ok, true);
+  assert.equal(getTaskById(t.id).status, "doing");
+  assert.equal(getSubtaskById(t.id, reconverted.id).sub.status, "wont-do");
+
+  // Storage failure rolls back status changes cleanly.
+  nextStorage.setFailKey(TASKS_STORAGE_KEY);
+  assert.equal(cycleTaskStatus(t.id).ok, false);
+  assert.equal(getTaskById(t.id).status, "doing");
+  assert.equal(cycleSubtaskStatus(t.id, reconverted.id).ok, false);
+  assert.equal(getSubtaskById(t.id, reconverted.id).sub.status, "wont-do");
+  nextStorage.setFailKey(null);
+
+  // Workspace tasks & subtasks also persist and roll back status cleanly.
+  const ws = createWorkspace({ name: "Status WS" }).workspace;
+  setActiveWorkspace(ws.id);
+  const wsTask = createTask({ title: "WS task" }).task;
+  assert.deepEqual(cycleTaskStatus(wsTask.id), { ok: true, status: "doing", done: false });
+  nextStorage.setFailKey(WORKSPACES_STORAGE_KEY);
+  assert.equal(cycleTaskStatus(wsTask.id).ok, false);
+  assert.equal(getTaskById(wsTask.id).status, "doing");
+  nextStorage.setFailKey(null);
+  loadState();
+  setActiveWorkspace(ws.id);
+  assert.equal(getTaskById(wsTask.id).status, "doing");
 });

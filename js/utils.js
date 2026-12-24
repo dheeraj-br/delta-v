@@ -3,7 +3,7 @@
  * date/time formatting, and parent-subtask schedule validation.
  */
 
-import { NAME_MAX } from "./constants.js";
+import { NAME_MAX, TASK_STATUS_META } from "./constants.js";
 
 /** Shorthand element lookup by ID. */
 export const $ = (id) => document.getElementById(id);
@@ -180,6 +180,131 @@ export function rangeLabel(item) {
     return `${formatDayShort(ds)} · ${formatTimeShort(ds)} – ${formatTimeShort(de)}`;
   }
   return `${dateLabel(s)} → ${dateLabel(e)}`;
+}
+
+const STATUS_ALIASES = Object.freeze({
+  todo: "todo",
+  "to-do": "todo",
+  "to do": "todo",
+  doing: "doing",
+  done: "done",
+  "wont-do": "wont-do",
+  "wont do": "wont-do",
+  "won't do": "wont-do",
+  wont: "wont-do",
+  wontdo: "wont-do",
+});
+
+/** Map semantic countdown states to their CSS modifier class on `.due`. */
+export const COUNTDOWN_STATE_CLASSES = Object.freeze({
+  late: "is-late",
+  empty: "is-empty",
+  done: "is-done",
+  "wont-do": "is-wont",
+  doing: "is-doing",
+});
+
+/** Parse a raw task/subtask status string into a canonical status key, or null if unrecognized. */
+export function parseTaskStatus(rawStatus) {
+  const normalized = String(rawStatus ?? "")
+    .trim()
+    .toLowerCase();
+  return STATUS_ALIASES[normalized] || null;
+}
+
+/** Normalize a task/subtask status with fallback to the legacy boolean `done` flag. */
+export function normalizeTaskStatus(rawStatus, rawDone = false) {
+  return parseTaskStatus(rawStatus) || (rawDone ? "done" : "todo");
+}
+
+/** Resolve display label, canonical key, and accent hex color for a task/subtask status. */
+export function getTaskStatusMeta(rawStatus, rawDone = false) {
+  const key = normalizeTaskStatus(rawStatus, rawDone);
+  return TASK_STATUS_META[key];
+}
+
+/** Format a unit with singular/plural noun and optional secondary unit. */
+function formatUnitPair(primaryVal, primaryUnit, secondaryVal, secondaryUnit) {
+  const primary = `${primaryVal} ${primaryVal === 1 ? primaryUnit : `${primaryUnit}s`}`;
+  if (!secondaryVal) return primary;
+  const secondary = `${secondaryVal} ${secondaryVal === 1 ? secondaryUnit : `${secondaryUnit}s`}`;
+  return `${primary} and ${secondary}`;
+}
+
+/** Format a millisecond duration into human-readable days/hours/minutes for task countdowns. */
+export function formatCountdownDuration(absMs) {
+  const totalMinutes = Math.floor(Math.max(0, absMs) / 60000);
+  if (totalMinutes < 1) {
+    return "less than a minute";
+  }
+
+  const days = Math.floor(totalMinutes / 1440);
+  const hours = Math.floor((totalMinutes % 1440) / 60);
+  const mins = totalMinutes % 60;
+
+  if (days > 0) return formatUnitPair(days, "day", hours, "hour");
+  if (hours > 0) return formatUnitPair(hours, "hour", mins, "minute");
+  return formatUnitPair(totalMinutes, "minute", 0, "");
+}
+
+function buildTargetCountdown(targetMs, nowMinMs, zeroLabel) {
+  const diffMs = targetMs - nowMinMs;
+  if (diffMs > 0) {
+    return {
+      label: `${formatCountdownDuration(diffMs)} left`,
+      state: "upcoming",
+    };
+  }
+  if (diffMs === 0) {
+    return { label: zeroLabel, state: "now" };
+  }
+  return {
+    label: `${formatCountdownDuration(-diffMs)} late`,
+    state: "late",
+  };
+}
+
+/**
+ * Compute the countdown summary label and semantic state for a task or subtask row.
+ * Uses minute-aligned current time so minute-precision schedules don't lose an hour to sub-minute seconds.
+ */
+export function getTaskCountdown(item, nowMs = Date.now()) {
+  const status = normalizeTaskStatus(item?.status, item?.done);
+  const startMs = parseLocalInput(item?.startDue);
+  const endMs = parseLocalInput(item?.endDue);
+
+  if (startMs == null && endMs == null) {
+    return { label: "No planned dates", state: "empty" };
+  }
+  if (status === "done") {
+    return { label: "Completed", state: "done" };
+  }
+  if (status === "wont-do") {
+    return { label: "Won't do", state: "wont-do" };
+  }
+
+  const nowMinMs = Math.floor(nowMs / 60000) * 60000;
+
+  if (status === "doing") {
+    if (endMs != null) {
+      return buildTargetCountdown(endMs, nowMinMs, "Due now");
+    }
+    const elapsedMs = nowMinMs - startMs;
+    if (elapsedMs > 0) {
+      return {
+        label: `Started ${formatCountdownDuration(elapsedMs)} ago`,
+        state: "doing",
+      };
+    }
+    return { label: "In progress", state: "doing" };
+  }
+
+  const targetMs = startMs != null ? startMs : endMs;
+  return buildTargetCountdown(
+    targetMs,
+    nowMinMs,
+    startMs != null ? "Starting now" : "Due now",
+  );
 }
 
 /** Validate that an optional start/end pair has End >= Start. */

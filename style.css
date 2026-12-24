@@ -231,6 +231,73 @@ input[type="checkbox"]:focus-visible,
   margin-left: auto;
 }
 
+.detail-status-btn,
+.task-status-pill {
+  --status-color: #FACC15;
+}
+
+.detail-status-btn.is-todo,
+.task-status-pill.is-todo {
+  --status-color: #FACC15;
+}
+
+.detail-status-btn.is-doing,
+.task-status-pill.is-doing {
+  --status-color: #2563EB;
+}
+
+.detail-status-btn.is-done,
+.task-status-pill.is-done {
+  --status-color: #16A34A;
+}
+
+.detail-status-btn.is-wont-do,
+.task-status-pill.is-wont-do {
+  --status-color: #9CA3AF;
+}
+
+.detail-status-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--status-color) 42%, var(--line));
+  background: color-mix(in srgb, var(--status-color) 12%, var(--surface2));
+  color: var(--text);
+  font-size: 13px;
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    transform 0.1s,
+    background 0.15s,
+    border-color 0.15s;
+}
+
+@media (hover: hover) {
+  .detail-status-btn:hover {
+    background: color-mix(in srgb, var(--status-color) 20%, var(--surface2));
+    border-color: color-mix(in srgb, var(--status-color) 65%, var(--line));
+  }
+}
+
+.detail-status-btn:active {
+  transform: scale(0.96);
+}
+
+.detail-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--status-color);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--status-color) 65%, transparent);
+}
+
 .detail-body {
   padding: 24px 20px 36px;
   display: flex;
@@ -839,7 +906,8 @@ input[type="checkbox"]:focus-visible,
 .task-time,
 .sub-time {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
   margin-top: 3px;
   font-size: 13px;
@@ -1066,23 +1134,54 @@ body.is-dragging {
   overflow-wrap: anywhere;
 }
 
-.task.done .task-title,
+.task.done > .task-main .task-title,
 .subtask.done .sub-title {
   text-decoration: line-through;
   color: var(--text-done);
 }
 
-.task.done .task-time,
-.subtask.done .sub-time {
+.task[data-status="wont-do"] > .task-main .task-title,
+.subtask[data-status="wont-do"] .sub-title {
+  color: var(--muted);
+}
+
+.task.done > .task-main .due,
+.task.done > .task-main .desc-dot,
+.subtask.done .due,
+.subtask.done .desc-dot {
   opacity: 0.65;
 }
 
 .due {
   color: var(--blue);
   font-weight: var(--weight-semibold);
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.due.is-late {
+  color: var(--red);
+}
+
+.due.is-empty,
+.due.is-wont {
+  color: var(--muted);
+}
+
+.due.is-done {
+  color: var(--text-secondary);
+}
+
+.task-status-pill {
+  display: inline-block;
+  width: 1.85em;
+  height: 1em;
+  border-radius: 999px;
+  border: 1.75px solid var(--status-color);
+  background: transparent;
+  flex-shrink: 0;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--status-color) 28%, transparent);
 }
 
 .desc-dot {
@@ -1092,7 +1191,6 @@ body.is-dragging {
   background: var(--blue);
   box-shadow: 0 0 8px color-mix(in srgb, var(--blue) 75%, transparent);
   flex-shrink: 0;
-  margin-top: 5px;
 }
 
 /* Subtask indentation, controls, and add-subtask trigger */

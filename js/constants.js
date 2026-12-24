@@ -35,6 +35,37 @@ export const HABIT_STATUS_CYCLE = Object.freeze([
   "wont",
 ]);
 
+/** Task & subtask status progression, display labels, and badge/pill dot colors. */
+export const TASK_STATUS_CYCLE = Object.freeze([
+  "todo",
+  "doing",
+  "done",
+  "wont-do",
+]);
+
+export const TASK_STATUS_META = Object.freeze({
+  todo: Object.freeze({
+    key: "todo",
+    label: "to-do",
+    color: "#FACC15",
+  }),
+  doing: Object.freeze({
+    key: "doing",
+    label: "doing",
+    color: "#2563EB",
+  }),
+  done: Object.freeze({
+    key: "done",
+    label: "done",
+    color: "#16A34A",
+  }),
+  "wont-do": Object.freeze({
+    key: "wont-do",
+    label: "wont do",
+    color: "#9CA3AF",
+  }),
+});
+
 /** Default Memento mori life parameters and accepted integer bounds. */
 export const MEMENTO_DEFAULTS = Object.freeze({
   birthYear: 1996,
