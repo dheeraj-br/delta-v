@@ -47,12 +47,12 @@ export const TASK_STATUS_META = Object.freeze({
   todo: Object.freeze({
     key: "todo",
     label: "to-do",
-    color: "#FACC15",
+    color: "#2563EB",
   }),
   doing: Object.freeze({
     key: "doing",
     label: "doing",
-    color: "#2563EB",
+    color: "#FACC15",
   }),
   done: Object.freeze({
     key: "done",

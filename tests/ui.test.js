@@ -379,9 +379,17 @@ test("detailView places status badge button next to detailMenuBtn and style.css 
   assert.match(detailHeaderHtml, /class="detail-status-dot"/);
   assert.match(detailHeaderHtml, /id="detailStatusLabel"/);
 
-  for (const hex of ["#FACC15", "#2563EB", "#16A34A", "#9CA3AF"]) {
+  for (const hex of ["#2563EB", "#FACC15", "#16A34A", "#9CA3AF"]) {
     assert.ok(css.toUpperCase().includes(hex), `Expected ${hex} in style.css`);
   }
+  assert.match(
+    css,
+    /\.detail-status-btn\.is-todo,\s*\.task-status-dot\.is-todo\s*\{\s*--status-color:\s*#2563EB;/i,
+  );
+  assert.match(
+    css,
+    /\.detail-status-btn\.is-doing,\s*\.task-status-dot\.is-doing\s*\{\s*--status-color:\s*#FACC15;/i,
+  );
   assert.match(
     css,
     /\.task-status-dot\s*\{[\s\S]*?align-self:\s*center[\s\S]*?width:\s*8px[\s\S]*?height:\s*8px[\s\S]*?border-radius:\s*50%[\s\S]*?background:\s*transparent[\s\S]*?border:\s*1\.5px solid var\(--status-color\)/,
@@ -489,8 +497,8 @@ test("renderDetailStatus updates detail status badge label, class, and dot color
 
   try {
     for (const [status, expectedLabel, expectedColor] of [
-      ["todo", "to-do", "#FACC15"],
-      ["doing", "doing", "#2563EB"],
+      ["todo", "to-do", "#2563EB"],
+      ["doing", "doing", "#FACC15"],
       ["done", "done", "#16A34A"],
       ["wont-do", "wont do", "#9CA3AF"],
     ]) {

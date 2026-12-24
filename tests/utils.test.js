@@ -186,12 +186,12 @@ test("parseTaskStatus, normalizeTaskStatus, and getTaskStatusMeta map all status
   assert.deepEqual(getTaskStatusMeta("todo"), {
     key: "todo",
     label: "to-do",
-    color: "#FACC15",
+    color: "#2563EB",
   });
   assert.deepEqual(getTaskStatusMeta("doing"), {
     key: "doing",
     label: "doing",
-    color: "#2563EB",
+    color: "#FACC15",
   });
   assert.deepEqual(getTaskStatusMeta("done"), {
     key: "done",

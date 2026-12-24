@@ -234,17 +234,17 @@ input[type="checkbox"]:focus-visible,
 
 .detail-status-btn,
 .task-status-dot {
-  --status-color: #FACC15;
+  --status-color: #2563EB;
 }
 
 .detail-status-btn.is-todo,
 .task-status-dot.is-todo {
-  --status-color: #FACC15;
+  --status-color: #2563EB;
 }
 
 .detail-status-btn.is-doing,
 .task-status-dot.is-doing {
-  --status-color: #2563EB;
+  --status-color: #FACC15;
 }
 
 .detail-status-btn.is-done,
