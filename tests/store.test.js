@@ -33,6 +33,7 @@ import {
   getActiveWorkspaceId,
   getCategories,
   getCategoryById,
+  getCategoryDetailNeighbors,
   getCategoryItemCount,
   getCountdownById,
   getCountdowns,
@@ -865,4 +866,78 @@ test("categories allow duplicate names, support editing name/color/limit, keep U
     true,
   );
   assert.equal(createTask({ title: "Two", categoryId: wsCat.id }).ok, true);
+});
+
+test("getCategoryDetailNeighbors traverses tasks and subtasks within a category without wrap-around", () => {
+  resetStore();
+
+  const catA = addCategory("Work", "#58b9dc").category;
+  const catB = addCategory("Personal", "#5ed394").category;
+
+  const t1 = createTask({ title: "Task 1", categoryId: catA.id }).task;
+  const tOther = createTask({ title: "Other", categoryId: catB.id }).task;
+  const t2 = createTask({ title: "Task 2", categoryId: catA.id }).task;
+  const t3 = createTask({ title: "Task 3", categoryId: catA.id }).task;
+
+  setReorderMode(true);
+  const s1a = createSubtask(t1.id, { title: "Sub 1a" }).sub;
+  const s1b = createSubtask(t1.id, { title: "Sub 1b" }).sub;
+  const s3a = createSubtask(t3.id, { title: "Sub 3a" }).sub;
+  setReorderMode(false);
+
+  // Category A sequence: t1 -> s1a -> s1b -> t2 -> t3 -> s3a
+  assert.deepEqual(getCategoryDetailNeighbors(t1.id), {
+    prev: null,
+    next: { taskId: t1.id, subId: s1a.id, title: "Sub 1a" },
+  });
+  assert.deepEqual(getCategoryDetailNeighbors(t1.id, s1a.id), {
+    prev: { taskId: t1.id, subId: null, title: "Task 1" },
+    next: { taskId: t1.id, subId: s1b.id, title: "Sub 1b" },
+  });
+  assert.deepEqual(getCategoryDetailNeighbors(t1.id, s1b.id), {
+    prev: { taskId: t1.id, subId: s1a.id, title: "Sub 1a" },
+    next: { taskId: t2.id, subId: null, title: "Task 2" },
+  });
+  assert.deepEqual(getCategoryDetailNeighbors(t2.id), {
+    prev: { taskId: t1.id, subId: s1b.id, title: "Sub 1b" },
+    next: { taskId: t3.id, subId: null, title: "Task 3" },
+  });
+  assert.deepEqual(getCategoryDetailNeighbors(t3.id), {
+    prev: { taskId: t2.id, subId: null, title: "Task 2" },
+    next: { taskId: t3.id, subId: s3a.id, title: "Sub 3a" },
+  });
+  assert.deepEqual(getCategoryDetailNeighbors(t3.id, s3a.id), {
+    prev: { taskId: t3.id, subId: null, title: "Task 3" },
+    next: null,
+  });
+
+  // Single-item category B hides both directions
+  assert.deepEqual(getCategoryDetailNeighbors(tOther.id), {
+    prev: null,
+    next: null,
+  });
+
+  // Invalid task or subtask IDs
+  assert.deepEqual(getCategoryDetailNeighbors("missing"), {
+    prev: null,
+    next: null,
+  });
+  assert.deepEqual(getCategoryDetailNeighbors(t1.id, "missing-sub"), {
+    prev: null,
+    next: null,
+  });
+
+  // Segregated workspace scope
+  const ws = createWorkspace({ name: "Nav WS" }).workspace;
+  setActiveWorkspace(ws.id);
+  const wsTask1 = createTask({ title: "WS 1" }).task;
+  setReorderMode(true);
+  const wsSub1 = createSubtask(wsTask1.id, { title: "WS Sub" }).sub;
+  setReorderMode(false);
+  const wsTask2 = createTask({ title: "WS 2" }).task;
+
+  assert.deepEqual(getCategoryDetailNeighbors(wsTask1.id, wsSub1.id), {
+    prev: { taskId: wsTask1.id, subId: null, title: "WS 1" },
+    next: { taskId: wsTask2.id, subId: null, title: "WS 2" },
+  });
 });

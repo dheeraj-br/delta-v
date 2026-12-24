@@ -92,6 +92,7 @@ import {
   deleteTask,
   deleteWorkspace,
   exportState,
+  getCategoryDetailNeighbors,
   getCountdownById,
   getHabitById,
   getStorageUsageBytes,
@@ -648,6 +649,43 @@ export function renderDetailStatus(item) {
   btn.setAttribute("title", `Status: ${meta.label}`);
 }
 
+/** Show or hide the floating Previous/Next detail buttons for `target` within its category. */
+export function renderDetailNavButtons(target = getActiveDetailTarget()) {
+  const prevBtn = $("detailPrevBtn");
+  const nextBtn = $("detailNextBtn");
+  if (!prevBtn || !nextBtn) return;
+
+  const { prev, next } =
+    target && target.taskId
+      ? getCategoryDetailNeighbors(target.taskId, target.subId)
+      : { prev: null, next: null };
+
+  const applyNavState = (btn, neighbor, direction) => {
+    if (!neighbor) {
+      btn.classList.add("hidden");
+      btn.removeAttribute("data-nav-task-id");
+      btn.removeAttribute("data-nav-sub-id");
+      btn.setAttribute("aria-label", `${direction} item in category`);
+      btn.removeAttribute("title");
+      return;
+    }
+
+    btn.classList.remove("hidden");
+    btn.setAttribute("data-nav-task-id", neighbor.taskId);
+    if (neighbor.subId) {
+      btn.setAttribute("data-nav-sub-id", neighbor.subId);
+    } else {
+      btn.removeAttribute("data-nav-sub-id");
+    }
+    const label = `${direction}: ${neighbor.title}`;
+    btn.setAttribute("aria-label", label);
+    btn.setAttribute("title", label);
+  };
+
+  applyNavState(prevBtn, prev, "Previous");
+  applyNavState(nextBtn, next, "Next");
+}
+
 /** Render the title, description, timestamp, and comments on the inner detail view. */
 function renderDetailContent(
   item,
@@ -665,6 +703,7 @@ function renderDetailContent(
 
   if (!item) {
     renderDetailStatus(null);
+    renderDetailNavButtons(null);
     titleEl.textContent = "";
     textEl.textContent = "";
     if (timeEl) {
@@ -679,6 +718,7 @@ function renderDetailContent(
   }
 
   renderDetailStatus(item);
+  renderDetailNavButtons(getActiveDetailTarget());
   const desc = item.description || "";
   titleEl.textContent = item.title || "";
   textEl.textContent = desc;
@@ -1123,8 +1163,27 @@ function bindMenus() {
     }
   });
 
-  // Inner detail page Back button, status badge cycler, and ellipsis menu.
+  // Inner detail page Back button, status badge cycler, prev/next nav, and ellipsis menu.
   $("backBtn").addEventListener("click", () => navigate(getListRouteHash()));
+
+  const navigateDetailNeighbor = (direction) => {
+    const target = getActiveDetailTarget();
+    if (!target) return;
+    const neighbors = getCategoryDetailNeighbors(target.taskId, target.subId);
+    const dest = direction === "prev" ? neighbors.prev : neighbors.next;
+    if (!dest) return;
+    const hash = dest.subId
+      ? getSubDetailHash(dest.taskId, dest.subId)
+      : getTaskDetailHash(dest.taskId);
+    navigate(hash);
+  };
+
+  $("detailPrevBtn")?.addEventListener("click", () =>
+    navigateDetailNeighbor("prev"),
+  );
+  $("detailNextBtn")?.addEventListener("click", () =>
+    navigateDetailNeighbor("next"),
+  );
 
   $("detailStatusBtn")?.addEventListener("click", () => {
     const target = getActiveDetailTarget();

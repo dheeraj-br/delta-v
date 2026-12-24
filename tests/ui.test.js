@@ -3,7 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { buildDetailCommentsHTML, renderDetailStatus } from "../js/app.js";
+import {
+  buildDetailCommentsHTML,
+  renderDetailNavButtons,
+  renderDetailStatus,
+} from "../js/app.js";
 import { UNCATEGORIZED_ID } from "../js/constants.js";
 import { dateLabel } from "../js/utils.js";
 import { renderTaskList } from "../js/renderer.js";
@@ -723,5 +727,88 @@ test("Category Manager renders Edit next to Delete, disables both for Uncategori
     globalThis.document = prevDoc;
     globalThis.HTMLElement = prevHTMLElement;
     globalThis.CSS = prevCSS;
+  }
+});
+
+test("detailView includes translucent floating prev/next controls and renderDetailNavButtons hides unavailable edges", () => {
+  const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
+  const css = fs.readFileSync(path.join(rootDir, "style.css"), "utf8");
+
+  const detailStart = html.indexOf('id="detailView"');
+  const detailBodyEnd = html.indexOf('id="detailNavOverlay"', detailStart);
+  const detailEnd = html.indexOf("</section>", detailBodyEnd);
+  assert.ok(detailStart !== -1 && detailBodyEnd !== -1 && detailEnd !== -1);
+
+  const navHtml = html.slice(detailBodyEnd, detailEnd);
+  assert.ok(navHtml.includes('id="detailPrevBtn"'));
+  assert.ok(navHtml.includes('id="detailNextBtn"'));
+  assert.match(navHtml, /class="detail-nav-btn is-prev hidden"/);
+  assert.match(navHtml, /class="detail-nav-btn is-next hidden"/);
+
+  assert.match(css, /\.detail-nav-overlay\s*\{[\s\S]*?pointer-events:\s*none/);
+  assert.match(css, /\.detail-nav-btn\s*\{[\s\S]*?width:\s*44px[\s\S]*?height:\s*56px[\s\S]*?backdrop-filter:/);
+  assert.match(css, /\.detail-nav-btn\.is-prev\s*\{/);
+  assert.match(css, /\.detail-nav-btn\.is-next\s*\{/);
+
+  const prevDoc = globalThis.document;
+  globalThis.localStorage = createMemoryStorage();
+  setActiveWorkspace(null);
+  loadState();
+
+  const catA = addCategory("Sprint", "#58b9dc").category;
+  const catSolo = addCategory("Solo", "#ff6b78").category;
+  const t1 = createTask({ title: "First", categoryId: catA.id }).task;
+  setReorderMode(true);
+  const s1 = createSubtask(t1.id, { title: "First Sub" }).sub;
+  setReorderMode(false);
+  const t2 = createTask({ title: "Second", categoryId: catA.id }).task;
+  const solo = createTask({ title: "Alone", categoryId: catSolo.id }).task;
+
+  const prevBtn = makeFakeElement();
+  const nextBtn = makeFakeElement();
+  const byId = new Map([
+    ["detailPrevBtn", prevBtn],
+    ["detailNextBtn", nextBtn],
+  ]);
+  globalThis.document = {
+    getElementById: (id) => byId.get(id) || null,
+  };
+
+  try {
+    // Start of category: Previous hidden, Next points to subtask
+    renderDetailNavButtons({ taskId: t1.id, subId: null });
+    assert.equal(prevBtn.classList.contains("hidden"), true);
+    assert.equal(nextBtn.classList.contains("hidden"), false);
+    assert.equal(nextBtn.getAttribute("data-nav-task-id"), t1.id);
+    assert.equal(nextBtn.getAttribute("data-nav-sub-id"), s1.id);
+    assert.equal(nextBtn.getAttribute("aria-label"), "Next: First Sub");
+
+    // Middle (subtask): Both visible
+    renderDetailNavButtons({ taskId: t1.id, subId: s1.id });
+    assert.equal(prevBtn.classList.contains("hidden"), false);
+    assert.equal(nextBtn.classList.contains("hidden"), false);
+    assert.equal(prevBtn.getAttribute("data-nav-task-id"), t1.id);
+    assert.equal(prevBtn.getAttribute("data-nav-sub-id"), null);
+    assert.equal(nextBtn.getAttribute("data-nav-task-id"), t2.id);
+    assert.equal(nextBtn.getAttribute("data-nav-sub-id"), null);
+
+    // End of category: Next hidden, Previous points to subtask
+    renderDetailNavButtons({ taskId: t2.id, subId: null });
+    assert.equal(prevBtn.classList.contains("hidden"), false);
+    assert.equal(nextBtn.classList.contains("hidden"), true);
+    assert.equal(prevBtn.getAttribute("data-nav-task-id"), t1.id);
+    assert.equal(prevBtn.getAttribute("data-nav-sub-id"), s1.id);
+
+    // Single-item category: Both hidden
+    renderDetailNavButtons({ taskId: solo.id, subId: null });
+    assert.equal(prevBtn.classList.contains("hidden"), true);
+    assert.equal(nextBtn.classList.contains("hidden"), true);
+
+    // Null target (non-detail view): Both hidden
+    renderDetailNavButtons(null);
+    assert.equal(prevBtn.classList.contains("hidden"), true);
+    assert.equal(nextBtn.classList.contains("hidden"), true);
+  } finally {
+    globalThis.document = prevDoc;
   }
 });

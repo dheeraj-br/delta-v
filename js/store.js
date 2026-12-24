@@ -1169,6 +1169,46 @@ export function getSubtaskById(taskId, subId) {
   return { task, sub };
 }
 
+/**
+ * Return the adjacent previous and next detail targets within the same category
+ * in the active scope, ordered as each task followed immediately by its subtasks.
+ * Returns `null` for `prev` or `next` at category boundaries (no wrap-around).
+ */
+export function getCategoryDetailNeighbors(taskId, subId = null) {
+  const targetTask = getTaskById(taskId);
+  if (!targetTask) return { prev: null, next: null };
+
+  const targetSubId = subId || null;
+  if (targetSubId != null) {
+    const hasSub =
+      Array.isArray(targetTask.subs) &&
+      targetTask.subs.some((s) => s.id === targetSubId);
+    if (!hasSub) return { prev: null, next: null };
+  }
+
+  const categoryKey = targetTask.categoryId || targetTask.category;
+  const items = [];
+  for (const task of getActiveScope().tasks) {
+    if ((task.categoryId || task.category) !== categoryKey) continue;
+    items.push({ taskId: task.id, subId: null, title: task.title });
+    if (Array.isArray(task.subs)) {
+      for (const sub of task.subs) {
+        items.push({ taskId: task.id, subId: sub.id, title: sub.title });
+      }
+    }
+  }
+
+  const idx = items.findIndex(
+    (entry) => entry.taskId === taskId && entry.subId === targetSubId,
+  );
+  if (idx === -1) return { prev: null, next: null };
+
+  return {
+    prev: idx > 0 ? items[idx - 1] : null,
+    next: idx < items.length - 1 ? items[idx + 1] : null,
+  };
+}
+
 /** Resolve the accent hex color for a category ID or name in the active scope. */
 export function getCategoryColor(categoryRef) {
   const found = findCategoryInScope(getActiveScope(), categoryRef);
