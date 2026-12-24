@@ -1160,6 +1160,10 @@ body.is-dragging {
   overflow-wrap: anywhere;
 }
 
+.due.is-empty {
+  color: var(--blue);
+}
+
 .due.is-late {
   color: var(--red);
 }
