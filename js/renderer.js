@@ -22,9 +22,8 @@ import {
 const CHEVRON_ICON =
   '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
 
-function commentIconSVG(filled) {
-  return `<svg width="13" height="13" viewBox="0 0 24 24" fill="${filled ? "currentColor" : "none"}" stroke="currentColor" stroke-width="${filled ? "1.6" : "2"}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`;
-}
+const COMMENT_ICON =
+  '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
 
 /**
  * Build the leading control for a task or subtask row:
@@ -55,7 +54,7 @@ function timeFooterHTML(item, nowMs = Date.now()) {
         : hasComments
           ? "Has comments"
           : "No description or comments";
-  const noteIconHTML = `<span class="item-note-icon ${hasNote ? "has-note" : "no-note"}" role="img" title="${indicatorLabel}" aria-label="${indicatorLabel}">${commentIconSVG(hasNote)}</span>`;
+  const noteIconHTML = `<span class="item-note-icon ${hasNote ? "has-note" : "no-note"}" role="img" title="${indicatorLabel}" aria-label="${indicatorLabel}">${COMMENT_ICON}</span>`;
   const countdown = getTaskCountdown(item, nowMs);
   const meta = getTaskStatusMeta(item?.status, item?.done);
   const stateClass = COUNTDOWN_STATE_CLASSES[countdown.state];

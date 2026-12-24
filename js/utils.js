@@ -224,9 +224,9 @@ export function getTaskStatusMeta(rawStatus, rawDone = false) {
 }
 
 /** Format a unit with singular/plural noun and optional secondary unit. */
-function formatUnitPair(primaryVal, primaryUnit, secondaryVal, secondaryUnit) {
+function formatUnitPair(primaryVal, primaryUnit, secondaryVal, secondaryUnit, includeZeroSecondary = false) {
   const primary = `${primaryVal} ${primaryVal === 1 ? primaryUnit : `${primaryUnit}s`}`;
-  if (!secondaryVal) return primary;
+  if (!includeZeroSecondary && !secondaryVal) return primary;
   const secondary = `${secondaryVal} ${secondaryVal === 1 ? secondaryUnit : `${secondaryUnit}s`}`;
   return `${primary} and ${secondary}`;
 }
@@ -242,7 +242,7 @@ export function formatCountdownDuration(absMs) {
   const hours = Math.floor((totalMinutes % 1440) / 60);
   const mins = totalMinutes % 60;
 
-  if (days > 0) return formatUnitPair(days, "day", hours, "hour");
+  if (days > 0) return formatUnitPair(days, "day", hours, "hour", true);
   if (hours > 0) return formatUnitPair(hours, "hour", mins, "minute");
   return formatUnitPair(totalMinutes, "minute", 0, "");
 }

@@ -1176,12 +1176,12 @@ body.is-dragging {
 .task-status-pill {
   display: inline-block;
   align-self: center;
-  width: 1.25em;
-  height: 0.55em;
-  border-radius: 999px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
   background: var(--status-color);
   flex-shrink: 0;
-  box-shadow: 0 0 8px color-mix(in srgb, var(--status-color) 35%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--status-color) 45%, transparent);
 }
 
 .item-note-icon {

@@ -377,14 +377,14 @@ test("detailView places status badge button next to detailMenuBtn and style.css 
   }
   assert.match(
     css,
-    /\.task-status-pill\s*\{[\s\S]*?align-self:\s*center[\s\S]*?height:\s*0\.55em[\s\S]*?background:\s*var\(--status-color\)/,
+    /\.task-status-pill\s*\{[\s\S]*?align-self:\s*center[\s\S]*?width:\s*8px[\s\S]*?height:\s*8px[\s\S]*?border-radius:\s*50%[\s\S]*?background:\s*var\(--status-color\)/,
   );
   assert.match(css, /\.item-note-icon\.has-note\s*\{\s*color:\s*var\(--text\)/);
   assert.match(css, /\.item-note-icon\.no-note\s*\{\s*color:\s*var\(--muted\)/);
   assert.equal(css.includes(".desc-dot"), false);
 });
 
-test("renderTaskList renders pill then comment icon then time, with white filled icon for notes/comments and gray outline otherwise", () => {
+test("renderTaskList renders dot then outline comment icon then time, with white outline for notes/comments and gray outline otherwise", () => {
   globalThis.localStorage = createMemoryStorage();
   setActiveWorkspace(null);
   loadState();
@@ -441,14 +441,14 @@ test("renderTaskList renders pill then comment icon then time, with white filled
   assert.match(listEl.innerHTML, /class="task-status-pill is-wont-do"/);
   assert.doesNotMatch(listEl.innerHTML, /Dec 27/);
 
-  // Footer element order: [status pill] [comment icon] [time]
+  // Footer element order: [status dot] [outline comment icon] [time]
   assert.match(
     listEl.innerHTML,
-    /<div class="task-time"><span class="task-status-pill is-todo"[\s\S]*?<span class="item-note-icon has-note"[^>]*aria-label="Has description"[^>]*><svg[^>]*fill="currentColor"[\s\S]*?<span class="due">3 days and 4 hours left<\/span><\/div>/,
+    /<div class="task-time"><span class="task-status-pill is-todo"[\s\S]*?<span class="item-note-icon has-note"[^>]*aria-label="Has description"[^>]*><svg[^>]*fill="none"[\s\S]*?<span class="due">3 days and 4 hours left<\/span><\/div>/,
   );
   assert.match(
     listEl.innerHTML,
-    /<div class="sub-time"><span class="task-status-pill is-doing"[\s\S]*?<span class="item-note-icon has-note"[^>]*aria-label="Has comments"[^>]*><svg[^>]*fill="currentColor"[\s\S]*?<span class="due is-doing">In progress<\/span><\/div>/,
+    /<div class="sub-time"><span class="task-status-pill is-doing"[\s\S]*?<span class="item-note-icon has-note"[^>]*aria-label="Has comments"[^>]*><svg[^>]*fill="none"[\s\S]*?<span class="due is-doing">In progress<\/span><\/div>/,
   );
   assert.match(
     listEl.innerHTML,

@@ -212,7 +212,7 @@ test("formatCountdownDuration and getTaskCountdown compute future, late, doing, 
   assert.equal(formatCountdownDuration(60 * 60_000), "1 hour");
   assert.equal(formatCountdownDuration(95 * 60_000), "1 hour and 35 minutes");
   assert.equal(formatCountdownDuration((3 * 24 + 4) * 3600_000), "3 days and 4 hours");
-  assert.equal(formatCountdownDuration(24 * 3600_000), "1 day");
+  assert.equal(formatCountdownDuration(24 * 3600_000), "1 day and 0 hours");
 
   const nowMs = parseLocalInput("2026-12-24T11:47") + 22_000; // 11:47:22
 
@@ -220,6 +220,15 @@ test("formatCountdownDuration and getTaskCountdown compute future, late, doing, 
     label: "No planned dates",
     state: "empty",
   });
+
+  // 2 days and 0 hours in past shows both days and hours
+  assert.deepEqual(
+    getTaskCountdown(
+      { status: "todo", startDue: "2026-12-22T11:47", endDue: "" },
+      nowMs,
+    ),
+    { label: "2 days and 0 hours late", state: "late" },
+  );
 
   // 3 days and 4 hours in future (minute-aligned so :22s does not drop an hour)
   assert.deepEqual(
