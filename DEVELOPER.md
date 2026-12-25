@@ -34,7 +34,7 @@
 - `js/store/workspaces.js`: Segregated workspace CRUD, archiving, and partition-preserving reordering.
 - `js/store/trackers.js`: Memento mori config (`updateMementoConfig()`), Habit Chains (`cycleHabitDayStatus()`), Countdowns CRUD/reorder, Routine Cards (`toggleCardDone()`), and Home launcher tile ordering (`reorderMenuItems()`).
 - `js/store/backup.js`: `getStorageUsageBytes()`, `exportState()` (format v1 JSON), and atomic `importState(raw)`.
-- `js/store/reviewSnapshot.js`: `getWeeklyReviewSnapshot(nowMs)` assembling a rolling 7-day trimmed view across main + workspaces (including archived scopes), routine cards, and habit chains.
+- `js/store/reviewSnapshot.js`: `getWeeklyReviewSnapshot(nowMs)` assembling a rolling 7-day view across main + workspaces (including archived scopes, all `doing` items, created/completed items, scheduled/multi-week items overlapping the window, and full parent/subtask/comment context with `YYYY-MM-DDTHH:mm` timestamps), routine cards, and habit chains.
 
 ### App Coordinator (`js/app/*` + `js/app.js`)
 

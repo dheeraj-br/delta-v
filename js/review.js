@@ -271,7 +271,7 @@ export function buildReviewSnapshotHTML(
         <span class="review-count-chip is-todo"><strong>${counts.todo}</strong> to-do</span>
         <span class="review-count-chip is-wont"><strong>${counts["wont-do"]}</strong> wont do</span>
       </div>
-      <p class="review-snapshot-note">Includes tasks &amp; subtasks created, in progress (doing), or done in the last 7 days across main list, workspaces, and archived items.</p>
+      <p class="review-snapshot-note">Includes tasks &amp; subtasks created or completed in the last 7 days, all items in progress (doing), and scheduled items overlapping the last 7 days across main list, workspaces, and archived items (with full task context).</p>
       <span class="review-meta-time">${esc(metaParts.join(" · "))}</span>
     </div>`;
 }

@@ -192,15 +192,15 @@ test("createTask, createSubtask, status transitions, and move/promote preserve c
   assert.equal(getSubtaskById(parent.id, sub.id).sub.completedAt, completedTs);
 });
 
-test("getWeeklyReviewSnapshot filters rolling 7 days across createdAt/doingAt/completedAt, comments, cards, and habit chains", () => {
+test("getWeeklyReviewSnapshot includes rolling 7 days, all doing items, scheduled/multi-week items, full context, comments, cards, and habit chains", () => {
   globalThis.localStorage = createMemoryStorage();
   setActiveWorkspace(null);
   loadState();
 
   const reviewNow = localMs(2026, 12, 25, 14, 0); // Window: Dec 19 .. Dec 25
-  const dec21Ms = localMs(2026, 12, 21, 10, 0);
+  const dec21Ms = localMs(2026, 12, 21, 10, 5);
   const dec23Ms = localMs(2026, 12, 23, 10, 0);
-  const olderDate = localMs(2026, 12, 10, 10, 0);
+  const olderDate = localMs(2026, 12, 10, 8, 15);
 
   // Routine card created on Dec 23 -> past7Days only includes Dec 23..Dec 25 (Dec 19..22 stay neutral/omitted).
   const card = createCard({ title: "Daily Routine Card", description: "Morning" }, dec23Ms).card;
@@ -239,7 +239,7 @@ test("getWeeklyReviewSnapshot filters rolling 7 days across createdAt/doingAt/co
   }).task;
   setTaskStatus(movedToDoingRecently.id, "doing", dec21Ms);
 
-  // 2b. Old task (> 7 days) that has been sitting in doing > 7 days without recent move -> excluded
+  // 2b. Old task (> 7 days) still in doing -> MUST be included (all in-progress items included)
   createTask({
     title: "Stale doing task",
     categoryId: activeCat.id,
@@ -264,7 +264,27 @@ test("getWeeklyReviewSnapshot filters rolling 7 days across createdAt/doingAt/co
     nowMs: olderDate,
   });
 
-  // 5. Old parent task with a subtask created inside the last 7 days -> only subtask counted
+  // 4b. Old todo task with multi-week span across the 7-day window -> included
+  createTask({
+    title: "Multi-week spanning task",
+    categoryId: activeCat.id,
+    status: "todo",
+    startDue: "2026-12-10T09:00",
+    endDue: "2026-12-30T17:00",
+    nowMs: olderDate,
+  });
+
+  // 4c. Old todo task scheduled entirely before the 7-day window -> excluded
+  createTask({
+    title: "Old finished schedule",
+    categoryId: activeCat.id,
+    status: "todo",
+    startDue: "2026-12-01T09:00",
+    endDue: "2026-12-15T17:00",
+    nowMs: olderDate,
+  });
+
+  // 5. Old parent task with parent comment + older sibling sub + recent sub -> full context sent
   setReorderMode(true);
   const oldParent = createTask({
     title: "Old parent container",
@@ -272,6 +292,12 @@ test("getWeeklyReviewSnapshot filters rolling 7 days across createdAt/doingAt/co
     status: "todo",
     nowMs: olderDate,
   }).task;
+  addComment({ taskId: oldParent.id, body: "Parent context comment" });
+  createSubtask(oldParent.id, {
+    title: "Old untouched sub",
+    status: "todo",
+    nowMs: olderDate,
+  });
   const recentSub = createSubtask(oldParent.id, {
     title: "Recent sub inside old parent",
     status: "todo",
@@ -298,12 +324,14 @@ test("getWeeklyReviewSnapshot filters rolling 7 days across createdAt/doingAt/co
   const titles = snapshot.items.map((item) => item.title);
   assert.ok(titles.includes("Archived cat wont-do"));
   assert.ok(titles.includes("Old moved to doing recently"));
+  assert.ok(titles.includes("Stale doing task"));
   assert.ok(titles.includes("Old finished recently"));
+  assert.ok(titles.includes("Multi-week spanning task"));
   assert.ok(titles.includes("Old parent container"));
   assert.ok(titles.includes("Active WS recent task"));
   assert.ok(titles.includes("Archived WS recent task"));
   assert.equal(titles.includes("Old untouched todo"), false);
-  assert.equal(titles.includes("Stale doing task"), false);
+  assert.equal(titles.includes("Old finished schedule"), false);
 
   const wontDoEntry = snapshot.items.find((i) => i.title === "Archived cat wont-do");
   assert.deepEqual(wontDoEntry.comments, [
@@ -314,20 +342,24 @@ test("getWeeklyReviewSnapshot filters rolling 7 days across createdAt/doingAt/co
     (i) => i.title === "Old moved to doing recently",
   );
   assert.equal(doingEntry.categoryLimit, 10);
-  assert.equal(doingEntry.doingDay, "2026-12-21");
+  assert.equal(doingEntry.createdAt, "2026-12-10T08:15");
+  assert.equal(doingEntry.doingAt, "2026-12-21T10:05");
 
   const parentEntry = snapshot.items.find((i) => i.title === "Old parent container");
   assert.equal(parentEntry.matchedSelf, false);
-  assert.equal(parentEntry.subtasks.length, 1);
-  assert.equal(parentEntry.subtasks[0].title, "Recent sub inside old parent");
-  assert.deepEqual(parentEntry.subtasks[0].comments, [{ body: "Sub note" }]);
+  assert.deepEqual(parentEntry.comments, [{ body: "Parent context comment" }]);
+  assert.equal(parentEntry.subtasks.length, 2);
+  assert.equal(parentEntry.subtasks[0].title, "Old untouched sub");
+  assert.equal(parentEntry.subtasks[0].matchedSelf, false);
+  assert.equal(parentEntry.subtasks[1].title, "Recent sub inside old parent");
+  assert.equal(parentEntry.subtasks[1].matchedSelf, true);
+  assert.deepEqual(parentEntry.subtasks[1].comments, [{ body: "Sub note" }]);
 
   assert.deepEqual(snapshot.cards, [
     {
       title: "Daily Routine Card",
       description: "Morning",
       createdDate: "2026-12-23",
-      todayDone: true,
       past7Days: {
         "2026-12-23": true,
         "2026-12-24": false,
@@ -353,17 +385,27 @@ test("getWeeklyReviewSnapshot filters rolling 7 days across createdAt/doingAt/co
 
   const compact = buildCompactWeeklyPayload(snapshot);
   assert.equal(compact.cards.length, 1);
+  assert.equal("todayDone" in compact.cards[0], false);
   assert.equal(compact.habits.length, 1);
   assert.deepEqual(
     compact.items.find((i) => i.title === "Archived cat wont-do").comments,
     [{ body: "Dropped for Q1", replies: ["Confirmed with team"] }],
   );
+  const compactParent = compact.items.find((i) => i.title === "Old parent container");
+  assert.equal(compactParent.inWindow, false);
+  assert.deepEqual(compactParent.comments, [{ body: "Parent context comment" }]);
+  assert.equal(compactParent.subtasks.length, 2);
+  assert.equal(compactParent.subtasks[0].inWindow, false);
+  assert.equal(compactParent.subtasks[1].inWindow, true);
+  const compactDoing = compact.items.find((i) => i.title === "Old moved to doing recently");
+  assert.equal(compactDoing.createdAt, "2026-12-10T08:15");
+  assert.equal(compactDoing.doingAt, "2026-12-21T10:05");
 
-  // 6 matched items total: wont-do (1), doing (1), done (2), todo (2: recent sub + active WS task)
+  // 8 matched items total: wont-do (1), doing (2), done (2), todo (3: multi-week + recent sub + active WS task)
   assert.deepEqual(snapshot.counts, {
-    total: 6,
-    todo: 2,
-    doing: 1,
+    total: 8,
+    todo: 3,
+    doing: 2,
     done: 2,
     "wont-do": 1,
   });
@@ -383,6 +425,161 @@ test("getWeeklyReviewSnapshot filters rolling 7 days across createdAt/doingAt/co
   setActiveWorkspace(activeWs.id);
   assert.ok(getTasks().some((t) => t.title === "Plan idea in WS"));
   setActiveWorkspace(null);
+});
+
+test("AI payloads preserve full 150-char names, 1000-char descriptions, start/end dates in window, and non-truncated Review/Ask responses", async () => {
+  globalThis.localStorage = createMemoryStorage();
+  setActiveWorkspace(null);
+  loadState();
+  setGeminiApiKey("ai-full-test-key");
+
+  const reviewNow = localMs(2026, 12, 25, 14, 0);
+  const oldDate = localMs(2026, 11, 15, 9, 0);
+  const fullTitle = "T".repeat(NAME_MAX);
+  const fullDesc = "D".repeat(DESC_MAX);
+
+  // Older tasks with start-only or end-only inside the 7-day window are included regardless of status
+  createTask({
+    title: fullTitle,
+    description: fullDesc,
+    status: "todo",
+    startDue: "2026-12-20T09:30",
+    nowMs: oldDate,
+  });
+  createTask({
+    title: "Old task ending in window",
+    status: "wont-do",
+    endDue: "2026-12-24T18:45",
+    nowMs: oldDate,
+  });
+
+  const snapshot = getWeeklyReviewSnapshot(reviewNow);
+  const compact = buildCompactWeeklyPayload(snapshot);
+  assert.equal(compact.items.length, 2);
+  assert.equal(compact.items[0].title.length, NAME_MAX);
+  assert.equal(compact.items[0].description.length, DESC_MAX);
+  assert.equal(compact.items[0].createdAt, "2026-11-15T09:00");
+  assert.equal(compact.items[0].startDue, "2026-12-20T09:30");
+  assert.equal(compact.items[1].endDue, "2026-12-24T18:45");
+
+  // Describe subtask sends the full 1000-char parent description (not sliced at 400)
+  const sentBodies = [];
+  await draftTaskWithGemini({
+    prompt: "Check child step",
+    isSubtask: true,
+    parentTask: {
+      title: fullTitle,
+      description: fullDesc,
+      startDue: "2026-12-20T09:30",
+      endDue: "2026-12-24T18:45",
+    },
+    fetchImpl: async (_url, opts) => {
+      sentBodies.push(JSON.parse(opts.body));
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          status: "completed",
+          steps: [
+            {
+              type: "model_output",
+              content: [
+                {
+                  type: "text",
+                  text: JSON.stringify({ title: fullTitle, description: fullDesc }),
+                },
+              ],
+            },
+          ],
+        }),
+      };
+    },
+  });
+  const sentDraftInput = JSON.parse(sentBodies[0].input);
+  assert.equal(sentDraftInput.parentTask.title.length, NAME_MAX);
+  assert.equal(sentDraftInput.parentTask.description.length, DESC_MAX);
+
+  // Review & Ask do not truncate long summaries, highlights, reasons, sections, headings, points, or subpoints
+  const longText = "X".repeat(2200);
+  const longReason = "R".repeat(400);
+  const reviewRes = await generateWeeklyReviewWithGemini({
+    snapshot,
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        status: "completed",
+        steps: [
+          {
+            type: "model_output",
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify({
+                  summary: longText,
+                  highlights: Array.from({ length: 8 }, (_, idx) => `${idx}-${longReason}`),
+                  nextPlanIdeas: Array.from({ length: 7 }, (_, idx) => ({
+                    title: `Idea ${idx}`,
+                    description: fullDesc,
+                    targetScope: "main",
+                    reason: longReason,
+                  })),
+                }),
+              },
+            ],
+          },
+        ],
+      }),
+    }),
+  });
+  assert.equal(reviewRes.summary.length, 2200);
+  assert.equal(reviewRes.highlights.length, 8);
+  assert.equal(reviewRes.highlights[0].length, longReason.length + 2);
+  assert.equal(reviewRes.nextPlanIdeas.length, 7);
+  assert.equal(reviewRes.nextPlanIdeas[0].reason.length, 400);
+  assert.equal(reviewRes.nextPlanIdeas[0].description.length, DESC_MAX);
+
+  const longHeading = "H".repeat(200);
+  const longSub = "S".repeat(800);
+  const askRes = await queryWeeklyTasksWithGemini({
+    question: "Give me all details",
+    snapshot,
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        status: "completed",
+        steps: [
+          {
+            type: "model_output",
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify({
+                  summary: longText,
+                  sections: Array.from({ length: 10 }, () => ({
+                    heading: longHeading,
+                    style: "bullets",
+                    points: Array.from({ length: 22 }, () => ({
+                      text: longText,
+                      subpoints: Array.from({ length: 14 }, () => longSub),
+                    })),
+                  })),
+                }),
+              },
+            ],
+          },
+        ],
+      }),
+    }),
+  });
+  assert.equal(askRes.summary.length, 2200);
+  assert.equal(askRes.sections.length, 10);
+  assert.equal(askRes.sections[0].heading.length, 200);
+  assert.equal(askRes.sections[0].points.length, 22);
+  assert.equal(askRes.sections[0].points[0].text.length, 2200);
+  assert.equal(askRes.sections[0].points[0].subpoints.length, 14);
+  assert.equal(askRes.sections[0].points[0].subpoints[0].length, 800);
 });
 
 test("single model selection, Pacific-day usage tracking, RPD remaining calculation, and query with Google Search grounding work accurately", async () => {

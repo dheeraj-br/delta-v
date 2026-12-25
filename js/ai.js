@@ -655,43 +655,47 @@ async function callGeminiStructured(options) {
 
 /* ── Compact Weekly Context Serializer ───────────────────────────────────── */
 
-/** Build the exact compact 7-day payload sent to Gemini Ask & Review calls. */
+/** Build shared non-truncated fields for a task or subtask inside the AI payload. */
+function buildCompactTimelineFields(entry) {
+  const comments = Array.isArray(entry.comments) ? entry.comments : [];
+  const createdAt = entry.createdAt || entry.createdDay || undefined;
+  const doingAt = entry.doingAt || entry.doingDay || undefined;
+  const completedAt = entry.completedAt || entry.completedDay || undefined;
+  return {
+    title: String(entry.title ?? ""),
+    description: String(entry.description ?? ""),
+    status: entry.status,
+    inWindow:
+      entry.matchedSelf !== undefined ? Boolean(entry.matchedSelf) : true,
+    createdAt,
+    doingAt,
+    completedAt,
+    startDue: entry.startDue || undefined,
+    endDue: entry.endDue || undefined,
+    ...(comments.length > 0 ? { comments } : {}),
+  };
+}
+
+/** Build the non-redundant 7-day payload sent to Gemini Ask & Review calls. */
 export function buildCompactWeeklyPayload(snapshot) {
   const compactItems = (snapshot?.items || []).map((item) => {
-    const comments = Array.isArray(item.comments) ? item.comments : [];
-    const subtasks = (item.subtasks || []).map((sub) => {
-      const subComments = Array.isArray(sub.comments) ? sub.comments : [];
-      return {
-        title: sub.title,
-        description: sub.description ? sub.description.slice(0, DESC_MAX) : "",
-        status: sub.status,
-        createdDay: sub.createdDay || undefined,
-        doingDay: sub.doingDay || undefined,
-        completedDay: sub.completedDay || undefined,
-        startDue: sub.startDue || undefined,
-        endDue: sub.endDue || undefined,
-        ...(subComments.length > 0 ? { comments: subComments } : {}),
-      };
-    });
+    const subtasks = (item.subtasks || []).map((sub) =>
+      buildCompactTimelineFields(sub),
+    );
     return {
       scope: item.scopeName,
       scopeId: item.scopeId,
       archived: Boolean(item.archived),
       category: item.category,
       ...(item.categoryLimit != null ? { categoryLimit: item.categoryLimit } : {}),
-      title: item.title,
-      description: item.description ? item.description.slice(0, DESC_MAX) : "",
-      status: item.status,
-      includedAsParentContext: !item.matchedSelf,
-      createdDay: item.createdDay || undefined,
-      doingDay: item.doingDay || undefined,
-      completedDay: item.completedDay || undefined,
-      startDue: item.startDue || undefined,
-      endDue: item.endDue || undefined,
-      ...(comments.length > 0 ? { comments } : {}),
+      ...buildCompactTimelineFields(item),
       ...(subtasks.length > 0 ? { subtasks } : {}),
     };
   });
+
+  const compactCards = Array.isArray(snapshot?.cards)
+    ? snapshot.cards.map(({ todayDone: _omitted, ...card }) => card)
+    : [];
 
   return {
     window: {
@@ -701,7 +705,7 @@ export function buildCompactWeeklyPayload(snapshot) {
     counts: snapshot?.counts || {},
     activeScopes: snapshot?.activeScopes || [],
     items: compactItems,
-    cards: Array.isArray(snapshot?.cards) ? snapshot.cards : [],
+    cards: compactCards,
     habits: Array.isArray(snapshot?.habits) ? snapshot.habits : [],
   };
 }
@@ -717,7 +721,7 @@ export async function draftTaskWithGemini({
   signal,
   fetchImpl,
 }) {
-  const cleanPrompt = normalizeMultiline(prompt, 1000);
+  const cleanPrompt = String(prompt ?? "").trim();
   if (!cleanPrompt) {
     throw new Error("Describe what you want to do first");
   }
@@ -729,8 +733,8 @@ export async function draftTaskWithGemini({
     ...(isSubtask && parentTask
       ? {
           parentTask: {
-            title: parentTask.title || "",
-            description: (parentTask.description || "").slice(0, 400),
+            title: String(parentTask.title ?? ""),
+            description: String(parentTask.description ?? ""),
             startDue: parentTask.startDue || "",
             endDue: parentTask.endDue || "",
           },
@@ -742,8 +746,8 @@ export async function draftTaskWithGemini({
   const parsed = await callGeminiStructured({
     systemInstruction:
       `Turn the user's description into one clear, actionable ${kind} for a personal todo app. ` +
-      `Return JSON with "title" (concise, single-line, max ${NAME_MAX} chars) and "description" ` +
-      `(helpful plain-text notes or brief steps, max ${DESC_MAX} chars, or "" if unnecessary). ` +
+      `Return JSON with "title" (complete, single-line, <= ${NAME_MAX} chars so it is never cut off) and "description" ` +
+      `(complete plain-text notes or brief steps, <= ${DESC_MAX} chars so it is never cut off, or "" if unnecessary). ` +
       "Do not invent dates, deadlines, or categories.",
     input: JSON.stringify(context),
     schema: TASK_DRAFT_SCHEMA,
@@ -770,14 +774,14 @@ export async function generateWeeklyReviewWithGemini({
   const parsed = await callGeminiStructured({
     systemInstruction:
       "You are a concise, practical productivity coach reviewing the user's last 7 days across " +
-      "Tasks and Subtasks (created or moved to doing/done, including their comments/replies and archived scopes/categories), " +
-      "Routine Cards (past 7 days from creation), and Habit Chains (past 7 days). " +
+      "Tasks and Subtasks (created or completed in the last 7 days, all items currently in progress 'doing', and scheduled or multi-week items overlapping the last 7 days — across main list, workspaces, and archived scopes/categories — sent with full parent, subtask, comment/reply, and YYYY-MM-DDTHH:mm timestamp context; 'inWindow' indicates items that matched the window directly vs full-context parent/sibling items), " +
+      "Routine Cards (all new & existing cards, past 7 days from creation), and Habit Chains (all new & existing habits, past 7 days). " +
       "Do not invent countdowns or Memento mori data. " +
       "Return JSON with: " +
       "1) 'summary': 2-4 plain-text sentences reviewing accomplishments, in-progress bottlenecks, routine cards, habits, and focus. " +
       "2) 'highlights': 2-5 short plain-text bullet insights. " +
-      "3) 'nextPlanIdeas': 3-5 concrete next-step tasks, each with 'title' (<= 150 chars), " +
-      "'description' (<= 1000 chars), 'targetScope' (must match an id from activeScopes, fallback 'main'), and 'reason' (1 sentence).",
+      "3) 'nextPlanIdeas': 3-5 concrete next-step tasks, each with 'title' (complete, non-truncated, <= 150 chars), " +
+      "'description' (complete, non-truncated, <= 1000 chars), 'targetScope' (must match an id from activeScopes, fallback 'main'), and 'reason' (1 sentence).",
     input: JSON.stringify(payload),
     schema: WEEKLY_REVIEW_SCHEMA,
     signal,
@@ -788,7 +792,7 @@ export async function generateWeeklyReviewWithGemini({
     (snapshot?.activeScopes || []).map((scope) => scope.id),
   );
   const rawIdeas = Array.isArray(parsed?.nextPlanIdeas)
-    ? parsed.nextPlanIdeas.slice(0, 6)
+    ? parsed.nextPlanIdeas
     : [];
 
   const nextPlanIdeas = rawIdeas
@@ -803,7 +807,7 @@ export async function generateWeeklyReviewWithGemini({
         title,
         description: normalizeMultiline(idea?.description, DESC_MAX),
         targetScope,
-        reason: normalizeSingleLine(idea?.reason, 240),
+        reason: normalizeSingleLine(idea?.reason, Infinity),
         addedScopeId: null,
       };
     })
@@ -814,36 +818,34 @@ export async function generateWeeklyReviewWithGemini({
     startDay: snapshot.startDay,
     endDay: snapshot.endDay,
     counts: { ...snapshot.counts },
-    summary: normalizeMultiline(parsed?.summary, 1500),
+    summary: normalizeMultiline(parsed?.summary, Infinity),
     highlights: Array.isArray(parsed?.highlights)
       ? parsed.highlights
-          .map((h) => normalizeSingleLine(h, 240))
+          .map((h) => normalizeSingleLine(h, Infinity))
           .filter(Boolean)
-          .slice(0, 6)
       : [],
     nextPlanIdeas,
   };
 }
 
-/** Normalize structured Gemini Ask sections into clean, bounded UI objects. */
+/** Normalize structured Gemini Ask sections without truncating returned content. */
 function normalizeAskSections(rawSections) {
   if (!Array.isArray(rawSections)) return [];
   const sections = [];
-  for (const sec of rawSections.slice(0, 8)) {
-    const heading = normalizeSingleLine(sec?.heading, 120);
+  for (const sec of rawSections) {
+    const heading = normalizeSingleLine(sec?.heading, Infinity);
     const rawPoints = Array.isArray(sec?.points) ? sec.points : [];
     const points = [];
-    for (const pt of rawPoints.slice(0, 20)) {
+    for (const pt of rawPoints) {
       const text =
         typeof pt === "string"
-          ? normalizeMultiline(pt, 1500)
-          : normalizeMultiline(pt?.text, 1500);
+          ? normalizeMultiline(pt, Infinity)
+          : normalizeMultiline(pt?.text, Infinity);
       if (!text) continue;
       const subpoints = Array.isArray(pt?.subpoints)
         ? pt.subpoints
-            .map((sub) => normalizeMultiline(sub, 500))
+            .map((sub) => normalizeMultiline(sub, Infinity))
             .filter(Boolean)
-            .slice(0, 12)
         : [];
       points.push(subpoints.length > 0 ? { text, subpoints } : { text });
     }
@@ -867,7 +869,7 @@ export async function queryWeeklyTasksWithGemini({
   signal,
   fetchImpl,
 }) {
-  const cleanQuestion = normalizeMultiline(question, 1000);
+  const cleanQuestion = String(question ?? "").trim();
   if (!cleanQuestion) {
     throw new Error("Enter a question to ask Gemini");
   }
@@ -882,24 +884,24 @@ export async function queryWeeklyTasksWithGemini({
     model: activeModel,
     systemInstruction:
       "You are the user's knowledgeable assistant with full context of their last 7 days: " +
-      "Tasks and Subtasks (created or moved to doing/done, across main list, workspaces, archived scopes/categories, with comments/replies), " +
-      "Routine Cards (past 7 days from creation), and Habit Chains (past 7 days). " +
+      "Tasks and Subtasks (created or completed in the last 7 days, all items currently in progress 'doing', and scheduled or multi-week items overlapping the last 7 days — across main list, workspaces, and archived scopes/categories — sent with full parent, subtask, comment/reply, and YYYY-MM-DDTHH:mm timestamp context; 'inWindow' distinguishes matched items from context-only parent/sibling items), " +
+      "Routine Cards (all new & existing cards, past 7 days from creation), and Habit Chains (all new & existing habits, past 7 days). " +
       "Never write a wall of text. Return JSON with: " +
       "1) 'summary': a direct 1-3 sentence takeaway answering the question clearly up front. " +
       "2) 'sections': 1-5 logical sections (use 1 focused section for simple questions; 2-5 for broader questions). " +
       "Each section has a short 'heading', 'style' ('numbered' for ordered or prioritized steps, 'bullets' otherwise), and 'points' array. " +
-      "Each point has 'text' (specific, thorough detail referencing exact task titles, workspaces/scopes, statuses, dates, comments, routine cards, or habits where relevant; use **bold** lead-ins and `code` tags cleanly) and 'subpoints' (nested details for subtasks, comments, or steps, or [] if unnecessary).",
+      "Each point has 'text' (specific, thorough detail referencing exact task titles, workspaces/scopes, statuses, dates/times, comments, routine cards, or habits where relevant; use **bold** lead-ins and `code` tags cleanly) and 'subpoints' (nested details for subtasks, comments, or steps, or [] if unnecessary).",
     input: JSON.stringify(payload),
     schema: ASK_RESULT_SCHEMA,
     signal,
     fetchImpl,
   });
 
-  const summary = normalizeMultiline(parsed?.summary, 1500);
+  const summary = normalizeMultiline(parsed?.summary, Infinity);
   const sections = normalizeAskSections(parsed?.sections);
   const legacyAnswer =
     !summary && sections.length === 0
-      ? normalizeMultiline(parsed?.answer, 12000)
+      ? normalizeMultiline(parsed?.answer, Infinity)
       : "";
   if (!summary && sections.length === 0 && !legacyAnswer) {
     throw new Error("Gemini returned an empty answer");
