@@ -1,6 +1,6 @@
 /**
  * Weekly AI Review view (`#reviewView`) with two dedicated header screens:
- * - Ask: Google-Search-style prompt bar with paragraph reply below
+ * - Ask: Google-Search-style prompt bar with structured section cards below
  * - Review: 7-day Review feedback + Next plan ideas (`+ Add` / `Edit & Add`)
  */
 
@@ -83,13 +83,25 @@ function resolveScopeMeta(scopeId, activeScopes) {
   return { id: "main", name: "Main list" };
 }
 
+/** Format inline `code`, `**bold**`, and `*italic*` safely after XSS escaping. */
+function formatInlineMarkdown(rawText) {
+  const parts = String(rawText ?? "").split(/(`[^`\n]+`)/g);
+  return parts
+    .map((part) => {
+      if (part.startsWith("`") && part.endsWith("`") && part.length >= 2) {
+        return `<code>${esc(part.slice(1, -1))}</code>`;
+      }
+      return esc(part)
+        .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+        .replace(/(^|[\s(])\*([^*\n]+)\*(?=$|[\s.,;:!?)\]])/g, "$1<em>$2</em>");
+    })
+    .join("");
+}
+
 /** Safely format plain/lightweight-markdown Gemini answer text into XSS-safe HTML. */
 export function formatDescriptiveAnswerHTML(rawText) {
   const text = String(rawText ?? "").replace(/\r\n?/g, "\n").trim();
   if (!text) return "";
-
-  const formatInline = (line) =>
-    esc(line).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
 
   const lines = text.split("\n");
   const blocks = [];
@@ -99,7 +111,7 @@ export function formatDescriptiveAnswerHTML(rawText) {
 
   const flushPara = () => {
     if (paraLines.length === 0) return;
-    blocks.push(`<p>${paraLines.map(formatInline).join("<br>")}</p>`);
+    blocks.push(`<p>${paraLines.map(formatInlineMarkdown).join("<br>")}</p>`);
     paraLines = [];
   };
 
@@ -110,7 +122,7 @@ export function formatDescriptiveAnswerHTML(rawText) {
       return;
     }
     const itemsHtml = listItems
-      .map((item) => `<li>${formatInline(item)}</li>`)
+      .map((item) => `<li>${formatInlineMarkdown(item)}</li>`)
       .join("");
     blocks.push(`<${listType}>${itemsHtml}</${listType}>`);
     listType = null;
@@ -129,7 +141,9 @@ export function formatDescriptiveAnswerHTML(rawText) {
     if (headingMatch) {
       flushPara();
       flushList();
-      blocks.push(`<h4 class="review-answer-h">${formatInline(headingMatch[1])}</h4>`);
+      blocks.push(
+        `<h4 class="review-answer-h">${formatInlineMarkdown(headingMatch[1])}</h4>`,
+      );
       continue;
     }
 
@@ -162,6 +176,64 @@ export function formatDescriptiveAnswerHTML(rawText) {
   flushPara();
   flushList();
   return blocks.join("");
+}
+
+/** Build structured summary + section cards HTML for Ask results. */
+function buildStructuredAskReplyHTML(queryResult) {
+  const summaryText = String(queryResult?.summary ?? "").trim();
+  const summaryHtml = summaryText
+    ? `<p class="review-ask-summary">${formatInlineMarkdown(summaryText)}</p>`
+    : "";
+
+  const sections = Array.isArray(queryResult?.sections)
+    ? queryResult.sections
+    : [];
+  const sectionCards = sections
+    .map((sec) => {
+      const points = Array.isArray(sec?.points) ? sec.points : [];
+      const itemsHtml = points
+        .map((pt) => {
+          const text = typeof pt === "string" ? pt : pt?.text;
+          const cleanText = String(text ?? "").trim();
+          if (!cleanText) return "";
+          const subpoints = Array.isArray(pt?.subpoints)
+            ? pt.subpoints.map((s) => String(s ?? "").trim()).filter(Boolean)
+            : [];
+          const subHtml =
+            subpoints.length > 0
+              ? `<ul class="review-ask-sublist">${subpoints
+                  .map((sub) => `<li>${formatInlineMarkdown(sub)}</li>`)
+                  .join("")}</ul>`
+              : "";
+          return `<li><span>${formatInlineMarkdown(cleanText)}</span>${subHtml}</li>`;
+        })
+        .filter(Boolean)
+        .join("");
+
+      if (!itemsHtml) return "";
+      const listTag = sec?.style === "numbered" ? "ol" : "ul";
+      const heading = String(sec?.heading ?? "").trim() || "Details";
+
+      return `<section class="stats-card review-ask-section">
+        <div class="stats-card-head">
+          <div class="stats-card-title-group">
+            <span class="stats-status-dot is-ask" aria-hidden="true"></span>
+            <h2 class="stats-card-title">${formatInlineMarkdown(heading)}</h2>
+          </div>
+        </div>
+        <div class="review-ask-section-body">
+          <${listTag} class="review-ask-list">${itemsHtml}</${listTag}>
+        </div>
+      </section>`;
+    })
+    .filter(Boolean)
+    .join("");
+
+  const sectionsHtml = sectionCards
+    ? `<div class="review-ask-sections">${sectionCards}</div>`
+    : "";
+
+  return `${summaryHtml}${sectionsHtml}`;
 }
 
 /** Build the Last 7 Days snapshot summary card HTML. */
@@ -204,7 +276,7 @@ export function buildReviewSnapshotHTML(
     </div>`;
 }
 
-/** Build the Ask reply HTML rendered in paragraphs below the search bar. */
+/** Build the Ask reply HTML rendered below the search bar (structured cards or legacy text). */
 export function buildAskResultHTML(
   queryResult,
   { loading = false, error = "", hasKey = false } = {},
@@ -228,7 +300,16 @@ export function buildAskResultHTML(
   if (queryResult.model) metaParts.push(queryResult.model);
   if (queryResult.askedAt) metaParts.push(formatGeneratedTime(queryResult.askedAt));
 
-  return `<div class="review-ask-reply">${formatDescriptiveAnswerHTML(queryResult.answer)}</div>
+  const hasStructured =
+    Boolean(String(queryResult.summary ?? "").trim()) ||
+    (Array.isArray(queryResult.sections) && queryResult.sections.length > 0);
+  const structuredHtml = hasStructured
+    ? buildStructuredAskReplyHTML(queryResult)
+    : "";
+  const replyInnerHtml =
+    structuredHtml || formatDescriptiveAnswerHTML(queryResult.answer);
+
+  return `<div class="review-ask-reply">${replyInnerHtml}</div>
   <div class="review-ask-meta-row">
     <span class="review-meta-time">${esc(metaParts.join(" · "))}</span>
     <button class="btn sm ghost" type="button" data-review-ui="clear-query">Clear</button>

@@ -99,13 +99,56 @@ const WEEKLY_REVIEW_SCHEMA = {
 const ASK_RESULT_SCHEMA = {
   type: "object",
   properties: {
-    answer: {
+    summary: {
       type: "string",
       description:
-        "Thorough, descriptive answer using the user's 7-day tasks, descriptions, statuses, timelines, routine cards, habits, and general knowledge.",
+        "Direct 1-3 sentence takeaway answering the user's question clearly up front.",
+    },
+    sections: {
+      type: "array",
+      description:
+        "1-5 logical sections organizing the full answer. Use 1 focused section for simple questions, or 2-5 for broader questions.",
+      items: {
+        type: "object",
+        properties: {
+          heading: {
+            type: "string",
+            description:
+              "Short descriptive section heading (e.g., 'Completed wins', 'Blocked items', 'Next steps').",
+          },
+          style: {
+            type: "string",
+            enum: ["bullets", "numbered"],
+            description:
+              "Use 'numbered' for ordered steps or prioritized actions; otherwise 'bullets'.",
+          },
+          points: {
+            type: "array",
+            description: "Concrete, detailed points for this section.",
+            items: {
+              type: "object",
+              properties: {
+                text: {
+                  type: "string",
+                  description:
+                    "Clear point referencing specific tasks, scopes, dates, statuses, comments, routine cards, or habits when relevant. Use **bold** for key task/topic lead-ins and `code` for statuses or short tags.",
+                },
+                subpoints: {
+                  type: "array",
+                  description:
+                    "Optional nested detail bullets for subtasks, comment notes, dates, or breakdown steps. Empty array if unnecessary.",
+                  items: { type: "string" },
+                },
+              },
+              required: ["text", "subpoints"],
+            },
+          },
+        },
+        required: ["heading", "style", "points"],
+      },
     },
   },
-  required: ["answer"],
+  required: ["summary", "sections"],
 };
 
 /* ── API Key & Model Selection ───────────────────────────────────────────── */
@@ -782,9 +825,41 @@ export async function generateWeeklyReviewWithGemini({
   };
 }
 
+/** Normalize structured Gemini Ask sections into clean, bounded UI objects. */
+function normalizeAskSections(rawSections) {
+  if (!Array.isArray(rawSections)) return [];
+  const sections = [];
+  for (const sec of rawSections.slice(0, 8)) {
+    const heading = normalizeSingleLine(sec?.heading, 120);
+    const rawPoints = Array.isArray(sec?.points) ? sec.points : [];
+    const points = [];
+    for (const pt of rawPoints.slice(0, 20)) {
+      const text =
+        typeof pt === "string"
+          ? normalizeMultiline(pt, 1500)
+          : normalizeMultiline(pt?.text, 1500);
+      if (!text) continue;
+      const subpoints = Array.isArray(pt?.subpoints)
+        ? pt.subpoints
+            .map((sub) => normalizeMultiline(sub, 500))
+            .filter(Boolean)
+            .slice(0, 12)
+        : [];
+      points.push(subpoints.length > 0 ? { text, subpoints } : { text });
+    }
+    if (points.length === 0) continue;
+    sections.push({
+      heading: heading || "Details",
+      style: sec?.style === "numbered" ? "numbered" : "bullets",
+      points,
+    });
+  }
+  return sections;
+}
+
 /**
  * Ask a free-form natural-language question with full 7-day context
- * (Free-tier compatible — no paid grounding tools). Returns clear paragraphs.
+ * (Free-tier compatible — no paid grounding tools). Returns structured summary & sections.
  */
 export async function queryWeeklyTasksWithGemini({
   question,
@@ -809,16 +884,24 @@ export async function queryWeeklyTasksWithGemini({
       "You are the user's knowledgeable assistant with full context of their last 7 days: " +
       "Tasks and Subtasks (created or moved to doing/done, across main list, workspaces, archived scopes/categories, with comments/replies), " +
       "Routine Cards (past 7 days from creation), and Habit Chains (past 7 days). " +
-      "Return JSON with 'answer': a thorough, descriptive answer in clear, well-separated paragraphs referencing their specific tasks, comments, routine cards, habits, statuses, and timelines where relevant " +
-      "(use lightweight formatting such as paragraphs, **bold**, or brief lists only when genuinely helpful) without arbitrary brevity.",
+      "Never write a wall of text. Return JSON with: " +
+      "1) 'summary': a direct 1-3 sentence takeaway answering the question clearly up front. " +
+      "2) 'sections': 1-5 logical sections (use 1 focused section for simple questions; 2-5 for broader questions). " +
+      "Each section has a short 'heading', 'style' ('numbered' for ordered or prioritized steps, 'bullets' otherwise), and 'points' array. " +
+      "Each point has 'text' (specific, thorough detail referencing exact task titles, workspaces/scopes, statuses, dates, comments, routine cards, or habits where relevant; use **bold** lead-ins and `code` tags cleanly) and 'subpoints' (nested details for subtasks, comments, or steps, or [] if unnecessary).",
     input: JSON.stringify(payload),
     schema: ASK_RESULT_SCHEMA,
     signal,
     fetchImpl,
   });
 
-  const answer = normalizeMultiline(parsed?.answer, 12000);
-  if (!answer) {
+  const summary = normalizeMultiline(parsed?.summary, 1500);
+  const sections = normalizeAskSections(parsed?.sections);
+  const legacyAnswer =
+    !summary && sections.length === 0
+      ? normalizeMultiline(parsed?.answer, 12000)
+      : "";
+  if (!summary && sections.length === 0 && !legacyAnswer) {
     throw new Error("Gemini returned an empty answer");
   }
 
@@ -827,7 +910,9 @@ export async function queryWeeklyTasksWithGemini({
     askedAt: Date.now(),
     question: cleanQuestion,
     model: activeModel,
-    answer,
+    ...(summary ? { summary } : {}),
+    ...(sections.length > 0 ? { sections } : {}),
+    ...(legacyAnswer ? { answer: legacyAnswer } : {}),
   };
 }
 
@@ -880,7 +965,15 @@ export function loadCachedReviewQuery() {
     const raw = localStorage.getItem(AI_QUERY_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || typeof parsed.answer !== "string") {
+    if (!parsed || typeof parsed !== "object") {
+      return null;
+    }
+    const hasStructured =
+      (typeof parsed.summary === "string" && parsed.summary.trim().length > 0) ||
+      (Array.isArray(parsed.sections) && parsed.sections.length > 0);
+    const hasLegacyAnswer =
+      typeof parsed.answer === "string" && parsed.answer.trim().length > 0;
+    if (!hasStructured && !hasLegacyAnswer) {
       return null;
     }
     return parsed;

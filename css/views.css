@@ -1069,6 +1069,11 @@
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--stats-amber) 20%, transparent);
 }
 
+.stats-status-dot.is-ask {
+  background: var(--blue);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--blue) 20%, transparent);
+}
+
 .stats-card-title {
   margin: 0;
   font-size: var(--text-xs);
@@ -1875,7 +1880,7 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 2px 6px 0;
+  padding: 2px 0 0;
 }
 
 .review-ask-reply {
@@ -1888,14 +1893,74 @@
   color: var(--text);
 }
 
-.review-ask-reply p,
-.review-ask-reply ul,
-.review-ask-reply ol {
+.review-ask-summary {
+  margin: 0;
+  padding: 0 4px;
+  font-size: var(--text-base);
+  line-height: 1.55;
+  color: var(--text);
+}
+
+.review-ask-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.review-ask-section-body {
+  padding: 14px;
+}
+
+.review-ask-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: var(--text-base);
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.review-ask-list strong {
+  color: var(--text);
+  font-weight: var(--weight-semibold);
+}
+
+.review-ask-sublist {
+  margin: 6px 0 2px;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  list-style-type: circle;
+  font-size: var(--text-md);
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.review-ask-sublist strong {
+  color: var(--text-secondary);
+}
+
+.review-ask-reply code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+
+.review-ask-reply > p,
+.review-ask-reply > ul,
+.review-ask-reply > ol {
   margin: 0;
 }
 
-.review-ask-reply ul,
-.review-ask-reply ol {
+.review-ask-reply > ul,
+.review-ask-reply > ol {
   padding-left: 20px;
   display: flex;
   flex-direction: column;
@@ -1913,6 +1978,7 @@
 
 .review-ask-status {
   margin: 0;
+  padding: 0 4px;
   font-size: var(--text-base);
   line-height: 1.5;
   color: var(--text-secondary);
@@ -1920,6 +1986,7 @@
 
 .review-ask-error {
   margin: 0;
+  padding: 0 4px;
   font-size: var(--text-base);
   line-height: 1.5;
   color: var(--red);
@@ -1930,7 +1997,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding-top: 8px;
+  padding: 8px 4px 0;
   border-top: 1px solid var(--line);
 }
 

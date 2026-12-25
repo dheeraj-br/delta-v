@@ -508,7 +508,7 @@ test("single model selection, Pacific-day usage tracking, RPD remaining calculat
     const parsedBody = JSON.parse(opts.body);
     requests.push({ url, opts, body: parsedBody });
 
-    if (parsedBody.response_format?.schema?.properties?.answer) {
+    if (parsedBody.response_format?.schema?.properties?.sections) {
       return {
         ok: true,
         status: 200,
@@ -528,8 +528,19 @@ test("single model selection, Pacific-day usage tracking, RPD remaining calculat
                 {
                   type: "text",
                   text: JSON.stringify({
-                    answer:
-                      "## Recommendation\n\nFocus on **Auth refactor** first.\n- Enable PKCE\n- Rotate tokens",
+                    summary: "Focus on **Auth refactor** first before starting new tasks.",
+                    sections: [
+                      {
+                        heading: "Next steps",
+                        style: "numbered",
+                        points: [
+                          {
+                            text: "**Auth refactor** (`doing`): Finish PKCE flow.",
+                            subpoints: ["Enable PKCE", "Rotate tokens"],
+                          },
+                        ],
+                      },
+                    ],
                   }),
                 },
               ],
@@ -649,10 +660,22 @@ test("single model selection, Pacific-day usage tracking, RPD remaining calculat
   assert.equal(requests[2].body.model, "gemini-4-neon");
   assert.equal(requests[2].body.tools, undefined);
   assert.equal(requests[2].body.response_format.mime_type, "application/json");
-  assert.match(queryRes.answer, /Auth refactor/);
+  assert.ok(requests[2].body.response_format.schema.properties.sections);
+  assert.match(queryRes.summary, /Auth refactor/);
+  assert.equal(queryRes.sections.length, 1);
+  assert.equal(queryRes.sections[0].heading, "Next steps");
+  assert.equal(queryRes.sections[0].style, "numbered");
+  assert.deepEqual(queryRes.sections[0].points[0].subpoints, [
+    "Enable PKCE",
+    "Rotate tokens",
+  ]);
 
   saveCachedReviewQuery(queryRes);
   assert.equal(loadCachedReviewQuery().question, "How should I approach my auth refactor?");
+
+  // Legacy cached Ask format ({ answer }) still loads cleanly for backward compatibility
+  saveCachedReviewQuery({ question: "Legacy?", answer: "Old paragraph answer." });
+  assert.equal(loadCachedReviewQuery().answer, "Old paragraph answer.");
 
   // Usage incremented across all 3 calls (60 + 140 + 490 = 690 tokens)
   const afterStats = getAiUsageStats();
@@ -805,6 +828,38 @@ test("index.html and review HTML builders expose 2-tab Review view (Ask/Review),
   assert.match(formattedAnswer, /<strong>step one<\/strong>/);
   assert.match(formattedAnswer, /<ul><li>Item A<\/li><li>Item B<\/li><\/ul>/);
 
+  const structuredAskHtml = buildAskResultHTML({
+    question: "How to optimize?",
+    model: "gemini-4-neon",
+    askedAt: Date.now(),
+    summary: "Focus on **PKCE** `auth` <script>alert(1)</script>.",
+    sections: [
+      {
+        heading: "Completed <img src=x>",
+        style: "bullets",
+        points: [
+          {
+            text: "**API cleanup** — Done *today*.",
+            subpoints: ["Cleaned `token` store", "Added `<safe>` check"],
+          },
+        ],
+      },
+      {
+        heading: "Next steps",
+        style: "numbered",
+        points: [{ text: "Deploy to staging", subpoints: [] }],
+      },
+    ],
+  });
+  assert.doesNotMatch(structuredAskHtml, /<script>|<img/);
+  assert.match(structuredAskHtml, /<p class="review-ask-summary">Focus on <strong>PKCE<\/strong> <code>auth<\/code> &lt;script&gt;alert\(1\)&lt;\/script&gt;\.<\/p>/);
+  assert.match(structuredAskHtml, /<h2 class="stats-card-title">Completed &lt;img src=x&gt;<\/h2>/);
+  assert.match(structuredAskHtml, /<ul class="review-ask-list"><li><span><strong>API cleanup<\/strong> — Done <em>today<\/em>\.<\/span><ul class="review-ask-sublist"><li>Cleaned <code>token<\/code> store<\/li><li>Added <code>&lt;safe&gt;<\/code> check<\/li><\/ul><\/li><\/ul>/);
+  assert.match(structuredAskHtml, /<ol class="review-ask-list"><li><span>Deploy to staging<\/span><\/li><\/ol>/);
+  assert.match(structuredAskHtml, /gemini-4-neon/);
+  assert.match(structuredAskHtml, /data-review-ui="clear-query"/);
+
+  // Legacy cached Ask results with { answer } continue rendering safely
   const askHtml = buildAskResultHTML({
     question: "How to optimize?",
     model: "gemini-4-neon",
@@ -814,8 +869,6 @@ test("index.html and review HTML builders expose 2-tab Review view (Ask/Review),
   assert.doesNotMatch(askHtml, /<script>/);
   assert.match(askHtml, /<p>First paragraph &lt;script&gt;alert\(1\)&lt;\/script&gt;\.<\/p>/);
   assert.match(askHtml, /<p>Second paragraph with <strong>PKCE<\/strong>\.<\/p>/);
-  assert.match(askHtml, /gemini-4-neon/);
-  assert.match(askHtml, /data-review-ui="clear-query"/);
 
   const askMissingKeyHtml = buildAskResultHTML(null, {
     error: "Connect your Gemini API key to ask about your tasks.",
@@ -1146,7 +1199,7 @@ test("taskSheet shows subtle Describe button in add modes, fills title & descrip
   }
 });
 
-test("reviewView separates Ask and Review screens, supports search replies in paragraphs, repeated Review runs, and + Add / Edit & Add", async () => {
+test("reviewView separates Ask and Review screens, supports structured section Ask replies, repeated Review runs, and + Add / Edit & Add", async () => {
   globalThis.localStorage = createMemoryStorage();
   setActiveWorkspace(null);
   loadState();
@@ -1267,7 +1320,7 @@ test("reviewView separates Ask and Review screens, supports search replies in pa
   };
   globalThis.fetch = async (_url, opts) => {
     const body = JSON.parse(opts.body);
-    if (body.response_format?.schema?.properties?.answer) {
+    if (body.response_format?.schema?.properties?.sections) {
       queryCounter += 1;
       return {
         ok: true,
@@ -1283,8 +1336,19 @@ test("reviewView separates Ask and Review screens, supports search replies in pa
                 {
                   type: "text",
                   text: JSON.stringify({
-                    answer:
-                      "First paragraph about **Main weekly task**.\n\nSecond paragraph with follow-up advice.",
+                    summary: "Prioritize **Main weekly task** first.",
+                    sections: [
+                      {
+                        heading: "Action plan",
+                        style: "numbered",
+                        points: [
+                          {
+                            text: "**Main weekly task** (`todo`): Start today.",
+                            subpoints: ["Break into small steps"],
+                          },
+                        ],
+                      },
+                    ],
                   }),
                 },
               ],
@@ -1377,7 +1441,7 @@ test("reviewView separates Ask and Review screens, supports search replies in pa
     assert.equal(reviewAskResult.classList.contains("hidden"), true);
     assert.equal(reviewReviewPanel.classList.contains("hidden"), true);
 
-    // Typing shows clear button; submitting renders paragraph reply below search bar
+    // Typing shows clear button; submitting renders structured summary & section cards below search bar
     reviewAskInput.value = "What should I tackle first?";
     reviewAskInput.dispatchEvent("input");
     assert.equal(reviewAskClearBtn.classList.contains("hidden"), false);
@@ -1389,11 +1453,15 @@ test("reviewView separates Ask and Review screens, supports search replies in pa
     assert.equal(reviewAskResult.classList.contains("hidden"), false);
     assert.match(
       reviewAskResult.innerHTML,
-      /<p>First paragraph about <strong>Main weekly task<\/strong>\.<\/p>/,
+      /<p class="review-ask-summary">Prioritize <strong>Main weekly task<\/strong> first\.<\/p>/,
     );
     assert.match(
       reviewAskResult.innerHTML,
-      /<p>Second paragraph with follow-up advice\.<\/p>/,
+      /<h2 class="stats-card-title">Action plan<\/h2>/,
+    );
+    assert.match(
+      reviewAskResult.innerHTML,
+      /<ol class="review-ask-list"><li><span><strong>Main weekly task<\/strong> \(<code>todo<\/code>\): Start today\.<\/span><ul class="review-ask-sublist"><li>Break into small steps<\/li><\/ul><\/li><\/ol>/,
     );
     assert.equal(loadCachedReviewQuery().question, "What should I tackle first?");
 
