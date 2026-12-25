@@ -549,3 +549,11 @@ test("stats aggregation counts completed live cards today and archived card hist
     globalThis.localStorage = prevStorage;
   }
 });
+
+test("daily stats section includes top and bottom padding around dates", () => {
+  const css = fs.readFileSync(path.join(rootDir, "style.css"), "utf8");
+  const dailyListBlock = css.match(/\.stats-daily-list\s*\{[\s\S]*?\}/)?.[0] || "";
+  const overlayBlock = css.match(/\.stats-daily-overlay\s*\{[\s\S]*?\}/)?.[0] || "";
+  assert.match(dailyListBlock, /padding:\s*12px\s+0/);
+  assert.match(overlayBlock, /padding:\s*12px\s+15px/);
+});

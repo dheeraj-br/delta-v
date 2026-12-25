@@ -681,6 +681,23 @@ test("index.html and review HTML builders expose 3-screen Review view (Ask/Revie
   const planIdx = html.indexOf('id="reviewPlanSection"');
   assert.ok(feedbackIdx > reviewPanelIdx && feedbackIdx < planIdx && planIdx < modelPanelIdx);
 
+  // Verify Gemini API key screen headers remove title text and CSS aligns font size/color
+  const modelHeadEnd = html.indexOf('class="card-group"', modelPanelIdx);
+  const modelHeadHtml = html.slice(modelPanelIdx, modelHeadEnd);
+  assert.doesNotMatch(modelHeadHtml, /Gemini API key/);
+  const aiSheetStart = html.indexOf('id="aiKeySheet"');
+  const aiSheetBody = html.indexOf('class="sheet-body"', aiSheetStart);
+  const aiSheetHeadHtml = html.slice(aiSheetStart, aiSheetBody);
+  assert.doesNotMatch(aiSheetHeadHtml, /<span[^>]*class="sheet-title"/);
+
+  const css = fs.readFileSync(path.join(rootDir, "style.css"), "utf8");
+  const aiInputBlock = css.match(/\.ai-key-input\s*\{[\s\S]*?\}/)?.[0] || "";
+  const aiSelectBlock = css.match(/\.ai-model-select\s*\{[\s\S]*?\}/)?.[0] || "";
+  assert.match(aiInputBlock, /font-size:\s*16px/);
+  assert.match(aiInputBlock, /color:\s*var\(--text\)/);
+  assert.match(aiSelectBlock, /font-size:\s*16px/);
+  assert.match(aiSelectBlock, /color:\s*var\(--text\)/);
+
   // Verify no stray closing </svg> before #statsMonthlySvg
   assert.equal(html.includes("</svg>\n            <svg\n              id=\"statsMonthlySvg\""), false);
   assert.equal(html.includes("</svg>\r\n            <svg\r\n              id=\"statsMonthlySvg\""), false);

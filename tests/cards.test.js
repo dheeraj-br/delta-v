@@ -268,6 +268,12 @@ test("index.html wires Cards menu option, overview/focus/history sections, and f
   assert.match(focusCenterBlock, /text-align:\s*center/);
   assert.match(focusTitleBlock, /text-align:\s*center/);
   assert.match(focusDescBlock, /text-align:\s*center/);
+
+  // Card titles & colors align with main todo page list (.task-title / --text / --text-done)
+  const cardTitleBlock = css.match(/^\.cards-item-title\s*\{[\s\S]*?\}/m)?.[0] || "";
+  assert.match(cardTitleBlock, /font-size:\s*20px/);
+  assert.match(cardTitleBlock, /color:\s*var\(--text\)/);
+  assert.doesNotMatch(css, /#e4e4e7/);
 });
 
 test("cardsView lifecycle handles overview progress, focus mode navigation/toggles, history, and card edit sheet", () => {
