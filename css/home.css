@@ -1,0 +1,281 @@
+/* ============================================================================
+   Home Tile Launcher View
+   ============================================================================ */
+
+.home-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.top.home-top {
+  justify-content: space-between;
+  padding: 12px 14px;
+}
+
+.app-brand {
+  display: inline-block;
+  margin: 0;
+  font-size: var(--text-brand);
+  line-height: 1;
+  font-weight: var(--weight-heavy);
+  letter-spacing: -0.03em;
+  padding-left: 4px;
+  background: linear-gradient(
+    90deg,
+    var(--brand-pink) 0%,
+    var(--brand-purple) 34%,
+    var(--brand-blue) 68%,
+    var(--brand-mint) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(
+      0 0 10px color-mix(in srgb, var(--brand-purple) 67%, transparent)
+    )
+    drop-shadow(
+      0 0 22px color-mix(in srgb, var(--brand-blue) 53%, transparent)
+    );
+}
+
+.home-tiles-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-flow: dense;
+  gap: 10px;
+  padding: 14px 12px 28px;
+}
+
+.home-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 112px;
+  background: var(--surface);
+  border: 1px solid
+    color-mix(in srgb, var(--tile-accent, var(--blue)) 28%, var(--line-sheet));
+  border-radius: 14px;
+  box-shadow:
+    0 0 18px -6px
+      color-mix(in srgb, var(--tile-accent, var(--blue)) 30%, transparent),
+    inset 0 1px 0
+      color-mix(in srgb, var(--tile-accent, var(--white)) 14%, transparent);
+  transition:
+    border-color 0.16s ease,
+    background 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+/* Tile accents via semantic design tokens */
+.home-tile[data-menu-id="todo"] {
+  --tile-accent: var(--blue);
+}
+.home-tile[data-menu-id="workspaces"] {
+  --tile-accent: var(--magenta);
+}
+.home-tile[data-menu-id="cards"] {
+  --tile-accent: var(--orange);
+}
+.home-tile[data-menu-id="habits"] {
+  --tile-accent: var(--yellow);
+}
+.home-tile[data-menu-id="review"] {
+  --tile-accent: var(--brand-blue);
+}
+.home-tile[data-menu-id="countdowns"] {
+  --tile-accent: var(--cyan);
+}
+.home-tile[data-menu-id="stats"] {
+  --tile-accent: var(--green);
+}
+.home-tile[data-menu-id="memento"] {
+  --tile-accent: var(--brand-purple);
+}
+.home-tile[data-menu-id="ai-key"] {
+  --tile-accent: var(--brand-mint);
+}
+.home-tile[data-menu-id="archived-categories"] {
+  --tile-accent: var(--purple);
+}
+.home-tile[data-menu-id="import"] {
+  --tile-accent: var(--teal);
+}
+.home-tile[data-menu-id="export"] {
+  --tile-accent: var(--pink);
+}
+.home-tile[data-menu-id="storage"] {
+  --tile-accent: var(--cyan);
+}
+
+.home-tile-wide {
+  grid-column: 1 / -1;
+}
+
+@media (hover: hover) {
+  .home-tiles-grid:not(.is-reordering) .home-tile:hover {
+    background: var(--surface2);
+    border-color: color-mix(
+      in srgb,
+      var(--tile-accent, var(--blue)) 58%,
+      transparent
+    );
+    box-shadow:
+      0 0 24px -4px
+        color-mix(in srgb, var(--tile-accent, var(--blue)) 44%, transparent),
+      inset 0 0 18px -8px
+        color-mix(in srgb, var(--tile-accent, var(--blue)) 22%, transparent);
+  }
+}
+
+.home-tile-btn {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 12px;
+  text-align: center;
+  border-radius: 14px;
+  transition: transform 0.12s ease;
+}
+
+.home-tile-btn:active {
+  transform: scale(0.98);
+}
+
+.home-tile-btn:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+
+.home-tile-top {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+}
+
+.home-tile-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--tile-accent, var(--text));
+  background: color-mix(
+    in srgb,
+    var(--tile-accent, var(--text)) 12%,
+    transparent
+  );
+  border: 1px solid
+    color-mix(in srgb, var(--tile-accent, var(--text)) 26%, transparent);
+  box-shadow: 0 0 14px -3px
+    color-mix(in srgb, var(--tile-accent, var(--text)) 45%, transparent);
+}
+
+.home-tile-icon svg {
+  filter: drop-shadow(
+    0 0 6px color-mix(in srgb, var(--tile-accent, var(--text)) 45%, transparent)
+  );
+}
+
+.home-tile-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.home-tile-badge {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-2xs);
+  line-height: 1.3;
+  font-weight: var(--weight-semibold);
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.home-tile-badge.is-set {
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 35%, transparent);
+  background: color-mix(in srgb, var(--green) 10%, transparent);
+}
+
+.home-tile-label {
+  font-size: var(--text-md);
+  line-height: 1.28;
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.home-tile-meter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.home-tile-meter-val {
+  font-size: var(--text-xs);
+  line-height: 1.2;
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.home-tile-meter-track {
+  width: 100%;
+  max-width: 260px;
+  height: 4px;
+}
+
+.home-tiles-grid.is-reordering .home-tile {
+  border-style: dashed;
+  border-color: rgba(255, 255, 255, 0.22);
+  cursor: grab;
+}
+
+.home-tiles-grid.is-reordering .home-tile-btn {
+  pointer-events: none;
+}
+
+.home-tile .tile-drag-handle {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  z-index: var(--z-handle);
+  background: var(--surface2);
+  border: 1px solid var(--line-sheet);
+  border-radius: 8px;
+}
+
+.home-tile .tile-drag-handle::after {
+  inset: -8px;
+}
+
+.home-tile.dragging {
+  position: relative;
+  z-index: var(--z-drag);
+  opacity: 0.94;
+  pointer-events: none;
+  background: var(--surface3);
+  border-style: solid;
+  border-color: var(--tile-accent, var(--blue));
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.78);
+}

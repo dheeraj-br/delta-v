@@ -1,0 +1,151 @@
+/* ============================================================================
+   Self-Hosted Inter Variable Font & Design Tokens
+   ============================================================================ */
+
+/* inter-latin-ext-wght-normal */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../fonts/inter-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+    U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* inter-latin-wght-normal */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../fonts/inter-latin-wght-normal.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  color-scheme: dark;
+
+  /* Typography */
+  --font-sans:
+    "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui,
+    "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --weight-heavy: 800;
+
+  --text-2xs: 0.6875rem; /* 11px floor for dense calendar/chart ticks */
+  --text-xs: 0.75rem; /* 12px */
+  --text-sm: 0.8125rem; /* 13px */
+  --text-md: 0.875rem; /* 14px */
+  --text-base: 0.9375rem; /* 15px */
+  --text-lg: 1rem; /* 16px */
+  --text-xl: 1.125rem; /* 18px */
+  --text-2xl: 1.25rem; /* 20px */
+  --text-brand: 1.625rem; /* 26px */
+  --text-display: 1.75rem; /* 28px */
+
+  /* OLED Surfaces & Borders */
+  --bg: #000000;
+  --outer: #000000;
+  --ambient-glow: radial-gradient(
+    circle at 50% 40%,
+    rgba(99, 102, 241, 0.12),
+    transparent 65%
+  );
+  --surface: #09090b;
+  --surface-deep: #040406;
+  --surface2: #121215;
+  --surface3: #1a1a1f;
+  --line: #18181b;
+  --line-strong: #27272a;
+  --line-sheet: var(--line-strong);
+  --border-focus: #3f3f46;
+  --topbar-bg: rgba(0, 0, 0, 0.8);
+  --backdrop: rgba(0, 0, 0, 0.84);
+  --toast-bg: #18181b;
+  --scrollbar: #27272a;
+  --scrollbar-hover: #3f3f46;
+
+  /* Text Tokens (WCAG AA compliant on OLED surfaces) */
+  --white: #ffffff;
+  --text: #f4f4f5;
+  --text-secondary: #b4b4bd;
+  --muted: #94949e;
+  --text-done: #7e7e8a;
+  --on-primary: #09090b;
+  --on-accent: #020617;
+
+  /* Brand & Accent Palette */
+  --blue: #6b8cff;
+  --yellow: #e7ee4a;
+  --red: #ff6b78;
+  --pink: #fb7185;
+  --green: #5ed394;
+  --amber: #eab348;
+  --coral: #f2855e;
+  --purple: #7765ff;
+  --cyan: #58b9dc;
+  --orange: #e6a45b;
+  --teal: #2dd4bf;
+  --magenta: #f472b6;
+  --brand-pink: #ff5f7e;
+  --brand-purple: #d45cff;
+  --brand-blue: #558bff;
+  --brand-mint: #47e5b8;
+
+  /* Task Status Tokens */
+  --status-todo: #2563eb;
+  --status-doing: #facc15;
+  --status-done: #16a34a;
+  --status-wont-do: #9ca3af;
+
+  /* Habit Chain Tokens */
+  --habit-done: #10b981;
+  --habit-done-soft: #34d399;
+  --habit-done-text: #6ee7b7;
+  --habit-skipped: #f59e0b;
+  --habit-skipped-soft: #fbbf24;
+  --habit-skipped-text: #fcd34d;
+  --habit-wont: #f43f5e;
+  --habit-wont-text: #fda4af;
+
+  /* Countdown State Tokens */
+  --cd-upcoming: #a78bfa;
+  --cd-upcoming-dot: #8b5cf6;
+  --cd-upcoming-text: #c4b5fd;
+  --cd-past: #fbbf24;
+  --cd-past-dot: #f59e0b;
+  --cd-past-text: #fcd34d;
+  --cd-now: #34d399;
+  --cd-now-dot: #10b981;
+  --cd-now-text: #6ee7b7;
+
+  /* Shadows */
+  --shadow-shell: 0 28px 90px #000000;
+  --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --shadow-drag: 0 12px 30px rgba(0, 0, 0, 0.78);
+  --shadow-sheet: 0 16px 60px rgba(0, 0, 0, 0.78);
+  --shadow-toast: 0 8px 30px rgba(0, 0, 0, 0.72);
+
+  /* Z-Index Scale */
+  --z-base: 1;
+  --z-wheel: 2;
+  --z-handle: 3;
+  --z-needle: 4;
+  --z-overlay: 10;
+  --z-sticky: 20;
+  --z-drag: 30;
+  --z-backdrop: 60;
+  --z-drop: 80;
+  --z-toast: 120;
+}
