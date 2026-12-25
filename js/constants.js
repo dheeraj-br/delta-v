@@ -10,6 +10,7 @@ export const WORKSPACES_STORAGE_KEY = "delta-v-workspaces";
 export const MEMENTO_CONFIG_STORAGE_KEY = "delta-v-memento-config";
 export const HABITS_STORAGE_KEY = "delta-v-habits";
 export const COUNTDOWNS_STORAGE_KEY = "delta-v-countdowns";
+export const CARDS_STORAGE_KEY = "delta-v-cards";
 
 /** All localStorage keys owned by delta-v. */
 export const STORAGE_KEYS = [
@@ -21,6 +22,7 @@ export const STORAGE_KEYS = [
   MEMENTO_CONFIG_STORAGE_KEY,
   HABITS_STORAGE_KEY,
   COUNTDOWNS_STORAGE_KEY,
+  CARDS_STORAGE_KEY,
 ];
 
 /** Window around target timestamp where a countdown displays "Happening Now". */

@@ -18,6 +18,14 @@ import {
   initWorkspaceDragManager,
 } from "./dragManager.js";
 import {
+  activateCardsFocusView,
+  activateCardsHistoryView,
+  activateCardsOverviewView,
+  deactivateCardsView,
+  initCardsView,
+  refreshCardsView,
+} from "./cards.js";
+import {
   activateCountdownsView,
   deactivateCountdownsView,
   initCountdownsView,
@@ -80,6 +88,7 @@ import {
   openAddCountdownSheet,
   openEditCountdownSheet,
 } from "./sheets/countdownSheet.js";
+import { initCardSheet } from "./sheets/cardSheet.js";
 import {
   initHabitSheet,
   openAddHabitSheet,
@@ -114,6 +123,7 @@ import {
   importState,
   isReorderMode,
   loadState,
+  rolloverCardsIfNeeded,
   setActiveWorkspace,
   setCategoryArchived,
   setReorderMode,
@@ -154,11 +164,12 @@ function makeRoute({
   subId = null,
   workspaceId = null,
   habitId = null,
+  cardId = null,
 } = {}) {
-  return { type, taskId, subId, workspaceId, habitId };
+  return { type, taskId, subId, workspaceId, habitId, cardId };
 }
 
-/** Current active route descriptor (`list` | `task` | `sub` | `stats` | `workspaces` | `ws` | `ws-task` | `ws-sub` | `habits` | `habit` | `countdowns` | `memento`). */
+/** Current active route descriptor (`list` | `task` | `sub` | `stats` | `workspaces` | `ws` | `ws-task` | `ws-sub` | `habits` | `habit` | `countdowns` | `memento` | `cards` | `cards-focus` | `cards-history`). */
 let activeRoute = makeRoute();
 
 const MENU_TRIGGER_IDS = [
@@ -166,6 +177,7 @@ const MENU_TRIGGER_IDS = [
   "detailMenuBtn",
   "habitDetailMenuBtn",
   "mementoMenuBtn",
+  "cardsFocusMenuBtn",
 ];
 
 /** Collapse `aria-expanded` across every header/menu dialog trigger. */
@@ -819,6 +831,8 @@ function showView(viewId) {
     "countdownsView",
     "mementoView",
     "statsView",
+    "cardsView",
+    "cardsHistoryView",
   ]) {
     $(id)?.classList.toggle("hidden", id !== viewId);
   }
@@ -873,6 +887,7 @@ function renderApp() {
   refreshCountdownsView();
   refreshMementoView();
   refreshStatsView();
+  refreshCardsView();
   refreshTaskForm();
   refreshCategoryManager();
 
@@ -977,6 +992,48 @@ function syncRoute() {
   }
   if (hash !== "#stats") {
     deactivateStatsView();
+  }
+  if (!hash.startsWith("#cards")) {
+    deactivateCardsView();
+  }
+
+  if (hash === "#cards") {
+    setActiveWorkspace(null);
+    activeRoute = makeRoute({ type: "cards" });
+    renderDetailContent(null, { resetCollapse: true, resetComposer: true });
+    showView("cardsView");
+    activateCardsOverviewView();
+    window.scrollTo(0, 0);
+    return;
+  }
+
+  if (hash === "#cards-history") {
+    setActiveWorkspace(null);
+    activeRoute = makeRoute({ type: "cards-history" });
+    renderDetailContent(null, { resetCollapse: true, resetComposer: true });
+    showView("cardsHistoryView");
+    activateCardsHistoryView();
+    window.scrollTo(0, 0);
+    return;
+  }
+
+  if (hash.startsWith("#cards-focus=")) {
+    setActiveWorkspace(null);
+    const cardId = safeDecodeURIComponent(hash.slice(13));
+    if (cardId && activateCardsFocusView(cardId)) {
+      activeRoute = makeRoute({ type: "cards-focus", cardId });
+      renderDetailContent(null, { resetCollapse: true, resetComposer: true });
+      showView("cardsView");
+      window.scrollTo(0, 0);
+      return;
+    }
+    history.replaceState(null, "", "#cards");
+    activeRoute = makeRoute({ type: "cards" });
+    renderDetailContent(null, { resetCollapse: true, resetComposer: true });
+    showView("cardsView");
+    activateCardsOverviewView();
+    window.scrollTo(0, 0);
+    return;
   }
 
   if (hash === "#stats") {
@@ -1214,6 +1271,11 @@ function bindMenus() {
   });
 
   bindTrayClose("appMenuSheet", "closeAppMenuSheet");
+
+  $("menuCardsBtn").addEventListener("click", () => {
+    closeAllTrays();
+    navigate("#cards");
+  });
 
   $("menuStatsBtn").addEventListener("click", () => {
     closeAllTrays();
@@ -2053,6 +2115,7 @@ function bindDetailComments() {
 /** Bootstrap the application once the DOM is ready. */
 export function startApp() {
   loadState();
+  rolloverCardsIfNeeded();
   syncReorderUI();
   initViewportKeyboardHandler();
   initModalSheets();
@@ -2062,10 +2125,18 @@ export function startApp() {
   initWorkspaceSheet(renderApp);
   initHabitSheet(renderApp);
   initCountdownSheet(renderApp);
+  initCardSheet(() => {
+    refreshCardsView();
+    refreshStatsView();
+  });
   initHabitTrackerView();
   initCountdownsView();
   initMementoView({ onBackHome: () => navigate("") });
   initStatsView();
+  initCardsView({
+    onNavigate: navigate,
+    onCardsChanged: () => refreshStatsView(),
+  });
   bindMenus();
   bindWorkspaceEvents();
   bindHabitEvents();
@@ -2090,7 +2161,11 @@ export function startApp() {
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       cancelActiveDrag();
-      if (!closeTopTray() && isTaskDetailRoute() && replyToCommentId) {
+      if (closeTopTray()) {
+        e.preventDefault();
+        return;
+      }
+      if (isTaskDetailRoute() && replyToCommentId) {
         cancelReply();
       }
     }
@@ -2100,6 +2175,7 @@ export function startApp() {
     if (e.key !== null && !SYNC_STORAGE_KEYS.has(e.key)) return;
     cancelActiveDrag();
     loadState();
+    rolloverCardsIfNeeded();
     if (activeRoute.workspaceId && !setActiveWorkspace(activeRoute.workspaceId)) {
       if (!isReorderMode()) closeSubtaskSheet();
       navigate("#workspaces");

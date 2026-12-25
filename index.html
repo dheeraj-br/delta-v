@@ -28,6 +28,10 @@
     <link rel="apple-touch-icon" href="./images/icon-192.png" />
 
     <title>delta-v</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
@@ -632,6 +636,164 @@
           </section>
         </div>
       </section>
+
+      <!-- Routine Cards View (Overview + Single-Card Focus Mode) -->
+      <section id="cardsView" class="cards-view hidden">
+        <!-- View 1: Overview Checklist -->
+        <div id="cardsOverviewPanel" class="cards-panel">
+          <div class="cards-topbar">
+            <div class="cards-topbar-row">
+              <button
+                class="btn cards-back-btn"
+                type="button"
+                id="cardsBackBtn"
+              >
+                ← Back
+              </button>
+              <div class="detail-top-actions">
+                <button
+                  class="icon-btn cards-header-icon"
+                  id="cardsHistoryBtn"
+                  type="button"
+                  aria-label="Card history"
+                  title="History"
+                >
+                  <svg
+                    width="17"
+                    height="17"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                    <path d="M3 3v5h5" />
+                    <path d="M12 7v5l4 2" />
+                  </svg>
+                </button>
+                <button
+                  class="icon-btn cards-header-icon"
+                  id="cardsAddBtn"
+                  type="button"
+                  aria-label="Add card"
+                  title="Add card"
+                >
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <line x1="12" y1="5" x2="12" y2="19" />
+                    <line x1="5" y1="12" x2="19" y2="12" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <div class="cards-progress-row">
+              <div class="cards-progress-track">
+                <div
+                  id="cardsOverviewProgressBar"
+                  class="cards-progress-fill"
+                  style="width: 0%"
+                ></div>
+              </div>
+              <span id="cardsOverviewProgressText" class="cards-progress-text"
+                >0/0</span
+              >
+            </div>
+          </div>
+          <div class="cards-stage">
+            <div id="cardsContainer" class="cards-container"></div>
+          </div>
+        </div>
+
+        <!-- View 2: Single-Card Immersive Focus Mode -->
+        <div id="cardsFocusPanel" class="cards-panel cards-focus-panel hidden">
+          <div class="cards-topbar">
+            <div class="cards-topbar-row">
+              <button
+                class="btn cards-back-btn"
+                type="button"
+                id="cardsFocusBackBtn"
+              >
+                ← Back
+              </button>
+              <button
+                class="icon-btn cards-header-icon cards-focus-menu-btn"
+                id="cardsFocusMenuBtn"
+                type="button"
+                aria-label="Card options"
+                aria-haspopup="dialog"
+                aria-expanded="false"
+                title="Card options"
+              >
+                ⋮
+              </button>
+            </div>
+            <div class="cards-progress-row">
+              <div class="cards-progress-track">
+                <div
+                  id="cardsFocusProgressBar"
+                  class="cards-progress-fill"
+                  style="width: 0%"
+                ></div>
+              </div>
+              <span id="cardsFocusProgressText" class="cards-progress-text"
+                >0/0</span
+              >
+            </div>
+          </div>
+
+          <div class="cards-stage is-focus">
+            <div class="cards-focus-center">
+              <h2 id="cardsFocusTitle" class="cards-focus-title"></h2>
+              <p id="cardsFocusDesc" class="cards-focus-desc"></p>
+            </div>
+          </div>
+
+          <div class="cards-focus-controls">
+            <button id="cardsPrevBtn" type="button" class="cards-pill-btn">
+              Previous
+            </button>
+            <button id="cardsNextBtn" type="button" class="cards-pill-btn">
+              Next
+            </button>
+            <button
+              id="cardsDoneBtn"
+              type="button"
+              class="cards-pill-btn is-primary"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Routine Cards History View -->
+      <section id="cardsHistoryView" class="cards-view hidden">
+        <div class="cards-topbar">
+          <div class="cards-topbar-row">
+            <button
+              class="btn cards-back-btn"
+              type="button"
+              id="cardsHistoryBackBtn"
+            >
+              ← Back
+            </button>
+            <h1 class="view-top-title cards-history-heading">History</h1>
+          </div>
+        </div>
+        <div class="cards-history-body" id="cardsHistoryList"></div>
+      </section>
     </main>
 
     <!-- Main List Top-Down Menu Tray -->
@@ -645,6 +807,24 @@
         </div>
         <div class="sheet-body">
           <div class="sheet-menu-group">
+            <button class="sheet-menu-item" type="button" id="menuCardsBtn">
+              <svg
+                class="sheet-menu-item-icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect width="18" height="14" x="3" y="7" rx="2" />
+                <path d="M7 3h10" />
+              </svg>
+              <span>Cards</span>
+            </button>
             <button
               class="sheet-menu-item"
               type="button"
@@ -1011,6 +1191,104 @@
                 />
               </span>
             </label>
+          </div>
+        </div>
+        <div class="sheet-handle"></div>
+      </div>
+    </div>
+
+    <!-- Focus Card Actions Tray (Edit & Delete) -->
+    <div class="sheet-backdrop hidden" id="cardActionsSheet">
+      <div
+        class="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Card actions"
+      >
+        <div class="sheet-head">
+          <span class="sheet-title">Card</span>
+          <button
+            class="btn sm ghost"
+            type="button"
+            id="closeCardActionsSheet"
+          >
+            Close
+          </button>
+        </div>
+        <div class="sheet-body">
+          <div class="sheet-menu-group">
+            <button
+              class="sheet-menu-item"
+              type="button"
+              id="cardActionEditBtn"
+            >
+              <span>Edit card</span>
+            </button>
+            <button
+              class="sheet-menu-item danger"
+              type="button"
+              id="cardActionDeleteBtn"
+            >
+              <span>Delete card</span>
+            </button>
+          </div>
+        </div>
+        <div class="sheet-handle"></div>
+      </div>
+    </div>
+
+    <!-- Add / Edit Routine Card Tray (Title & Description only) -->
+    <div class="sheet-backdrop hidden" id="cardFormSheet">
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="Card form">
+        <div class="sheet-head">
+          <button class="btn sm ghost" type="button" id="closeCardFormSheet">
+            Cancel
+          </button>
+          <span class="sheet-title" id="cardFormSheetTitle">New card</span>
+          <button class="btn sm primary" type="button" id="saveCardFormBtn">
+            Add
+          </button>
+        </div>
+        <div class="sheet-body">
+          <div class="card-group">
+            <div class="field-row col">
+              <div class="field-head-row">
+                <span class="field-label" id="cardFormTitleLabel">Title</span>
+                <span class="char-count" id="cardFormTitleCount">0 / 150</span>
+              </div>
+              <button
+                class="field-box field-trigger"
+                type="button"
+                id="cardFormTitleBtn"
+                aria-labelledby="cardFormTitleLabel cardFormTitlePreview"
+              >
+                <span
+                  class="field-preview title-preview empty-val"
+                  id="cardFormTitlePreview"
+                  >Tap to enter card title…</span
+                >
+              </button>
+            </div>
+            <div class="field-row col">
+              <div class="field-head-row">
+                <span class="field-label" id="cardFormDescLabel"
+                  >Description</span
+                >
+                <span class="char-count" id="cardFormDescCount">0 / 1000</span>
+              </div>
+              <button
+                class="field-box field-trigger align-top"
+                type="button"
+                id="cardFormDescBtn"
+                aria-labelledby="cardFormDescLabel cardFormDescPreview"
+              >
+                <span
+                  class="field-preview desc-preview empty-val"
+                  id="cardFormDescPreview"
+                  >Tap to add description…</span
+                >
+              </button>
+            </div>
           </div>
         </div>
         <div class="sheet-handle"></div>

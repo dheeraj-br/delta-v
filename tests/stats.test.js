@@ -16,7 +16,15 @@ import {
   refreshStatsView,
   shouldShowMonthlyLabel,
 } from "../js/stats.js";
-import { createTask, loadState, setActiveWorkspace, toggleTaskDone } from "../js/store.js";
+import {
+  createCard,
+  createTask,
+  loadState,
+  rolloverCardsIfNeeded,
+  setActiveWorkspace,
+  toggleCardDone,
+  toggleTaskDone,
+} from "../js/store.js";
 import { toLocalInput } from "../js/utils.js";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -479,6 +487,65 @@ test("stats view renders daily/monthly DOM, excludes undated tasks, and toggles 
     deactivateStatsView();
     globalThis.document = prevDoc;
     globalThis.window = prevWin;
+    globalThis.localStorage = prevStorage;
+  }
+});
+
+test("stats aggregation counts completed live cards today and archived card history on past days", () => {
+  const prevStorage = globalThis.localStorage;
+  const storageMap = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+    setItem: (k, v) => storageMap.set(k, String(v)),
+    removeItem: (k) => storageMap.delete(k),
+  };
+
+  try {
+    setActiveWorkspace(null);
+    loadState();
+
+    const day1Ms = new Date(2026, 11, 23, 9, 0, 0, 0).getTime();
+    const day2Ms = new Date(2026, 11, 24, 9, 0, 0, 0).getTime();
+    const day3Date = new Date(2026, 11, 25, 12, 0, 0, 0);
+    const day3Ms = day3Date.getTime();
+
+    const c1 = createCard({ title: "Hydrate", description: "Water" }, day1Ms).card;
+    const c2 = createCard({ title: "Walk", description: "15m" }, day1Ms).card;
+    toggleCardDone(c1.id, true, day1Ms);
+
+    // Midnight rollover into Dec 24 archives Dec 23 (2 planned, 1 done) and resets cards.
+    rolloverCardsIfNeeded(day2Ms);
+    toggleCardDone(c1.id, true, day2Ms);
+    toggleCardDone(c2.id, true, day2Ms);
+
+    // Midnight rollover into Dec 25 archives Dec 24 (2 planned, 2 done) and resets cards.
+    rolloverCardsIfNeeded(day3Ms);
+    toggleCardDone(c1.id, true, day3Ms);
+
+    const dailyWithCards = buildDailyStats([], day3Date, undefined);
+    assert.equal(dailyWithCards.items[0].done, 0);
+
+    // Pass store state into stats builders just as stats.js does when rendering.
+    const rawState = JSON.parse(storageMap.get("delta-v-cards"));
+    const daily = buildDailyStats([], day3Date, rawState);
+    assert.equal(daily.items[0].dayStr, "2026-12-25");
+    assert.equal(daily.items[0].planned, 2);
+    assert.equal(daily.items[0].done, 1);
+    assert.equal(daily.items[1].dayStr, "2026-12-24");
+    assert.equal(daily.items[1].planned, 2);
+    assert.equal(daily.items[1].done, 2);
+    assert.equal(daily.items[2].dayStr, "2026-12-23");
+    assert.equal(daily.items[2].planned, 2);
+    assert.equal(daily.items[2].done, 1);
+
+    const monthly = buildMonthlyStats([], day3Date, rawState);
+    assert.equal(monthly.items[22].planned, 2);
+    assert.equal(monthly.items[22].done, 1);
+    assert.equal(monthly.items[23].planned, 2);
+    assert.equal(monthly.items[23].done, 2);
+    assert.equal(monthly.items[24].planned, 2);
+    assert.equal(monthly.items[24].done, 1);
+  } finally {
     globalThis.localStorage = prevStorage;
   }
 });

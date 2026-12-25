@@ -201,6 +201,11 @@ export function isTrayOpen(id) {
   return trayStack.some((item) => item.id === id);
 }
 
+/** Check whether any modal tray is currently open. */
+export function hasOpenTray() {
+  return trayStack.length > 0;
+}
+
 /** Wire backdrop click and optional close button click to dismiss a tray. */
 export function bindTrayClose(trayId, closeBtnId = null) {
   if (closeBtnId) {

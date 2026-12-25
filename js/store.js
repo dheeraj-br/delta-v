@@ -6,6 +6,7 @@
  */
 
 import {
+  CARDS_STORAGE_KEY,
   CAT_MAX,
   CATEGORIES_STORAGE_KEY,
   COLLAPSED_CATS_STORAGE_KEY,
@@ -55,6 +56,15 @@ function createDefaultScope() {
   };
 }
 
+/** Create a clean empty daily cards + history state object. */
+function createDefaultCardsState() {
+  return {
+    activeDate: "",
+    cards: [],
+    history: [],
+  };
+}
+
 /** In-memory application state synchronized with localStorage. */
 let mainScope = createDefaultScope();
 let workspaces = [];
@@ -62,6 +72,7 @@ let activeWorkspaceId = null;
 let mementoConfig = { ...MEMENTO_DEFAULTS };
 let habits = [];
 let countdowns = [];
+let cardsState = createDefaultCardsState();
 
 /** Return the active state scope (main list or currently open workspace). */
 function getActiveScope() {
@@ -504,6 +515,108 @@ function restoreCountdownsSnapshot(jsonStr) {
   }));
 }
 
+/** Normalize a raw card object loaded from storage or backups. */
+function normalizeCard(raw, seenCardIds) {
+  if (!raw || typeof raw !== "object") return null;
+  const title = normalizeSingleLine(raw.title, NAME_MAX);
+  if (!title) return null;
+
+  return {
+    id: ensureUniqueId(raw.id, seenCardIds),
+    title,
+    description: normalizeMultiline(raw.description, DESC_MAX),
+    completed: Boolean(raw.completed),
+  };
+}
+
+/** Create a shallow JSON-safe copy of a card object. */
+function cloneCard(card) {
+  return {
+    id: card.id,
+    title: card.title,
+    description: card.description,
+    completed: Boolean(card.completed),
+  };
+}
+
+/** Normalize a single daily card history snapshot entry. */
+function normalizeCardHistoryEntry(raw, seenDates) {
+  if (!raw || typeof raw !== "object") return null;
+  const date = typeof raw.date === "string" ? raw.date.trim() : "";
+  if (!isValidHabitDateKey(date) || seenDates.has(date)) return null;
+
+  const cardIds = new Set();
+  const cards = Array.isArray(raw.cards)
+    ? raw.cards.map((c) => normalizeCard(c, cardIds)).filter(Boolean)
+    : [];
+  if (cards.length === 0) return null;
+
+  seenDates.add(date);
+  return {
+    date,
+    cards,
+    doneCount: cards.filter((c) => c.completed).length,
+    totalCount: cards.length,
+  };
+}
+
+/** Normalize persisted cards state (`activeDate`, `cards`, `history`). */
+function normalizeCardsState(raw) {
+  let parsed = raw;
+  if (typeof raw === "string") {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      parsed = null;
+    }
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return createDefaultCardsState();
+  }
+
+  const cardIds = new Set();
+  const cards = Array.isArray(parsed.cards)
+    ? parsed.cards.map((c) => normalizeCard(c, cardIds)).filter(Boolean)
+    : [];
+
+  const historyDates = new Set();
+  const history = Array.isArray(parsed.history)
+    ? parsed.history
+        .map((entry) => normalizeCardHistoryEntry(entry, historyDates))
+        .filter(Boolean)
+        .sort((a, b) => b.date.localeCompare(a.date))
+    : [];
+
+  const rawDate =
+    typeof parsed.activeDate === "string" ? parsed.activeDate.trim() : "";
+  const activeDate = isValidHabitDateKey(rawDate) ? rawDate : "";
+
+  return {
+    activeDate: cards.length > 0 ? activeDate : "",
+    cards,
+    history,
+  };
+}
+
+/** Convert cards state into a JSON-serializable object. */
+function serializeCardsState(state) {
+  return {
+    activeDate: state.activeDate,
+    cards: state.cards.map(cloneCard),
+    history: state.history.map((entry) => ({
+      date: entry.date,
+      cards: entry.cards.map(cloneCard),
+      doneCount: entry.doneCount,
+      totalCount: entry.totalCount,
+    })),
+  };
+}
+
+/** Restore the in-memory cards state from a serialized JSON snapshot string. */
+function restoreCardsSnapshot(jsonStr) {
+  cardsState = normalizeCardsState(jsonStr);
+}
+
 /* ── Persistence & Atomic Commit Helpers ─────────────────────────────────── */
 
 /** Write a serialized entry to localStorage with quota/security error protection. */
@@ -630,6 +743,16 @@ function persistCountdowns() {
   );
 }
 
+/** Persist cards state and daily history to localStorage. */
+function persistCardsState() {
+  return persistItem(
+    CARDS_STORAGE_KEY,
+    JSON.stringify(serializeCardsState(cardsState)),
+    "cards",
+    "Could not save cards to device storage",
+  );
+}
+
 /** Persist tasks for either the main scope or active workspace. */
 function persistScopeTasks(scope) {
   return scope === mainScope ? persistMainTasks() : persistWorkspaces();
@@ -736,6 +859,16 @@ function commitCountdownsMutation(mutate) {
     snapshot: () => JSON.stringify(countdowns.map(serializeCountdown)),
     restore: restoreCountdownsSnapshot,
     persist: persistCountdowns,
+    mutate,
+  });
+}
+
+/** Execute a cards/history mutation atomically, rolling back in-memory state if persistence fails. */
+function commitCardsMutation(mutate) {
+  return commitSnapshotMutation({
+    snapshot: () => JSON.stringify(serializeCardsState(cardsState)),
+    restore: restoreCardsSnapshot,
+    persist: persistCardsState,
     mutate,
   });
 }
@@ -941,6 +1074,8 @@ export function loadState() {
   countdowns = readStorageArray(COUNTDOWNS_STORAGE_KEY)
     .map((c) => normalizeCountdown(c, countdownIds))
     .filter(Boolean);
+
+  cardsState = normalizeCardsState(readStorageItem(CARDS_STORAGE_KEY, null));
 }
 
 /** Return the approximate UTF-16 storage footprint of all delta-v localStorage keys. */
@@ -969,6 +1104,7 @@ export function exportState() {
     workspaces: workspaces.map(serializeWorkspace),
     habits: habits.map(serializeHabit),
     countdowns: countdowns.map(serializeCountdown),
+    cardsState: serializeCardsState(cardsState),
     reorderMode: mainScope.reorderMode,
     collapsedCategories: [...mainScope.collapsedCategories],
     mementoConfig: { ...mementoConfig },
@@ -998,6 +1134,7 @@ export function importState(raw) {
     workspaces: JSON.stringify(workspaces.map(serializeWorkspace)),
     habits: JSON.stringify(habits.map(serializeHabit)),
     countdowns: JSON.stringify(countdowns.map(serializeCountdown)),
+    cardsState: JSON.stringify(serializeCardsState(cardsState)),
     reorderMode: mainScope.reorderMode,
     collapsedCategories: [...mainScope.collapsedCategories],
     activeWorkspaceId,
@@ -1033,6 +1170,11 @@ export function importState(raw) {
         .filter(Boolean)
     : [];
 
+  cardsState =
+    raw.cardsState !== undefined
+      ? normalizeCardsState(raw.cardsState)
+      : createDefaultCardsState();
+
   if (raw.mementoConfig !== undefined) {
     mementoConfig = normalizeMementoConfig(raw.mementoConfig);
   }
@@ -1047,6 +1189,7 @@ export function importState(raw) {
     persistWorkspaces(),
     persistHabits(),
     persistCountdowns(),
+    persistCardsState(),
     persistMainReorderMode(),
     persistMainCollapsedCategories(),
     persistMementoConfig(),
@@ -1070,6 +1213,7 @@ export function importState(raw) {
     restoreWorkspacesSnapshot(previous.workspaces);
     restoreHabitsSnapshot(previous.habits);
     restoreCountdownsSnapshot(previous.countdowns);
+    restoreCardsSnapshot(previous.cardsState);
     activeWorkspaceId = previous.activeWorkspaceId;
     mementoConfig = previous.mementoConfig;
     return failure;
@@ -2422,5 +2566,156 @@ export function reorderCountdowns(orderedCountdownIds) {
     if (!check.ok) return check;
     countdowns = check.reordered;
     return { ok: true };
+  });
+}
+
+/* ── Routine Cards & Midnight History CRUD ───────────────────────────────── */
+
+/** Archive `activeDate`'s cards into history and reset `completed` flags when `activeDate < todayKey`. */
+function rolloverStaleCardsInState(state, todayKey) {
+  if (!isValidHabitDateKey(todayKey)) {
+    return { rolledOver: false, changed: false, previousDate: "" };
+  }
+
+  if (!state.activeDate) {
+    if (state.cards.length > 0) {
+      state.activeDate = todayKey;
+      return { rolledOver: false, changed: true, previousDate: "" };
+    }
+    return { rolledOver: false, changed: false, previousDate: "" };
+  }
+
+  if (state.activeDate >= todayKey) {
+    return { rolledOver: false, changed: false, previousDate: "" };
+  }
+
+  const previousDate = state.activeDate;
+  if (state.cards.length === 0) {
+    state.activeDate = "";
+    return { rolledOver: false, changed: true, previousDate };
+  }
+
+  const snapshotCards = state.cards.map(cloneCard);
+  const entry = {
+    date: previousDate,
+    cards: snapshotCards,
+    doneCount: snapshotCards.filter((c) => c.completed).length,
+    totalCount: snapshotCards.length,
+  };
+
+  state.history = [
+    entry,
+    ...state.history.filter((item) => item.date !== previousDate),
+  ].sort((a, b) => b.date.localeCompare(a.date));
+
+  for (const card of state.cards) {
+    card.completed = false;
+  }
+  state.activeDate = todayKey;
+  return { rolledOver: true, changed: true, previousDate };
+}
+
+/** Return the in-memory list of routine cards. */
+export function getCards() {
+  return cardsState.cards;
+}
+
+/** Return the in-memory list of archived daily card snapshots (newest first). */
+export function getCardsHistory() {
+  return cardsState.history;
+}
+
+/** Return a copy of the full cards state (`activeDate`, `cards`, `history`). */
+export function getCardsState() {
+  return serializeCardsState(cardsState);
+}
+
+/** Find a routine card by ID, or return null if missing. */
+export function getCardById(cardId) {
+  return cardsState.cards.find((c) => c.id === cardId) || null;
+}
+
+/** Check if the calendar date rolled over past `activeDate`; archive previous day and reset cards if needed. */
+export function rolloverCardsIfNeeded(nowMs = Date.now()) {
+  const todayKey = toDayStr(nowMs);
+  const needsUpdate =
+    (!cardsState.activeDate && cardsState.cards.length > 0) ||
+    (Boolean(cardsState.activeDate) && cardsState.activeDate < todayKey);
+  if (!needsUpdate) {
+    return { ok: true, rolledOver: false, previousDate: "" };
+  }
+
+  return commitCardsMutation(() => {
+    const res = rolloverStaleCardsInState(cardsState, todayKey);
+    return { ok: true, rolledOver: res.rolledOver, previousDate: res.previousDate };
+  });
+}
+
+/** Create and persist a new routine card (title + description only). */
+export function createCard({ title, description = "" } = {}, nowMs = Date.now()) {
+  const cleanTitle = normalizeSingleLine(title, NAME_MAX);
+  if (!cleanTitle) return { ok: false, error: "Enter a card title" };
+
+  const todayKey = toDayStr(nowMs);
+  return commitCardsMutation(() => {
+    rolloverStaleCardsInState(cardsState, todayKey);
+    if (!cardsState.activeDate) cardsState.activeDate = todayKey;
+
+    const card = {
+      id: generateId(),
+      title: cleanTitle,
+      description: normalizeMultiline(description, DESC_MAX),
+      completed: false,
+    };
+    cardsState.cards.push(card);
+    return { ok: true, card };
+  });
+}
+
+/** Update and persist an existing routine card's title and/or description. */
+export function updateCard(cardId, updates = {}) {
+  return commitCardsMutation(() => {
+    const card = getCardById(cardId);
+    if (!card) return { ok: false, error: "Card no longer exists" };
+
+    if (updates.title !== undefined) {
+      const cleanTitle = normalizeSingleLine(updates.title, NAME_MAX);
+      if (!cleanTitle) return { ok: false, error: "Enter a card title" };
+      card.title = cleanTitle;
+    }
+    if (updates.description !== undefined) {
+      card.description = normalizeMultiline(updates.description, DESC_MAX);
+    }
+    return { ok: true, card };
+  });
+}
+
+/** Delete and persist a routine card. */
+export function deleteCard(cardId) {
+  return commitCardsMutation(() => {
+    const prevLen = cardsState.cards.length;
+    cardsState.cards = cardsState.cards.filter((c) => c.id !== cardId);
+    if (cardsState.cards.length === prevLen) {
+      return { ok: false, error: "Card was already deleted" };
+    }
+    if (cardsState.cards.length === 0) {
+      cardsState.activeDate = "";
+    }
+    return { ok: true };
+  });
+}
+
+/** Set or toggle a routine card's completion state (`completed`) and persist. */
+export function toggleCardDone(cardId, completed = undefined, nowMs = Date.now()) {
+  const todayKey = toDayStr(nowMs);
+  return commitCardsMutation(() => {
+    rolloverStaleCardsInState(cardsState, todayKey);
+    const card = getCardById(cardId);
+    if (!card) return { ok: false, error: "Card no longer exists" };
+
+    card.completed =
+      completed === undefined ? !card.completed : Boolean(completed);
+    if (!cardsState.activeDate) cardsState.activeDate = todayKey;
+    return { ok: true, completed: card.completed, card };
   });
 }

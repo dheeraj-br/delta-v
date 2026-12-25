@@ -184,6 +184,7 @@ test("index.html puts Add/Reorder/Workspace actions in header, flattens utilitie
 
   const appMenuHtml = html.slice(appMenuStart, detailMenuStart);
   const expectedItems = [
+    ["menuCardsBtn", "Cards"],
     ["menuHabitChainsBtn", "Habit chains"],
     ["menuCountdownsBtn", "Countdowns"],
     ["menuStatsBtn", "Todo list stats"],
@@ -405,6 +406,8 @@ test("all top-level view sections start hidden and .app avoids redundant bottom 
     "countdownsView",
     "mementoView",
     "statsView",
+    "cardsView",
+    "cardsHistoryView",
   ]) {
     assert.match(
       html,
