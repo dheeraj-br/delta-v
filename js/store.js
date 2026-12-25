@@ -22,6 +22,7 @@ import {
   MEMENTO_DEFAULTS,
   NAME_MAX,
   REORDER_LAYOUT_STORAGE_KEY,
+  REVIEW_WINDOW_DAYS,
   STORAGE_KEYS,
   TASK_STATUS_CYCLE,
   TASKS_STORAGE_KEY,
@@ -38,6 +39,7 @@ import {
   normalizeTaskStatus,
   parseLocalInput,
   parseTaskStatus,
+  shiftDay,
   toDayStr,
   toLocalInput,
   validateStartEnd,
@@ -176,6 +178,20 @@ function normalizeComments(rawList) {
     : [];
 }
 
+/** Normalize an optional positive epoch millisecond timestamp, returning `null` if absent/invalid. */
+function normalizeOptionalTimestamp(raw) {
+  if (typeof raw === "number") {
+    return Number.isFinite(raw) && raw > 0 ? Math.trunc(raw) : null;
+  }
+  if (typeof raw === "string" && raw.trim()) {
+    const asNum = Number(raw);
+    if (Number.isFinite(asNum) && asNum > 0) return Math.trunc(asNum);
+    const parsed = Date.parse(raw);
+    if (Number.isFinite(parsed) && parsed > 0) return Math.trunc(parsed);
+  }
+  return null;
+}
+
 /** Normalize a raw subtask object loaded from storage. */
 function normalizeSubtask(raw, seenSubIds) {
   if (!raw || typeof raw !== "object") return null;
@@ -186,6 +202,9 @@ function normalizeSubtask(raw, seenSubIds) {
   const endDue = parseLocalInput(raw.endDue) != null ? raw.endDue : "";
   const status = normalizeTaskStatus(raw.status, raw.done);
   const autoStartDue = Boolean(raw.autoStartDue && startDue && !endDue);
+  const createdAt = normalizeOptionalTimestamp(raw.createdAt);
+  const completedAt =
+    status === "done" ? normalizeOptionalTimestamp(raw.completedAt) : null;
 
   return {
     id: ensureUniqueId(raw.id, seenSubIds),
@@ -193,6 +212,8 @@ function normalizeSubtask(raw, seenSubIds) {
     startDue,
     endDue,
     ...(autoStartDue ? { autoStartDue: true } : {}),
+    ...(createdAt != null ? { createdAt } : {}),
+    ...(completedAt != null ? { completedAt } : {}),
     description: normalizeMultiline(raw.description, DESC_MAX),
     status,
     done: status === "done",
@@ -217,6 +238,9 @@ function normalizeTask(raw, seenTaskIds) {
     : [];
   const status = normalizeTaskStatus(raw.status, raw.done);
   const autoStartDue = Boolean(raw.autoStartDue && startDue && !endDue);
+  const createdAt = normalizeOptionalTimestamp(raw.createdAt);
+  const completedAt =
+    status === "done" ? normalizeOptionalTimestamp(raw.completedAt) : null;
 
   return {
     id: ensureUniqueId(raw.id, seenTaskIds),
@@ -226,6 +250,8 @@ function normalizeTask(raw, seenTaskIds) {
     startDue,
     endDue,
     ...(autoStartDue ? { autoStartDue: true } : {}),
+    ...(createdAt != null ? { createdAt } : {}),
+    ...(completedAt != null ? { completedAt } : {}),
     description: normalizeMultiline(raw.description, DESC_MAX),
     status,
     done: status === "done",
@@ -775,9 +801,8 @@ function persistScopeCollapsedCategories(scope) {
     : persistWorkspaces();
 }
 
-/** Execute a task mutation atomically on the active scope, rolling back if persistence fails. */
-function commitTasksMutation(mutate, getExpandCat = null) {
-  const scope = getActiveScope();
+/** Execute a task mutation atomically on `scope`, rolling back if persistence fails. */
+function commitTasksMutationForScope(scope, mutate, getExpandCat = null) {
   const prevTasksJson = JSON.stringify(scope.tasks);
   const outcome = mutate(scope);
   if (!outcome.ok) {
@@ -793,9 +818,14 @@ function commitTasksMutation(mutate, getExpandCat = null) {
 
   const expandCat = getExpandCat ? getExpandCat(outcome) : null;
   if (expandCat) {
-    expandCategory(expandCat);
+    expandCategoryInScope(scope, expandCat);
   }
   return { ...outcome, ...res };
+}
+
+/** Execute a task mutation atomically on the active scope, rolling back if persistence fails. */
+function commitTasksMutation(mutate, getExpandCat = null) {
+  return commitTasksMutationForScope(getActiveScope(), mutate, getExpandCat);
 }
 
 /** Execute a category mutation atomically on the active scope, rolling back if persistence fails. */
@@ -1261,9 +1291,8 @@ export function toggleCategoryCollapsed(categoryRef) {
   return res;
 }
 
-/** Ensure a category section is expanded (used when adding or moving a task into it). */
-function expandCategory(categoryRef) {
-  const scope = getActiveScope();
+/** Ensure a category section is expanded within `scope`. */
+function expandCategoryInScope(scope, categoryRef) {
   const cat = findCategoryInScope(scope, categoryRef);
   if (!cat || !scope.collapsedCategories.has(cat.id)) return { ok: true };
   const prev = new Set(scope.collapsedCategories);
@@ -1377,21 +1406,32 @@ export function getCategoryColor(categoryRef) {
 
 /* ── Tasks & Subtasks CRUD ───────────────────────────────────────────────── */
 
-/** Synchronize a task or subtask's canonical `status` and `done` boolean. */
-function applyItemStatus(item, status) {
+/** Synchronize a task or subtask's canonical `status`, `done`, and `completedAt`. */
+function applyItemStatus(item, status, nowMs = Date.now()) {
+  const prevStatus = item.status;
   const canonical = normalizeTaskStatus(status, false);
   item.status = canonical;
   item.done = canonical === "done";
+  if (canonical === "done") {
+    if (
+      prevStatus !== "done" ||
+      normalizeOptionalTimestamp(item.completedAt) == null
+    ) {
+      item.completedAt = normalizeOptionalTimestamp(nowMs) ?? Date.now();
+    }
+  } else {
+    delete item.completedAt;
+  }
 }
 
 /** Apply optional `status` or `done` updates while keeping both fields synchronized. */
-function applyItemStatusUpdates(item, updates) {
+function applyItemStatusUpdates(item, updates, nowMs = Date.now()) {
   if (updates.status !== undefined) {
     const parsed = parseTaskStatus(updates.status);
     if (!parsed) return { ok: false, error: "Invalid status" };
-    applyItemStatus(item, parsed);
+    applyItemStatus(item, parsed, nowMs);
   } else if (updates.done !== undefined) {
-    applyItemStatus(item, updates.done ? "done" : "todo");
+    applyItemStatus(item, updates.done ? "done" : "todo", nowMs);
   }
   return { ok: true };
 }
@@ -1488,31 +1528,44 @@ function mutateItemStatus({
       targetStatus = parseTaskStatus(nextStatus);
       if (!targetStatus) return { ok: false, error: "Invalid status" };
     }
-    applyItemStatus(item, targetStatus);
+    applyItemStatus(item, targetStatus, nowMs);
     applyAutoScheduleOnStatusChange(item, parent, current, targetStatus, nowMs);
     return { ok: true, status: item.status, done: item.done };
   });
 }
 
-/** Create and persist a new main task in the active scope. */
-export function createTask({
-  title,
-  categoryId,
-  category,
-  startDue,
-  endDue,
-  description,
-  status: rawStatus,
-  done: rawDone,
-}) {
+/** Create and persist a new main task inside `scope`. */
+function createTaskInTargetScope(
+  scope,
+  {
+    title,
+    categoryId,
+    category,
+    startDue,
+    endDue,
+    description,
+    status: rawStatus,
+    done: rawDone,
+    createdAt: rawCreatedAt,
+    nowMs = Date.now(),
+  },
+) {
   const cleanTitle = normalizeSingleLine(title, NAME_MAX);
   if (!cleanTitle) return { ok: false, error: "Enter a task name" };
   const status = normalizeTaskStatus(rawStatus, rawDone);
+  const createdAt =
+    normalizeOptionalTimestamp(rawCreatedAt) ??
+    normalizeOptionalTimestamp(nowMs) ??
+    Date.now();
   let targetCatId = null;
-  return commitTasksMutation(
-    (scope) => {
-      const targetCat = resolveCategoryInScope(scope, categoryId ?? category);
-      const cap = checkCategoryCapacity(scope, targetCat, 1);
+  return commitTasksMutationForScope(
+    scope,
+    (targetScope) => {
+      const targetCat = resolveCategoryInScope(
+        targetScope,
+        categoryId ?? category,
+      );
+      const cap = checkCategoryCapacity(targetScope, targetCat, 1);
       if (!cap.ok) return cap;
 
       const task = {
@@ -1522,18 +1575,34 @@ export function createTask({
         category: targetCat.name,
         startDue: startDue || "",
         endDue: endDue || "",
+        createdAt,
+        ...(status === "done" ? { completedAt: createdAt } : {}),
         description: normalizeMultiline(description, DESC_MAX),
         status,
         done: status === "done",
         subs: [],
         comments: [],
       };
-      insertTaskAtCategoryIndex(scope, task, targetCat.id, null);
+      insertTaskAtCategoryIndex(targetScope, task, targetCat.id, null);
       targetCatId = targetCat.id;
       return { ok: true, task };
     },
     () => targetCatId,
   );
+}
+
+/** Create and persist a new main task in the active scope. */
+export function createTask(params) {
+  return createTaskInTargetScope(getActiveScope(), params);
+}
+
+/** Create and persist a new main task in `"main"` or an active workspace ID. */
+export function createTaskInScope(targetScopeId, params) {
+  const scope =
+    targetScopeId && targetScopeId !== "main"
+      ? workspaces.find((w) => w.id === targetScopeId && !w.archived) || mainScope
+      : mainScope;
+  return createTaskInTargetScope(scope, params);
 }
 
 /** Update and persist an existing main task in the active scope. */
@@ -1651,7 +1720,16 @@ export function moveTask(taskId, targetCategoryRef, targetIndex = null) {
 /** Create and persist a subtask under a parent task (only when reorder layout is on). */
 export function createSubtask(
   parentId,
-  { title, startDue, endDue, description, status: rawStatus, done: rawDone },
+  {
+    title,
+    startDue,
+    endDue,
+    description,
+    status: rawStatus,
+    done: rawDone,
+    createdAt: rawCreatedAt,
+    nowMs = Date.now(),
+  },
 ) {
   if (!isReorderMode()) {
     return { ok: false, error: "Turn on reorder layout to add subtasks" };
@@ -1659,6 +1737,10 @@ export function createSubtask(
   const cleanTitle = normalizeSingleLine(title, NAME_MAX);
   if (!cleanTitle) return { ok: false, error: "Enter a subtask name" };
   const status = normalizeTaskStatus(rawStatus, rawDone);
+  const createdAt =
+    normalizeOptionalTimestamp(rawCreatedAt) ??
+    normalizeOptionalTimestamp(nowMs) ??
+    Date.now();
   return commitTasksMutation((scope) => {
     const parent = getTaskById(parentId);
     if (!parent) return { ok: false, error: "Parent task no longer exists" };
@@ -1672,6 +1754,8 @@ export function createSubtask(
       title: cleanTitle,
       startDue: startDue || "",
       endDue: endDue || "",
+      createdAt,
+      ...(status === "done" ? { completedAt: createdAt } : {}),
       description: normalizeMultiline(description, DESC_MAX),
       status,
       done: status === "done",
@@ -1819,6 +1903,10 @@ export function convertTaskToSubtask(taskId, targetTaskId, targetIndex = null) {
         ...(task.autoStartDue && task.startDue && !task.endDue
           ? { autoStartDue: true }
           : {}),
+        ...(task.createdAt != null ? { createdAt: task.createdAt } : {}),
+        ...(subStatus === "done" && task.completedAt != null
+          ? { completedAt: task.completedAt }
+          : {}),
         description: task.description || "",
         status: subStatus,
         done: subStatus === "done",
@@ -1873,6 +1961,10 @@ export function promoteSubtaskToTask(
         endDue: sub.endDue || "",
         ...(sub.autoStartDue && sub.startDue && !sub.endDue
           ? { autoStartDue: true }
+          : {}),
+        ...(sub.createdAt != null ? { createdAt: sub.createdAt } : {}),
+        ...(taskStatus === "done" && sub.completedAt != null
+          ? { completedAt: sub.completedAt }
           : {}),
         description: sub.description || "",
         status: taskStatus,
@@ -2718,4 +2810,157 @@ export function toggleCardDone(cardId, completed = undefined, nowMs = Date.now()
     if (!cardsState.activeDate) cardsState.activeDate = todayKey;
     return { ok: true, completed: card.completed, card };
   });
+}
+
+/* ── Weekly AI Review Snapshot ───────────────────────────────────────────── */
+
+/** Compute local inclusive `[startMs, endMs]` bounds for a `YYYY-MM-DD` day string. */
+function localDayBoundsMs(dayStr) {
+  const [y, m, d] = dayStr.split("-").map(Number);
+  return {
+    startMs: new Date(y, m - 1, d, 0, 0, 0, 0).getTime(),
+    endMs: new Date(y, m - 1, d, 23, 59, 59, 999).getTime(),
+  };
+}
+
+/**
+ * Collect Tasks & Subtasks from the rolling last 7 days across main list
+ * (including archived categories) and all workspaces (including archived),
+ * covering created, in-progress (`doing`), and recently completed (`done`) items.
+ */
+export function getWeeklyReviewSnapshot(nowMs = Date.now()) {
+  const ts = normalizeOptionalTimestamp(nowMs) ?? Date.now();
+  const endDay = toDayStr(ts);
+  const startDay = shiftDay(endDay, -(REVIEW_WINDOW_DAYS - 1));
+  const { startMs: windowStartMs } = localDayBoundsMs(startDay);
+  const { endMs: windowEndMs } = localDayBoundsMs(endDay);
+
+  const matchesWeeklyItem = (item) => {
+    if (!item || typeof item !== "object") return false;
+    const status = normalizeTaskStatus(item.status, item.done);
+    const createdAt = normalizeOptionalTimestamp(item.createdAt);
+    const completedAt = normalizeOptionalTimestamp(item.completedAt);
+    const itemStartMs = parseLocalInput(item.startDue);
+    const itemEndMs = parseLocalInput(item.endDue);
+
+    if (createdAt != null && createdAt >= windowStartMs && createdAt <= windowEndMs) {
+      return true;
+    }
+    if (status === "doing") {
+      return true;
+    }
+    if (status === "done") {
+      const completedInWindow =
+        completedAt != null &&
+        completedAt >= windowStartMs &&
+        completedAt <= windowEndMs;
+      const endDayStr = itemEndMs != null ? toDayStr(itemEndMs) : "";
+      const endInWindow =
+        Boolean(endDayStr) && endDayStr >= startDay && endDayStr <= endDay;
+      if (completedInWindow || endInWindow) return true;
+    }
+
+    // Legacy fallback for pre-existing items created before `createdAt` existed.
+    if (createdAt == null && completedAt == null && (itemStartMs != null || itemEndMs != null)) {
+      const a = itemStartMs != null ? toDayStr(itemStartMs) : toDayStr(itemEndMs);
+      const b = itemEndMs != null ? toDayStr(itemEndMs) : a;
+      const spanStart = a <= b ? a : b;
+      const spanEnd = a <= b ? b : a;
+      return spanEnd >= startDay && spanStart <= endDay;
+    }
+    return false;
+  };
+
+  const counts = {
+    total: 0,
+    todo: 0,
+    doing: 0,
+    done: 0,
+    "wont-do": 0,
+  };
+
+  const scopeEntries = [
+    {
+      scopeId: "main",
+      scopeName: "Main list",
+      archivedWorkspace: false,
+      tasks: mainScope.tasks,
+      categories: mainScope.categories,
+    },
+    ...workspaces.map((ws) => ({
+      scopeId: ws.id,
+      scopeName: ws.name,
+      archivedWorkspace: Boolean(ws.archived),
+      tasks: ws.tasks,
+      categories: ws.categories,
+    })),
+  ];
+
+  const items = [];
+  for (const entry of scopeEntries) {
+    const categoriesById = new Map(entry.categories.map((c) => [c.id, c]));
+    for (const task of entry.tasks) {
+      const taskMatched = matchesWeeklyItem(task);
+      const matchedSubs = Array.isArray(task.subs)
+        ? task.subs.filter((sub) => matchesWeeklyItem(sub))
+        : [];
+      if (!taskMatched && matchedSubs.length === 0) continue;
+
+      const taskStatus = normalizeTaskStatus(task.status, task.done);
+      if (taskMatched) {
+        counts.total += 1;
+        counts[taskStatus] = (counts[taskStatus] || 0) + 1;
+      }
+
+      const serializedSubs = matchedSubs.map((sub) => {
+        const subStatus = normalizeTaskStatus(sub.status, sub.done);
+        counts.total += 1;
+        counts[subStatus] = (counts[subStatus] || 0) + 1;
+        return {
+          id: sub.id,
+          title: sub.title,
+          description: sub.description || "",
+          status: subStatus,
+          createdDay: sub.createdAt != null ? toDayStr(sub.createdAt) : "",
+          completedDay: sub.completedAt != null ? toDayStr(sub.completedAt) : "",
+          startDue: sub.startDue || "",
+          endDue: sub.endDue || "",
+        };
+      });
+
+      const cat = categoriesById.get(task.categoryId);
+      const categoryName = cat?.name || task.category || UNCATEGORIZED_NAME;
+      const archivedCategory = Boolean(cat?.archived);
+
+      items.push({
+        id: task.id,
+        scopeId: entry.scopeId,
+        scopeName: entry.scopeName,
+        archived: entry.archivedWorkspace || archivedCategory,
+        archivedWorkspace: entry.archivedWorkspace,
+        archivedCategory,
+        category: categoryName,
+        title: task.title,
+        description: task.description || "",
+        status: taskStatus,
+        matchedSelf: taskMatched,
+        createdDay: task.createdAt != null ? toDayStr(task.createdAt) : "",
+        completedDay: task.completedAt != null ? toDayStr(task.completedAt) : "",
+        startDue: task.startDue || "",
+        endDue: task.endDue || "",
+        subtasks: serializedSubs,
+      });
+    }
+  }
+
+  return {
+    startDay,
+    endDay,
+    counts,
+    items,
+    activeScopes: [
+      { id: "main", name: "Main list" },
+      ...getActiveWorkspaces().map((ws) => ({ id: ws.id, name: ws.name })),
+    ],
+  };
 }

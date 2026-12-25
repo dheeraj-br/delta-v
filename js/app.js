@@ -3,7 +3,10 @@
  * dedicated detail-page header menu actions, and keyboard shortcuts.
  */
 
+import { hasGeminiApiKey } from "./ai.js";
 import {
+  AI_API_KEY_STORAGE_KEY,
+  AI_REVIEW_STORAGE_KEY,
   ARCHIVE_ICON,
   COMMENT_MAX,
   DEFAULT_AUTHOR,
@@ -51,11 +54,18 @@ import {
   renderWorkspaceList,
 } from "./renderer.js";
 import {
+  activateReviewView,
+  deactivateReviewView,
+  initReviewView,
+  refreshReviewView,
+} from "./review.js";
+import {
   activateStatsView,
   deactivateStatsView,
   initStatsView,
   refreshStatsView,
 } from "./stats.js";
+import { initAiKeySheet, openGeminiApiKeySheet } from "./sheets/aiKeySheet.js";
 import {
   initCategoryManager,
   openCategoryManager,
@@ -145,7 +155,11 @@ import {
   parseLocalInput,
 } from "./utils.js";
 
-const SYNC_STORAGE_KEYS = new Set(STORAGE_KEYS);
+const SYNC_STORAGE_KEYS = new Set([
+  ...STORAGE_KEYS,
+  AI_API_KEY_STORAGE_KEY,
+  AI_REVIEW_STORAGE_KEY,
+]);
 
 /* ── Route Helpers & Shared Coordinator Guards ───────────────────────────── */
 
@@ -248,6 +262,15 @@ function syncReorderUI() {
   const active = isReorderMode();
   btn.classList.toggle("is-active", active);
   btn.setAttribute("aria-pressed", String(active));
+}
+
+/** Update the Gemini API key status badge in `#appMenuSheet`. */
+function syncAiKeyMenuBadge() {
+  const badge = $("menuAiKeyStatus");
+  if (!badge) return;
+  const configured = hasGeminiApiKey();
+  badge.textContent = configured ? "Set" : "Not set";
+  badge.classList.toggle("is-set", configured);
 }
 
 /** Show the approximate UTF-16 storage footprint of the app's localStorage data. */
@@ -832,6 +855,7 @@ function showView(viewId) {
     "countdownsView",
     "mementoView",
     "statsView",
+    "reviewView",
     "cardsView",
     "cardsHistoryView",
   ]) {
@@ -879,6 +903,7 @@ function syncListScopeUI() {
 function renderApp() {
   syncListScopeUI();
   syncReorderUI();
+  syncAiKeyMenuBadge();
   renderTaskList($("list"));
   renderArchivedCategoriesList($("archivedCategoriesList"));
   renderWorkspaceList($("workspacesList"));
@@ -888,6 +913,7 @@ function renderApp() {
   refreshCountdownsView();
   refreshMementoView();
   refreshStatsView();
+  refreshReviewView();
   refreshCardsView();
   refreshTaskForm();
   refreshCategoryManager();
@@ -993,8 +1019,17 @@ function syncRoute() {
   if (hash !== "#stats") {
     deactivateStatsView();
   }
+  if (hash !== "#review") {
+    deactivateReviewView();
+  }
   if (!hash.startsWith("#cards")) {
     deactivateCardsView();
+  }
+
+  if (hash === "#review") {
+    enterMainRoute({ type: "review" }, "reviewView");
+    activateReviewView();
+    return;
   }
 
   if (hash === "#cards") {
@@ -1236,6 +1271,7 @@ function bindMenus() {
     beforeOpen: () => {
       syncListScopeUI();
       syncDataUsageUI();
+      syncAiKeyMenuBadge();
     },
   });
 
@@ -1249,6 +1285,21 @@ function bindMenus() {
   $("menuStatsBtn").addEventListener("click", () => {
     closeAllTrays();
     navigate("#stats");
+  });
+
+  $("menuReviewBtn").addEventListener("click", () => {
+    closeAllTrays();
+    navigate("#review");
+  });
+
+  $("menuAiKeyBtn").addEventListener("click", () => {
+    closeAllTrays();
+    openGeminiApiKeySheet({
+      onSaved: () => {
+        syncAiKeyMenuBadge();
+        refreshReviewView();
+      },
+    });
   });
 
   $("statsBackBtn").addEventListener("click", () => {
@@ -2094,6 +2145,7 @@ export function startApp() {
   syncReorderUI();
   initViewportKeyboardHandler();
   initModalSheets();
+  initAiKeySheet();
   initDateTimePicker();
   initCategoryManager();
   initTaskSheets(renderApp);
@@ -2108,6 +2160,31 @@ export function startApp() {
   initCountdownsView();
   initMementoView({ onBackHome: () => navigate("") });
   initStatsView();
+  initReviewView({
+    onBackHome: () => navigate(""),
+    onEditAndAddIdea: ({ title, description, targetScope, onIdeaAdded }) => {
+      const useWorkspace =
+        Boolean(targetScope) &&
+        targetScope !== "main" &&
+        setActiveWorkspace(targetScope);
+      if (!useWorkspace) {
+        setActiveWorkspace(null);
+      }
+      openAddTaskSheet({
+        title,
+        description,
+        onCreated: () => {
+          onIdeaAdded?.(useWorkspace ? targetScope : "main");
+        },
+        onClose: () => {
+          if (activeRoute.type === "review") {
+            setActiveWorkspace(null);
+          }
+        },
+      });
+    },
+    onDataChanged: renderApp,
+  });
   initCardsView({
     onNavigate: navigate,
     onCardsChanged: () => refreshStatsView(),

@@ -12,6 +12,19 @@ export const HABITS_STORAGE_KEY = "delta-v-habits";
 export const COUNTDOWNS_STORAGE_KEY = "delta-v-countdowns";
 export const CARDS_STORAGE_KEY = "delta-v-cards";
 
+/** Local-only AI settings and review cache keys (intentionally excluded from backups). */
+export const AI_API_KEY_STORAGE_KEY = "delta-v-gemini-api-key";
+export const AI_REVIEW_STORAGE_KEY = "delta-v-ai-review";
+
+/** Gemini model identifiers used for task drafting and weekly reviews. */
+export const GEMINI_MODELS = Object.freeze({
+  FAST: "gemini-3.5-flash-lite",
+  GENERAL: "gemini-helium",
+});
+
+/** Rolling day window used by the Weekly AI Review. */
+export const REVIEW_WINDOW_DAYS = 7;
+
 /** All localStorage keys owned by delta-v. */
 export const STORAGE_KEYS = [
   TASKS_STORAGE_KEY,

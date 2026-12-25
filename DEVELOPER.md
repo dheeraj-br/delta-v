@@ -36,6 +36,7 @@ todo/
 │   ├── icon-512.png
 │   └── logo.png
 ├── tests/                      # Built-in Node test suite (`node --test`)
+│   ├── ai.test.js              # BYOK Gemini client, task describe, and 7-day review tests
 │   ├── cards.test.js           # Routine cards CRUD, midnight rollover, history, and UI tests
 │   ├── countdowns.test.js      # Bidirectional countdown math, markup, and sheet tests
 │   ├── habits.test.js          # Habit grid math, streaks, rendering, and tap handling
@@ -49,17 +50,20 @@ todo/
     ├── constants.js            # Storage keys, char limits, bounds, and color palette
     ├── utils.js                # Pure helpers: DOM, escaping, padding, dates, validation
     ├── store.js                # In-memory state, invariants, and localStorage persistence
+    ├── ai.js                   # Browser-only Gemini BYOK client, task drafting & 7-day review
     ├── renderer.js             # Pure HTML template renderer for lists (tasks/workspaces/habits)
     ├── dragManager.js          # Pointer drag-and-drop & keyboard reorder controllers
     ├── cards.js                # Routine cards overview, focus mode, history & midnight rollover
     ├── countdowns.js           # Bidirectional countdowns view & 1s ticker lifecycle
     ├── habits.js               # Dedicated habit chain month/week tracker & midnight rollover
     ├── memento.js              # Memento mori timeline cards, presets, and minute clock
+    ├── review.js               # 7-day Tasks & Subtasks AI review and next-plan actions
     ├── stats.js                # Daily 7-day & monthly SVG task completion analytics
     ├── app.js                  # App coordinator: hash routing, view sync, comments, menus
     └── sheets/
         ├── trayManager.js      # Modal tray stack, occlusion, focus trap, viewport sync
         ├── modalSheets.js      # Toast notifications, confirm dialog, text popout editor
+        ├── aiKeySheet.js       # Local BYOK Gemini API key configuration tray (#aiKeySheet)
         ├── pickerSheet.js      # Scroll-snap 181-day date & 12-hour time picker tray
         ├── categorySheet.js    # Category chips & Category Manager tray
         ├── taskSheet.js        # Unified Add/Edit Task & Subtask controller (#itemFormSheet)
@@ -76,7 +80,8 @@ The codebase enforces a strict acyclic top-down dependency graph:
 ```mermaid
 flowchart TD
   Index["index.html + script.js"] --> App["js/app.js"]
-  App --> Views["cards / countdowns / habits / memento / stats"]
+  App --> Views["cards / countdowns / habits / memento / review / stats"]
+  App --> AI["js/ai.js"]
   App --> Drag["js/dragManager.js"]
   App --> Renderer["js/renderer.js"]
   App --> Sheets["js/sheets/*"]

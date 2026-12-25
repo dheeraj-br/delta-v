@@ -635,6 +635,7 @@
                 ></div>
               </div>
             </div>
+            </svg>
             <svg
               id="statsMonthlySvg"
               class="stats-monthly-svg"
@@ -642,6 +643,40 @@
               aria-label="Monthly daily task trend graph"
             ></svg>
           </section>
+        </div>
+      </section>
+
+      <!-- Weekly AI Review & Next Plan View -->
+      <section id="reviewView" class="review-view hidden">
+        <div class="top detail-top">
+          <div class="detail-top-left">
+            <button class="btn" type="button" id="reviewBackBtn">← Back</button>
+          </div>
+          <div class="detail-top-actions">
+            <button class="btn sm ghost" type="button" id="reviewKeyBtn">
+              API key
+            </button>
+            <button class="btn sm primary" type="button" id="reviewRunBtn">
+              Run review
+            </button>
+          </div>
+        </div>
+        <div class="review-body" id="reviewBody">
+          <section
+            class="stats-card"
+            id="reviewSnapshotCard"
+            aria-label="Last 7 days snapshot"
+          ></section>
+          <section
+            class="stats-card"
+            id="reviewFeedbackCard"
+            aria-label="Weekly review feedback"
+          ></section>
+          <section
+            class="review-plan-section hidden"
+            id="reviewPlanSection"
+            aria-label="Next plan ideas"
+          ></section>
         </div>
       </section>
 
@@ -907,6 +942,25 @@
               </svg>
               <span>Todo list stats</span>
             </button>
+            <button class="sheet-menu-item" type="button" id="menuReviewBtn">
+              <svg
+                class="sheet-menu-item-icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"
+                />
+              </svg>
+              <span>Review</span>
+            </button>
             <button
               class="sheet-menu-item"
               type="button"
@@ -975,6 +1029,26 @@
                 <path d="M10 12h4" />
               </svg>
               <span>Archived categories</span>
+            </button>
+            <button class="sheet-menu-item" type="button" id="menuAiKeyBtn">
+              <svg
+                class="sheet-menu-item-icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="7.5" cy="15.5" r="5.5" />
+                <path d="m21 2-9.6 9.6" />
+                <path d="m15.5 7.5 3 3L22 7l-3-3" />
+              </svg>
+              <span>Gemini API key</span>
+              <span class="sheet-menu-badge" id="menuAiKeyStatus">Not set</span>
             </button>
             <button class="sheet-menu-item" type="button" id="menuExportBtn">
               <svg
@@ -1361,7 +1435,16 @@
           <button class="btn sm ghost" type="button" id="closeItemFormSheet">
             Cancel
           </button>
-          <span class="sheet-title" id="itemFormSheetTitle">New task</span>
+          <span class="sheet-title hidden" id="itemFormSheetTitle"
+            >New task</span
+          >
+          <button
+            class="btn sm sheet-ai-btn"
+            type="button"
+            id="itemFormDescribeBtn"
+          >
+            Describe task
+          </button>
           <button class="btn sm primary" type="button" id="saveItemFormBtn">
             Add
           </button>
@@ -1470,6 +1553,63 @@
               ></textarea>
             </div>
           </div>
+        </div>
+        <div class="sheet-handle"></div>
+      </div>
+    </div>
+
+    <!-- Local Gemini API Key (BYOK) Configuration Tray -->
+    <div class="sheet-backdrop hidden" id="aiKeySheet">
+      <div
+        class="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Gemini API key"
+      >
+        <div class="sheet-head">
+          <button class="btn sm ghost" type="button" id="closeAiKeySheet">
+            Cancel
+          </button>
+          <span class="sheet-title">Gemini API key</span>
+          <button class="btn sm primary" type="button" id="saveAiKeyBtn">
+            Save
+          </button>
+        </div>
+        <div class="sheet-body">
+          <div class="card-group">
+            <div class="field-row col">
+              <label class="field-label" for="aiKeyInput">API key</label>
+              <div class="ai-key-input-row">
+                <input
+                  class="title-input ai-key-input"
+                  id="aiKeyInput"
+                  type="password"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="Paste your Google AI Studio key…"
+                />
+                <button
+                  class="btn sm"
+                  type="button"
+                  id="aiKeyToggleBtn"
+                  aria-pressed="false"
+                >
+                  Show
+                </button>
+              </div>
+              <p class="ai-key-hint">
+                Stored only in this browser&apos;s localStorage and excluded from
+                backup exports.
+              </p>
+            </div>
+          </div>
+          <button
+            class="btn danger sheet-danger-btn hidden"
+            type="button"
+            id="removeAiKeyBtn"
+          >
+            Remove saved key
+          </button>
         </div>
         <div class="sheet-handle"></div>
       </div>

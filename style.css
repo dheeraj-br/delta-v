@@ -4052,6 +4052,289 @@ body.is-dragging {
 }
 
 /* ============================================================================
+   13b. Gemini AI Task Drafting, Key Sheet & Weekly Review View
+   ============================================================================ */
+
+.sheet-menu-badge {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: var(--weight-semibold);
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px 9px;
+}
+
+.sheet-menu-badge.is-set {
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 35%, transparent);
+  background: color-mix(in srgb, var(--green) 10%, transparent);
+}
+
+.sheet-ai-btn {
+  gap: 6px;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.03);
+  border-color: var(--line-sheet);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-weight: var(--weight-medium);
+}
+
+.sheet-ai-btn svg {
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.sheet-ai-btn.is-loading {
+  color: var(--text);
+  opacity: 0.75;
+}
+
+@media (hover: hover) {
+  .sheet-ai-btn:hover:not(:disabled) {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.07);
+    border-color: rgba(255, 255, 255, 0.16);
+  }
+}
+
+.ai-key-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.ai-key-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.ai-key-hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.review-view {
+  display: flex;
+  flex-direction: column;
+}
+
+.review-body {
+  padding: 12px 12px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.review-range-pill {
+  font-size: 11px;
+  font-weight: var(--weight-semibold);
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 9px;
+  white-space: nowrap;
+}
+
+.review-snapshot-body,
+.review-feedback-body,
+.review-state-box {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.review-count-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.review-count-chip {
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+
+.review-count-chip strong {
+  color: var(--text);
+  font-weight: var(--weight-semibold);
+}
+
+.review-count-chip.is-done strong {
+  color: var(--green);
+}
+
+.review-count-chip.is-doing strong {
+  color: var(--amber);
+}
+
+.review-count-chip.is-todo strong {
+  color: var(--blue);
+}
+
+.review-snapshot-note,
+.review-meta-time {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.review-state-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: var(--weight-semibold);
+  color: var(--text);
+}
+
+.review-state-title.is-error {
+  color: var(--red);
+}
+
+.review-state-sub {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.review-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.review-summary-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text);
+  white-space: pre-wrap;
+}
+
+.review-highlights {
+  margin: 2px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.review-plan-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.review-plan-head {
+  padding: 2px 4px;
+}
+
+.review-idea-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.review-idea-card {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.028) 0%,
+    rgba(255, 255, 255, 0.008) 100%
+  );
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.review-idea-card.is-added {
+  opacity: 0.72;
+}
+
+.review-idea-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.review-idea-title {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.35;
+  font-weight: var(--weight-semibold);
+  color: var(--text);
+}
+
+.review-scope-pill {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px 8px;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-idea-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+}
+
+.review-idea-reason {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.review-idea-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.review-idea-added {
+  font-size: 12px;
+  font-weight: var(--weight-semibold);
+  color: var(--green);
+}
+
+/* ============================================================================
    14. Consolidated Reduced Motion Overrides
    ============================================================================ */
 

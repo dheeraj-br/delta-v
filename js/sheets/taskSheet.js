@@ -5,6 +5,7 @@
  * parent/subtask schedule validation.
  */
 
+import { draftTaskWithGemini, hasGeminiApiKey } from "../ai.js";
 import {
   DESC_MAX,
   NAME_MAX,
@@ -14,9 +15,11 @@ import {
   canAddToCategory,
   createSubtask,
   createTask,
+  getActiveWorkspaceId,
   getCategoryById,
   getSubtaskById,
   getTaskById,
+  getWorkspaceById,
   isReorderMode,
   resolveCategoryId,
   updateSubtask,
@@ -34,6 +37,7 @@ import {
   validateStartEnd,
   validateSubtaskAgainstParent,
 } from "../utils.js";
+import { openGeminiApiKeySheet } from "./aiKeySheet.js";
 import { openCategoryManager, renderCategoryChips } from "./categorySheet.js";
 import { openTextPopoutSheet, toast } from "./modalSheets.js";
 import { openDateTimePicker } from "./pickerSheet.js";
@@ -44,10 +48,17 @@ import {
   openTray,
 } from "./trayManager.js";
 
+const SPARKLE_ICON =
+  '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>';
+
 /** Mode-specific UI copy and behavior flags for the shared task/subtask form tray. */
 const MODE_CONFIG = {
   "add-task": {
     sheetTitle: "New task",
+    describeLabel: "Describe task",
+    describePopoutTitle: "Describe task",
+    describePromptPlaceholder:
+      "Describe what you want to do (Gemini will fill Title & Description)…",
     saveLabel: "Add",
     nameLabel: "Task name",
     namePlaceholder: "Tap to enter task name…",
@@ -56,10 +67,15 @@ const MODE_CONFIG = {
     descPlaceholder: "Tap to add description…",
     descPopoutPlaceholder: "Optional description…",
     isSub: false,
+    isAdd: true,
     successMsg: "Task added",
   },
   "add-sub": {
     sheetTitle: "New subtask",
+    describeLabel: "Describe subtask",
+    describePopoutTitle: "Describe subtask",
+    describePromptPlaceholder:
+      "Describe this subtask (Gemini will fill Title & Description)…",
     saveLabel: "Add",
     nameLabel: "Subtask name",
     namePlaceholder: "Tap to enter subtask name…",
@@ -68,6 +84,7 @@ const MODE_CONFIG = {
     descPlaceholder: "Tap to add description…",
     descPopoutPlaceholder: "Optional description…",
     isSub: true,
+    isAdd: true,
     successMsg: "Subtask added",
   },
   "edit-task": {
@@ -80,6 +97,7 @@ const MODE_CONFIG = {
     descPlaceholder: "Tap to add description…",
     descPopoutPlaceholder: "Add description…",
     isSub: false,
+    isAdd: false,
     successMsg: "Task updated",
   },
   "edit-sub": {
@@ -92,6 +110,7 @@ const MODE_CONFIG = {
     descPlaceholder: "Tap to add description…",
     descPopoutPlaceholder: "Add description…",
     isSub: true,
+    isAdd: false,
     successMsg: "Subtask updated",
   },
 };
@@ -106,10 +125,16 @@ let formState = {
   startDue: "",
   endDue: "",
   categoryId: UNCATEGORIZED_ID,
+  onCreated: null,
+  onClose: null,
 };
 
 let onDataChangedCallback = null;
 let submitLocked = false;
+let isDrafting = false;
+let draftAbortController = null;
+let draftRequestSeq = 0;
+let createdInActiveSheet = false;
 
 /** Update a schedule trigger button's display label and muted empty styling. */
 function setPickerText(textId, valueStr) {
@@ -167,16 +192,140 @@ function syncTaskCategoryChips() {
   );
 }
 
+/** Sync `#itemFormSheet` header (Describe button on add modes vs title on edit) and loading state. */
+function syncItemFormHeaderUI() {
+  const cfg = MODE_CONFIG[formState.mode];
+  const titleEl = $("itemFormSheetTitle");
+  const describeBtn = $("itemFormDescribeBtn");
+  const saveBtn = $("saveItemFormBtn");
+
+  if (!cfg) return;
+
+  if (titleEl) {
+    titleEl.textContent = cfg.sheetTitle;
+    titleEl.classList.toggle("hidden", Boolean(cfg.isAdd));
+  }
+
+  if (describeBtn) {
+    describeBtn.classList.toggle("hidden", !cfg.isAdd);
+    if (cfg.isAdd) {
+      describeBtn.disabled = isDrafting;
+      describeBtn.classList.toggle("is-loading", isDrafting);
+      const label = isDrafting ? "Drafting…" : cfg.describeLabel;
+      describeBtn.innerHTML = `${SPARKLE_ICON}<span>${label}</span>`;
+      describeBtn.setAttribute(
+        "aria-label",
+        isDrafting ? "Drafting task with Gemini" : cfg.describeLabel,
+      );
+    }
+  }
+
+  if (saveBtn) {
+    saveBtn.disabled = isDrafting;
+  }
+}
+
+/** Cancel any in-flight Gemini task draft and reset loading flags. */
+function cancelPendingTaskDraft() {
+  draftRequestSeq += 1;
+  if (draftAbortController) {
+    draftAbortController.abort();
+    draftAbortController = null;
+  }
+  isDrafting = false;
+  syncItemFormHeaderUI();
+}
+
+/** Open the `#textPopoutSheet` prompt to describe a task or subtask for Gemini. */
+function openDescribeTaskPrompt() {
+  const cfg = MODE_CONFIG[formState.mode];
+  if (!cfg?.isAdd || isDrafting) return;
+
+  openTextPopoutSheet({
+    title: cfg.describePopoutTitle,
+    label: "Describe what you want to get done",
+    value: "",
+    placeholder: cfg.describePromptPlaceholder,
+    max: DESC_MAX,
+    multiline: true,
+    required: true,
+    emptyMsg: "Describe the task first",
+    doneLabel: "Generate",
+    onApply: (promptText) => {
+      void runTaskDraft(promptText);
+    },
+  });
+}
+
+/** Request a Gemini title + description draft and fill `#itemFormSheet` without touching Category. */
+async function runTaskDraft(promptText) {
+  const cfg = MODE_CONFIG[formState.mode];
+  if (!cfg?.isAdd) return;
+
+  cancelPendingTaskDraft();
+  const reqSeq = ++draftRequestSeq;
+  const controller = new AbortController();
+  draftAbortController = controller;
+  isDrafting = true;
+  syncItemFormHeaderUI();
+
+  const activeWsId = getActiveWorkspaceId();
+  const activeWs = activeWsId ? getWorkspaceById(activeWsId) : null;
+  const scopeName = activeWs ? `Workspace: ${activeWs.name}` : "Main list";
+  const parentTask = cfg.isSub ? getTaskById(formState.taskId) : null;
+
+  try {
+    const draft = await draftTaskWithGemini({
+      prompt: promptText,
+      isSubtask: cfg.isSub,
+      scopeName,
+      parentTask,
+      signal: controller.signal,
+    });
+    if (reqSeq !== draftRequestSeq || !isTrayOpen("itemFormSheet")) return;
+
+    formState.title = draft.title;
+    formState.description = draft.description;
+    setFieldPreview(
+      "itemFormTitlePreview",
+      "itemFormTitleCount",
+      formState.title,
+      cfg.namePlaceholder,
+      NAME_MAX,
+    );
+    setFieldPreview(
+      "itemFormDescPreview",
+      "itemFormDescCount",
+      formState.description,
+      cfg.descPlaceholder,
+      DESC_MAX,
+    );
+    toast("Title & description filled");
+  } catch (err) {
+    if (err?.name === "AbortError" || reqSeq !== draftRequestSeq) return;
+    toast(err?.message || "Could not draft task");
+  } finally {
+    if (reqSeq === draftRequestSeq) {
+      draftAbortController = null;
+      isDrafting = false;
+      syncItemFormHeaderUI();
+    }
+  }
+}
+
 /** Populate `#itemFormSheet` headers, fields, and controls from `formState` and open it. */
 function openItemForm() {
   const cfg = MODE_CONFIG[formState.mode];
   const sheetDialog = $("itemFormSheet").querySelector(".sheet");
 
-  $("itemFormSheetTitle").textContent = cfg.sheetTitle;
+  cancelPendingTaskDraft();
+  createdInActiveSheet = false;
+
   sheetDialog.setAttribute("aria-label", cfg.sheetTitle);
   $("saveItemFormBtn").textContent = cfg.saveLabel;
   $("itemFormTitleLabel").textContent = cfg.nameLabel;
   $("itemFormCategoryRow").classList.toggle("hidden", cfg.isSub);
+  syncItemFormHeaderUI();
 
   setFieldPreview(
     "itemFormTitlePreview",
@@ -195,7 +344,17 @@ function openItemForm() {
     DESC_MAX,
   );
 
-  openTray("itemFormSheet");
+  openTray("itemFormSheet", {
+    onClose: () => {
+      cancelPendingTaskDraft();
+      const closeCb = formState.onClose;
+      const didCreate = createdInActiveSheet;
+      formState.onCreated = null;
+      formState.onClose = null;
+      createdInActiveSheet = false;
+      closeCb?.({ created: didCreate });
+    },
+  });
   syncTaskCategoryChips();
 }
 
@@ -256,17 +415,19 @@ function bindScheduleTrigger(btnId, textId, pickerTitle, field) {
   });
 }
 
-/** Initialize and open the form tray to add a new main task. */
-export function openAddTaskSheet() {
+/** Initialize and open the form tray to add a new main task (with optional prefill). */
+export function openAddTaskSheet(prefill = null) {
   formState = {
     mode: "add-task",
     taskId: "",
     subId: "",
-    title: "",
-    description: "",
+    title: normalizeSingleLine(prefill?.title, NAME_MAX),
+    description: normalizeMultiline(prefill?.description, DESC_MAX),
     startDue: "",
     endDue: "",
-    categoryId: UNCATEGORIZED_ID,
+    categoryId: prefill?.categoryId || UNCATEGORIZED_ID,
+    onCreated: typeof prefill?.onCreated === "function" ? prefill.onCreated : null,
+    onClose: typeof prefill?.onClose === "function" ? prefill.onClose : null,
   };
   openItemForm();
 }
@@ -298,6 +459,8 @@ export function openAddSubtaskSheet(parentId) {
     startDue: "",
     endDue: "",
     categoryId: "",
+    onCreated: null,
+    onClose: null,
   };
   openItemForm();
 }
@@ -328,6 +491,8 @@ export function openEditSheet({ kind, taskId, subId = null }) {
       startDue: sub.startDue || "",
       endDue: sub.endDue || "",
       categoryId: "",
+      onCreated: null,
+      onClose: null,
     };
     openItemForm();
     return true;
@@ -349,6 +514,8 @@ export function openEditSheet({ kind, taskId, subId = null }) {
     startDue: task.startDue || "",
     endDue: task.endDue || "",
     categoryId: task.categoryId || resolveCategoryId(task.category),
+    onCreated: null,
+    onClose: null,
   };
   openItemForm();
   return true;
@@ -429,10 +596,26 @@ function checkFormPreconditions() {
   return { ok: true };
 }
 
-/** Bind events on `#itemFormSheet` (popout triggers, schedule pickers, close, and submit). */
+/** Bind events on `#itemFormSheet` (popout triggers, Gemini describe, schedule pickers, close, submit). */
 export function initTaskSheets(onDataChanged) {
   onDataChangedCallback = onDataChanged;
   bindTrayClose("itemFormSheet", "closeItemFormSheet");
+
+  $("itemFormDescribeBtn")?.addEventListener("click", () => {
+    const cfg = MODE_CONFIG[formState.mode];
+    if (!cfg?.isAdd || isDrafting) return;
+    if (!hasGeminiApiKey()) {
+      openGeminiApiKeySheet({
+        onSaved: ({ hasKey }) => {
+          if (hasKey && isTrayOpen("itemFormSheet") && MODE_CONFIG[formState.mode]?.isAdd) {
+            openDescribeTaskPrompt();
+          }
+        },
+      });
+      return;
+    }
+    openDescribeTaskPrompt();
+  });
 
   $("itemFormTitleBtn").addEventListener("click", () => {
     const cfg = MODE_CONFIG[formState.mode];
@@ -485,7 +668,7 @@ export function initTaskSheets(onDataChanged) {
   bindScheduleTrigger("itemFormEndBtn", "itemFormEndText", "Ends", "endDue");
 
   $("saveItemFormBtn").addEventListener("click", () => {
-    if (submitLocked) return;
+    if (submitLocked || isDrafting) return;
 
     const pre = checkFormPreconditions();
     if (!pre.ok) {
@@ -525,7 +708,10 @@ export function initTaskSheets(onDataChanged) {
       return;
     }
 
+    createdInActiveSheet = true;
+    const onCreated = formState.onCreated;
     closeTray("itemFormSheet");
+    onCreated?.(res.task || res.sub || null);
     onDataChangedCallback?.();
     toast(cfg.successMsg);
   });
