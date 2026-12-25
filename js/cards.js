@@ -45,6 +45,22 @@ export function formatHistoryDateLabel(dayStr) {
   });
 }
 
+/** Render the shared inner title, done badge, and optional description for a card row. */
+function renderCardInnerHTML(card) {
+  const done = Boolean(card.completed);
+  const desc = card.description
+    ? `<p class="cards-item-desc">${esc(card.description)}</p>`
+    : "";
+  const doneBadge = done
+    ? '<span class="cards-item-done-badge">Done</span>'
+    : "";
+  return `<div class="cards-item-head">
+    <span class="cards-item-title">${esc(card.title)}</span>
+    ${doneBadge}
+  </div>
+  ${desc}`;
+}
+
 /** Build the Overview cards list HTML matching the minimalist OLED card design. */
 export function buildCardsOverviewHTML(cards) {
   if (!Array.isArray(cards) || cards.length === 0) {
@@ -57,12 +73,6 @@ export function buildCardsOverviewHTML(cards) {
   return `<div class="cards-list">${cards
     .map((card) => {
       const done = Boolean(card.completed);
-      const desc = card.description
-        ? `<p class="cards-item-desc">${esc(card.description)}</p>`
-        : "";
-      const doneBadge = done
-        ? '<span class="cards-item-done-badge">Done</span>'
-        : "";
       return `<article
         class="cards-item${done ? " is-completed" : ""}"
         data-card-id="${esc(card.id)}"
@@ -70,11 +80,7 @@ export function buildCardsOverviewHTML(cards) {
         tabindex="0"
         aria-label="${esc(`${card.title}${done ? ", done" : ""}`)}"
       >
-        <div class="cards-item-head">
-          <span class="cards-item-title">${esc(card.title)}</span>
-          ${doneBadge}
-        </div>
-        ${desc}
+        ${renderCardInnerHTML(card)}
       </article>`;
     })
     .join("")}</div>`;
@@ -105,18 +111,8 @@ export function buildCardsHistoryHTML(history, now = new Date()) {
       const rowsHtml = (entry.cards || [])
         .map((card) => {
           const isDone = Boolean(card.completed);
-          const desc = card.description
-            ? `<p class="cards-item-desc">${esc(card.description)}</p>`
-            : "";
-          const badge = isDone
-            ? '<span class="cards-item-done-badge">Done</span>'
-            : "";
           return `<div class="cards-history-card${isDone ? " is-completed" : ""}">
-            <div class="cards-item-head">
-              <span class="cards-item-title">${esc(card.title)}</span>
-              ${badge}
-            </div>
-            ${desc}
+            ${renderCardInnerHTML(card)}
           </div>`;
         })
         .join("");

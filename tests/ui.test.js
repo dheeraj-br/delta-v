@@ -434,6 +434,25 @@ test("all top-level view sections start hidden and .app avoids redundant bottom 
   assert.doesNotMatch(sheetBlock, /max-width:\s*430px/);
   assert.match(css, /@media\s*\(hover:\s*hover\)/);
   assert.match(css, /\.sheet-menu-item:focus-visible\s*\{[^}]*outline-offset:\s*-2px/);
+
+  // Unified OLED pure black + ambient glow + Inter font + consolidated reduced-motion rules.
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(rootDir, "manifest.webmanifest"), "utf8"),
+  );
+  assert.equal(manifest.background_color, "#000000");
+  assert.equal(manifest.theme_color, "#000000");
+  assert.match(html, /meta\s+name="theme-color"\s+content="#000000"/i);
+  assert.match(html, /family=Inter:wght@400;500;600;700;800/);
+
+  const rootBlock = css.match(/:root\s*\{[\s\S]*?\}/)?.[0] || "";
+  assert.match(rootBlock, /--bg:\s*#000000/);
+  assert.match(rootBlock, /--ambient-glow:\s*radial-gradient/);
+  assert.match(rootBlock, /--font-sans:\s*"Inter"/);
+  assert.match(appBlock, /background-color:\s*var\(--bg\)/);
+  assert.match(appBlock, /background-image:\s*var\(--ambient-glow\)/);
+
+  const reducedMotionBlocks = css.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)/g) || [];
+  assert.equal(reducedMotionBlocks.length, 1);
 });
 
 test("detailView places status badge button next to detailMenuBtn and style.css defines exact status colors and empty pill", () => {

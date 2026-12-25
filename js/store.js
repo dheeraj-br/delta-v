@@ -418,7 +418,7 @@ function restoreWorkspacesSnapshot(jsonStr) {
 }
 
 /** Validate a YYYY-MM-DD local calendar day key. */
-function isValidHabitDateKey(key) {
+function isValidCalendarDayKey(key) {
   return (
     typeof key === "string" &&
     /^\d{4}-\d{2}-\d{2}$/.test(key) &&
@@ -438,7 +438,7 @@ function normalizeHabitDoneMap(rawDone) {
   }
   const clean = {};
   for (const [key, val] of Object.entries(rawDone)) {
-    if (!isValidHabitDateKey(key)) continue;
+    if (!isValidCalendarDayKey(key)) continue;
     const status = normalizeHabitStatus(val);
     if (status) clean[key] = status;
   }
@@ -543,7 +543,7 @@ function cloneCard(card) {
 function normalizeCardHistoryEntry(raw, seenDates) {
   if (!raw || typeof raw !== "object") return null;
   const date = typeof raw.date === "string" ? raw.date.trim() : "";
-  if (!isValidHabitDateKey(date) || seenDates.has(date)) return null;
+  if (!isValidCalendarDayKey(date) || seenDates.has(date)) return null;
 
   const cardIds = new Set();
   const cards = Array.isArray(raw.cards)
@@ -589,7 +589,7 @@ function normalizeCardsState(raw) {
 
   const rawDate =
     typeof parsed.activeDate === "string" ? parsed.activeDate.trim() : "";
-  const activeDate = isValidHabitDateKey(rawDate) ? rawDate : "";
+  const activeDate = isValidCalendarDayKey(rawDate) ? rawDate : "";
 
   return {
     activeDate: cards.length > 0 ? activeDate : "",
@@ -2471,10 +2471,10 @@ export function cycleHabitDayStatus(
   dateKey,
   todayKey = toDayStr(Date.now()),
 ) {
-  if (!isValidHabitDateKey(dateKey)) {
+  if (!isValidCalendarDayKey(dateKey)) {
     return { ok: false, error: "Invalid habit date" };
   }
-  if (isValidHabitDateKey(todayKey) && dateKey > todayKey) {
+  if (isValidCalendarDayKey(todayKey) && dateKey > todayKey) {
     return { ok: false, error: "Cannot mark future dates" };
   }
   return commitHabitsMutation(() => {
@@ -2573,7 +2573,7 @@ export function reorderCountdowns(orderedCountdownIds) {
 
 /** Archive `activeDate`'s cards into history and reset `completed` flags when `activeDate < todayKey`. */
 function rolloverStaleCardsInState(state, todayKey) {
-  if (!isValidHabitDateKey(todayKey)) {
+  if (!isValidCalendarDayKey(todayKey)) {
     return { rolledOver: false, changed: false, previousDate: "" };
   }
 

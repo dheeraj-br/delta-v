@@ -2,7 +2,7 @@ Vibe coded with Gemini Hydrogen
 
 # delta-v Developer & Maintenance Guide
 
-delta-v is a zero-dependency, offline-capable Progressive Web App (PWA) for managing categorized tasks, subtasks, segregated workspaces, habit chains, countdown timers, completion analytics, and Memento mori life timelines. It runs directly in modern browsers using native ES modules, CSS custom properties, `localStorage`, and a network-first Service Worker.
+delta-v is a zero-dependency, offline-capable Progressive Web App (PWA) for managing categorized tasks, subtasks, segregated workspaces, daily routine cards, habit chains, countdown timers, completion analytics, and Memento mori life timelines. It runs directly in modern browsers using native ES modules, CSS custom properties, `localStorage`, and a network-first Service Worker.
 
 ---
 
@@ -23,8 +23,8 @@ delta-v is a zero-dependency, offline-capable Progressive Web App (PWA) for mana
 
 ```text
 todo/
-├── index.html                  # App shell, 8 views, and 11 shared top-down modal trays
-├── style.css                   # Design tokens, responsive shell, views, and sheets
+├── index.html                  # App shell, views, and shared top-down modal trays
+├── style.css                   # OLED design tokens, responsive shell, views, and sheets
 ├── script.js                   # ES module bootstrap entry point (calls startApp)
 ├── sw.js                       # Service Worker (app shell precache + network-first fetch)
 ├── manifest.webmanifest        # PWA install metadata and icon declarations
@@ -36,6 +36,7 @@ todo/
 │   ├── icon-512.png
 │   └── logo.png
 ├── tests/                      # Built-in Node test suite (`node --test`)
+│   ├── cards.test.js           # Routine cards CRUD, midnight rollover, history, and UI tests
 │   ├── countdowns.test.js      # Bidirectional countdown math, markup, and sheet tests
 │   ├── habits.test.js          # Habit grid math, streaks, rendering, and tap handling
 │   ├── memento.test.js         # Memento mori scales, omen sequence, and header tests
@@ -50,6 +51,7 @@ todo/
     ├── store.js                # In-memory state, invariants, and localStorage persistence
     ├── renderer.js             # Pure HTML template renderer for lists (tasks/workspaces/habits)
     ├── dragManager.js          # Pointer drag-and-drop & keyboard reorder controllers
+    ├── cards.js                # Routine cards overview, focus mode, history & midnight rollover
     ├── countdowns.js           # Bidirectional countdowns view & 1s ticker lifecycle
     ├── habits.js               # Dedicated habit chain month/week tracker & midnight rollover
     ├── memento.js              # Memento mori timeline cards, presets, and minute clock
@@ -61,6 +63,7 @@ todo/
         ├── pickerSheet.js      # Scroll-snap 181-day date & 12-hour time picker tray
         ├── categorySheet.js    # Category chips & Category Manager tray
         ├── taskSheet.js        # Unified Add/Edit Task & Subtask controller (#itemFormSheet)
+        ├── cardSheet.js        # Add/Edit Routine Card form controller (#cardFormSheet)
         ├── countdownSheet.js   # Add/Edit Countdown form controller (#countdownFormSheet)
         ├── habitSheet.js       # Add/Rename Habit Chain popout controllers
         └── workspaceSheet.js   # Add/Rename Workspace popout controllers
@@ -73,7 +76,7 @@ The codebase enforces a strict acyclic top-down dependency graph:
 ```mermaid
 flowchart TD
   Index["index.html + script.js"] --> App["js/app.js"]
-  App --> Views["countdowns / habits / memento / stats"]
+  App --> Views["cards / countdowns / habits / memento / stats"]
   App --> Drag["js/dragManager.js"]
   App --> Renderer["js/renderer.js"]
   App --> Sheets["js/sheets/*"]
@@ -118,6 +121,7 @@ flowchart TD
 | `delta-v-memento-config` | `MEMENTO_CONFIG_STORAGE_KEY` | JSON `MementoConfig` | `{ birthYear: 1996, lifeExpectancy: 80 }` |
 | `delta-v-habits` | `HABITS_STORAGE_KEY` | JSON array of `Habit` | `[]` |
 | `delta-v-countdowns` | `COUNTDOWNS_STORAGE_KEY` | JSON array of `Countdown` | `[]` |
+| `delta-v-cards` | `CARDS_STORAGE_KEY` | JSON `CardsState` (`activeDate`, `cards`, `history`) | `{ activeDate: "", cards: [], history: [] }` |
 
 The home menu displays an approximate UTF-16 byte footprint across all `STORAGE_KEYS` and can export or restore a versioned JSON backup (`formatVersion: 1`). Import validates the payload, normalizes every entity, and rolls back both `localStorage` and in-memory state if any key fails to persist.
 
@@ -213,6 +217,26 @@ interface MementoConfig {
   birthYear: number;
   lifeExpectancy: number;
 }
+
+interface Card {
+  id: string;
+  title: string;       // Single-line, trimmed, max NAME_MAX (150)
+  description: string; // Multiline, trimmed, max DESC_MAX (1000)
+  completed: boolean;
+}
+
+interface CardHistoryEntry {
+  date: string;        // Local "YYYY-MM-DD"
+  cards: Card[];
+  doneCount: number;
+  totalCount: number;
+}
+
+interface CardsState {
+  activeDate: string;  // Local "YYYY-MM-DD" or ""
+  cards: Card[];
+  history: CardHistoryEntry[];
+}
 ```
 
 ### Boot Normalization & Atomic Writes (`js/store.js`)
@@ -251,6 +275,7 @@ All top-level `<section>` views in `index.html` start with `class="hidden"` so t
 - `#ws=<workspaceId>` (plus legacy `#workspace=` / `#ws-stats=`) → Workspace task list (`#listView` in workspace scope)
 - `#ws-task=<wsId>/<taskId>` / `#ws-sub=<wsId>/<taskId>/<subId>` → Workspace task/subtask detail (`#detailView`)
 - `#habits` / `#habit=<habitId>` → Habit chains list (`#habitsView`) and dedicated tracker (`#habitDetailView`)
+- `#cards` / `#cards-focus=<cardId>` / `#cards-history` → Routine cards overview (`#cardsView`), focus mode, and archived midnight history (`#cardsHistoryView`)
 - `#countdowns` → Countdowns view (`#countdownsView`)
 - `#memento-mori` → Memento mori view (`#mementoView`)
 - `#stats` → Todo list completion stats view (`#statsView`)
@@ -264,7 +289,7 @@ Invalid, malformed (`URIError`), or stale IDs fall back cleanly to their parent 
 - `initViewportKeyboardHandler()` tracks `window.visualViewport` (`--vv-height`, `--vv-offset-top`) so sheets and the centered `.toast` stay aligned above mobile virtual keyboards.
 
 ### Utility Views & Shared Trays
-- **Main Menu (`#appMenuSheet`):** Directly houses icon-prefixed links to Habit chains, Countdowns, Todo list stats, Workspaces, and Memento mori alongside Export app data, Import backup, and the App data storage indicator, while `#listView`'s header provides direct `+` (Add task), Reorder layout toggle, and `⋮` Menu access (plus `← Back`, Rename, and Delete in workspace scope).
+- **Main Menu (`#appMenuSheet`):** Directly houses icon-prefixed links to Cards, Habit chains, Countdowns, Todo list stats, Workspaces, and Memento mori alongside Export app data, Import backup, and the App data storage indicator, while `#listView`'s header provides direct `+` (Add task), Reorder layout toggle, and `⋮` Menu access (plus `← Back`, Rename, and Delete in workspace scope).
 - **`#itemFormSheet` (`js/sheets/taskSheet.js`):** Single `MODE_CONFIG`-driven tray for `add-task`, `add-sub`, `edit-task`, and `edit-sub`.
 - **`#countdownFormSheet` (`js/sheets/countdownSheet.js`):** Add/edit countdown form using `#textPopoutSheet` for event names and dark-themed `datetime-local` for target date & time.
 - **`#textPopoutSheet` (`js/sheets/modalSheets.js`):** Shared expandable editor for names, descriptions, comments, workspaces, and habit chains.

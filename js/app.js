@@ -932,45 +932,44 @@ function openDetailView(item, { isSub }) {
   window.scrollTo(0, 0);
 }
 
+/** Activate a main-scope top-level view and reset any active task detail state. */
+function enterMainRoute(routeSpec, viewId) {
+  setActiveWorkspace(null);
+  activeRoute = makeRoute(routeSpec);
+  renderDetailContent(null, { resetCollapse: true, resetComposer: true });
+  showView(viewId);
+  window.scrollTo(0, 0);
+}
+
 /** Activate `#archivedCategoriesView` and reset scope to main. */
 function openArchivedCategoriesView() {
-  setActiveWorkspace(null);
-  activeRoute = makeRoute({ type: "archived-categories" });
-  renderDetailContent(null, { resetCollapse: true, resetComposer: true });
+  enterMainRoute({ type: "archived-categories" }, "archivedCategoriesView");
   renderArchivedCategoriesList($("archivedCategoriesList"));
-  showView("archivedCategoriesView");
-  window.scrollTo(0, 0);
 }
 
 /** Activate `#workspacesView` and reset scope to main. */
 function openWorkspacesListView() {
-  setActiveWorkspace(null);
-  activeRoute = makeRoute({ type: "workspaces" });
-  renderDetailContent(null, { resetCollapse: true, resetComposer: true });
-  showView("workspacesView");
+  enterMainRoute({ type: "workspaces" }, "workspacesView");
   renderWorkspaceList($("workspacesList"));
-  window.scrollTo(0, 0);
 }
 
 /** Activate `#archivedWorkspacesView` and reset scope to main. */
 function openArchivedWorkspacesView() {
-  setActiveWorkspace(null);
-  activeRoute = makeRoute({ type: "archived-workspaces" });
-  renderDetailContent(null, { resetCollapse: true, resetComposer: true });
-  showView("archivedWorkspacesView");
+  enterMainRoute({ type: "archived-workspaces" }, "archivedWorkspacesView");
   renderArchivedWorkspaceList($("archivedWorkspacesList"));
-  window.scrollTo(0, 0);
 }
 
 /** Activate `#habitsView` and reset scope to main. */
 function openHabitsListView() {
   deactivateHabitTrackerView();
-  setActiveWorkspace(null);
-  activeRoute = makeRoute({ type: "habits" });
-  renderDetailContent(null, { resetCollapse: true, resetComposer: true });
-  showView("habitsView");
+  enterMainRoute({ type: "habits" }, "habitsView");
   renderHabitList($("habitsList"));
-  window.scrollTo(0, 0);
+}
+
+/** Activate `#cardsView` in overview mode and reset scope to main. */
+function openCardsOverviewView() {
+  enterMainRoute({ type: "cards" }, "cardsView");
+  activateCardsOverviewView();
 }
 
 /** Synchronize DOM views with `location.hash`. */
@@ -998,22 +997,13 @@ function syncRoute() {
   }
 
   if (hash === "#cards") {
-    setActiveWorkspace(null);
-    activeRoute = makeRoute({ type: "cards" });
-    renderDetailContent(null, { resetCollapse: true, resetComposer: true });
-    showView("cardsView");
-    activateCardsOverviewView();
-    window.scrollTo(0, 0);
+    openCardsOverviewView();
     return;
   }
 
   if (hash === "#cards-history") {
-    setActiveWorkspace(null);
-    activeRoute = makeRoute({ type: "cards-history" });
-    renderDetailContent(null, { resetCollapse: true, resetComposer: true });
-    showView("cardsHistoryView");
+    enterMainRoute({ type: "cards-history" }, "cardsHistoryView");
     activateCardsHistoryView();
-    window.scrollTo(0, 0);
     return;
   }
 
@@ -1021,28 +1011,17 @@ function syncRoute() {
     setActiveWorkspace(null);
     const cardId = safeDecodeURIComponent(hash.slice(13));
     if (cardId && activateCardsFocusView(cardId)) {
-      activeRoute = makeRoute({ type: "cards-focus", cardId });
-      renderDetailContent(null, { resetCollapse: true, resetComposer: true });
-      showView("cardsView");
-      window.scrollTo(0, 0);
+      enterMainRoute({ type: "cards-focus", cardId }, "cardsView");
       return;
     }
     history.replaceState(null, "", "#cards");
-    activeRoute = makeRoute({ type: "cards" });
-    renderDetailContent(null, { resetCollapse: true, resetComposer: true });
-    showView("cardsView");
-    activateCardsOverviewView();
-    window.scrollTo(0, 0);
+    openCardsOverviewView();
     return;
   }
 
   if (hash === "#stats") {
-    setActiveWorkspace(null);
-    activeRoute = makeRoute({ type: "stats" });
-    renderDetailContent(null, { resetCollapse: true, resetComposer: true });
-    showView("statsView");
+    enterMainRoute({ type: "stats" }, "statsView");
     activateStatsView();
-    window.scrollTo(0, 0);
     return;
   }
 
@@ -1059,22 +1038,14 @@ function syncRoute() {
   }
 
   if (hash === "#memento-mori") {
-    setActiveWorkspace(null);
-    activeRoute = makeRoute({ type: "memento" });
-    renderDetailContent(null, { resetCollapse: true, resetComposer: true });
-    showView("mementoView");
+    enterMainRoute({ type: "memento" }, "mementoView");
     activateMementoView();
-    window.scrollTo(0, 0);
     return;
   }
 
   if (hash === "#countdowns") {
-    setActiveWorkspace(null);
-    activeRoute = makeRoute({ type: "countdowns" });
-    renderDetailContent(null, { resetCollapse: true, resetComposer: true });
-    showView("countdownsView");
+    enterMainRoute({ type: "countdowns" }, "countdownsView");
     activateCountdownsView();
-    window.scrollTo(0, 0);
     return;
   }
 
@@ -1088,11 +1059,8 @@ function syncRoute() {
     const habitId = safeDecodeURIComponent(hash.slice(7));
     const habit = habitId != null ? getHabitById(habitId) : null;
     if (habit) {
-      activeRoute = makeRoute({ type: "habit", habitId });
-      renderDetailContent(null, { resetCollapse: true, resetComposer: true });
-      showView("habitDetailView");
+      enterMainRoute({ type: "habit", habitId }, "habitDetailView");
       activateHabitTrackerView(habitId);
-      window.scrollTo(0, 0);
       return;
     }
     history.replaceState(null, "", "#habits");
