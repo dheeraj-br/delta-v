@@ -19,12 +19,12 @@ import {
   isCardDoneOnDate,
   toggleCardDone,
 } from "./store.js";
-import { $, esc, toDayStr } from "./utils.js";
+import { $, createAsyncLock, esc, toDayStr } from "./utils.js";
 
 let initialized = false;
 let currentMode = null; // null | "overview" | "focus" | "history"
 let focusedCardId = null;
-let deletingCard = false;
+const runCardDelete = createAsyncLock();
 let midnightTimerId = null;
 
 let callbacks = {
@@ -296,18 +296,15 @@ export function initCardsView({ onNavigate, onCardsChanged } = {}) {
       return;
     }
 
-    let confirmed = false;
-    deletingCard = true;
-    try {
-      confirmed = await askConfirm(`Delete “${card.title}”?`, "Delete card");
-    } finally {
-      deletingCard = false;
-    }
-    if (!confirmed || currentMode !== "focus" || focusedCardId !== targetId) {
-      return;
-    }
+    const res = await runCardDelete(async () => {
+      const confirmed = await askConfirm(`Delete “${card.title}”?`, "Delete card");
+      if (!confirmed || currentMode !== "focus" || focusedCardId !== targetId) {
+        return null;
+      }
+      return deleteCard(targetId);
+    });
+    if (!res) return;
 
-    const res = deleteCard(targetId);
     if (!res.ok) {
       toast(res.error);
       return;

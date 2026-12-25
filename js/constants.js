@@ -1,5 +1,6 @@
 /**
- * Application-wide constants, storage keys, character limits, and palette tokens.
+ * Application-wide constants, storage keys, character limits, Gemini model
+ * definitions, and SVG icon / palette tokens.
  */
 
 export const TASKS_STORAGE_KEY = "delta-v-tasks";
@@ -38,39 +39,65 @@ export const AI_USAGE_STORAGE_KEY = "delta-v-ai-usage";
 export const AI_REVIEW_STORAGE_KEY = "delta-v-ai-review";
 export const AI_QUERY_STORAGE_KEY = "delta-v-ai-query";
 
-/** Default and curated selectable Gemini text models (user chooses one for all AI actions). */
+/** Default and curated selectable Gemini text models (Free tier listed first; Paid tier marked). */
 export const DEFAULT_GEMINI_MODEL = "gemini-helium";
 export const GEMINI_MODEL_OPTIONS = Object.freeze([
   Object.freeze({
     id: "gemini-helium",
-    label: "Gemini Helium (Recommended default)",
-  }),
-  Object.freeze({
-    id: "gemini-4-neon",
-    label: "Gemini 4 Neon",
-  }),
-  Object.freeze({
-    id: "gemini-4-carbon",
-    label: "Gemini 4 Carbon",
+    label: "Gemini Helium (Free · Recommended)",
+    tier: "free",
   }),
   Object.freeze({
     id: "gemini-4-hydrogen",
-    label: "Gemini 4 Hydrogen",
+    label: "Gemini 4 Hydrogen (Free)",
+    tier: "free",
+  }),
+  Object.freeze({
+    id: "gemini-3.8-flash",
+    label: "Gemini 3.8 Flash (Free)",
+    tier: "free",
   }),
   Object.freeze({
     id: "gemini-3.5-flash-lite",
-    label: "Gemini 3.5 Flash-Lite",
+    label: "Gemini 3.5 Flash-Lite (Free)",
+    tier: "free",
   }),
   Object.freeze({
     id: "gemini-3.1-flash-lite",
-    label: "Gemini 3.1 Flash-Lite",
+    label: "Gemini 3.1 Flash-Lite (Free)",
+    tier: "free",
+  }),
+  Object.freeze({
+    id: "gemma-4-31b-it",
+    label: "Gemma 4 31B (Free)",
+    tier: "free",
+  }),
+  Object.freeze({
+    id: "gemma-4-26b-a4b-it",
+    label: "Gemma 4 26B A4B (Free)",
+    tier: "free",
+  }),
+  Object.freeze({
+    id: "gemini-4-neon",
+    label: "Gemini 4 Neon [Paid tier]",
+    tier: "paid",
+  }),
+  Object.freeze({
+    id: "gemini-4-carbon",
+    label: "Gemini 4 Carbon [Paid tier]",
+    tier: "paid",
+  }),
+  Object.freeze({
+    id: "gemini-3.1-pro-preview",
+    label: "Gemini 3.1 Pro Preview [Paid tier]",
+    tier: "paid",
   }),
 ]);
 
 /** Rolling day window used by the Weekly AI Review. */
 export const REVIEW_WINDOW_DAYS = 7;
 
-/** All localStorage keys owned by delta-v. */
+/** All localStorage keys owned by delta-v and included in backups. */
 export const STORAGE_KEYS = [
   TASKS_STORAGE_KEY,
   CATEGORIES_STORAGE_KEY,

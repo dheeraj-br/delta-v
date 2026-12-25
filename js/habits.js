@@ -6,7 +6,7 @@
 import { HABIT_DEFAULT_COLOR } from "./constants.js";
 import { toast } from "./sheets/modalSheets.js";
 import { cycleHabitDayStatus, getHabitById } from "./store.js";
-import { $, esc, normalizeHabitStatus, pad2 } from "./utils.js";
+import { $, esc, normalizeHabitStatus, toDayStr } from "./utils.js";
 
 const MONTH_WEEKDAY_HEADERS = Object.freeze([
   "M",
@@ -28,24 +28,9 @@ const WEEK_DAY_LABELS = Object.freeze([
 ]);
 
 const STATUS_META = Object.freeze({
-  done: Object.freeze({
-    label: "Done",
-    color: null,
-    text: "#020617",
-    border: null,
-  }),
-  skipped: Object.freeze({
-    label: "Skipped",
-    color: "#f59e0b",
-    text: "#020617",
-    border: "#f59e0b",
-  }),
-  wont: Object.freeze({
-    label: "Won't do",
-    color: "#f43f5e",
-    text: "#fff1f2",
-    border: "#f43f5e",
-  }),
+  done: Object.freeze({ label: "Done" }),
+  skipped: Object.freeze({ label: "Skipped" }),
+  wont: Object.freeze({ label: "Won't do" }),
 });
 
 let boundContainer = null;
@@ -56,7 +41,7 @@ let midnightTimerId = null;
 
 /** Format a local Date as `"YYYY-MM-DD"`. */
 export function isoDate(date) {
-  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+  return toDayStr(date.getTime());
 }
 
 /** Return a new local Date shifted by `n` calendar days. */
@@ -146,15 +131,8 @@ export function getMonthStatusCounts(done, anchor = new Date()) {
   };
 }
 
-/** Resolve the active fill color for a habit day status. */
-function getStatusColor(habitColor, status) {
-  if (status === "done") return habitColor;
-  return STATUS_META[status]?.color || null;
-}
-
-/** Compute left and right connector line colors when adjacent active days share the same status. */
-function getAdjacentLinkColors(
-  habitColor,
+/** Compute left and right connector line statuses when adjacent active days share the same status. */
+function getAdjacentLinkStatuses(
   done,
   today,
   prevDate,
@@ -162,8 +140,9 @@ function getAdjacentLinkColors(
   nextDate,
   { minDate = "", twoStateOnly = false } = {},
 ) {
-  const nodeColor = getStatusColor(habitColor, status);
-  if (!nodeColor) return { leftColor: null, rightColor: null };
+  if (!status || !STATUS_META[status]) {
+    return { leftStatus: null, rightStatus: null };
+  }
   const readDayStatus = (dayKey) => {
     if (!dayKey || dayKey > today) return null;
     const st = normalizeNodeStatus(done[dayKey]);
@@ -172,27 +151,15 @@ function getAdjacentLinkColors(
     return st;
   };
   return {
-    leftColor: readDayStatus(prevDate) === status ? nodeColor : null,
-    rightColor: readDayStatus(nextDate) === status ? nodeColor : null,
+    leftStatus: readDayStatus(prevDate) === status ? status : null,
+    rightStatus: readDayStatus(nextDate) === status ? status : null,
   };
 }
 
-/** Build inline fill/border/glow CSS declarations for a styled habit day node. */
-function getNodeInlineStyle(habitColor, status) {
-  if (status === "done") {
-    return `background:${habitColor};color:#020617;border-color:${habitColor};--node-glow:0 6px 18px -6px ${habitColor}99`;
-  }
-  const meta = STATUS_META[status];
-  if (meta) {
-    return `background:${meta.color};color:${meta.text};border-color:${meta.border};--node-glow:0 6px 18px -6px ${meta.color}88`;
-  }
-  return "";
-}
-
 /** Render a horizontal chain link stub connecting adjacent days of matching status. */
-function renderLinkHTML(sideClass, color) {
-  if (!color) return "";
-  return `<span class="habit-link ${sideClass}" style="background:${esc(color)};color:${esc(color)}" aria-hidden="true"></span>`;
+function renderLinkHTML(sideClass, status) {
+  if (!status) return "";
+  return `<span class="habit-link ${sideClass} is-${esc(status)}" aria-hidden="true"></span>`;
 }
 
 /** Render a single calendar day node as an interactive button or read-only badge. */
@@ -205,7 +172,6 @@ function renderDayNodeHTML({
   isPreCreate = false,
   grid,
   sizeClass,
-  habitColor,
   interactive = true,
 }) {
   const label = isFuture
@@ -224,22 +190,17 @@ function renderDayNodeHTML({
         ? `is-${status}`
         : "is-unset";
   const todayClass = isToday ? "is-today" : "";
-  const styleStr =
-    !isFuture && !isPreCreate && status
-      ? getNodeInlineStyle(habitColor, status)
-      : "";
-  const styleAttr = styleStr ? ` style="${esc(styleStr)}"` : "";
   const dayNum = Number(date.slice(-2));
 
   if (!interactive) {
-    return `<span title="${esc(label)}" aria-label="${esc(`${date}: ${label}`)}" class="habit-chain-node is-readonly ${sizeClass} ${statusClass} ${todayClass}"${styleAttr}>${dayNum}</span>`;
+    return `<span title="${esc(label)}" aria-label="${esc(`${date}: ${label}`)}" class="habit-chain-node is-readonly ${sizeClass} ${statusClass} ${todayClass}">${dayNum}</span>`;
   }
 
   const toggleAttrs = isFuture
     ? "disabled"
     : `data-habit-toggle="${esc(habitId)}" data-date="${esc(date)}" data-grid="${esc(grid)}"`;
 
-  return `<button type="button" ${toggleAttrs} title="${esc(label)}" aria-label="${esc(`${date}: ${label}`)}" class="habit-chain-node ${sizeClass} ${statusClass} ${todayClass}"${styleAttr}>${dayNum}</button>`;
+  return `<button type="button" ${toggleAttrs} title="${esc(label)}" aria-label="${esc(`${date}: ${label}`)}" class="habit-chain-node ${sizeClass} ${statusClass} ${todayClass}">${dayNum}</button>`;
 }
 
 /** Resolve day status while honoring future dates, pre-creation neutrality, and mode constraints. */
@@ -259,7 +220,6 @@ function resolveCalendarDayState(done, date, today, { minDate = "", twoStateOnly
 /** Render the Monday-first monthly calendar grid with intra-row chain connectors. */
 function renderMonthGridHTML(item, done, today, anchor, options = {}) {
   const { interactive = true, minDate = "", twoStateOnly = false } = options;
-  const habitColor = item.color || HABIT_DEFAULT_COLOR;
   const headers = MONTH_WEEKDAY_HEADERS.map(
     (name) => `<div class="habit-month-col-head">${name}</div>`,
   ).join("");
@@ -278,8 +238,7 @@ function renderMonthGridHTML(item, done, today, anchor, options = {}) {
       const prevDate = i > 0 && i % 7 !== 0 ? cells[i - 1] : null;
       const nextDate =
         i < cells.length - 1 && i % 7 !== 6 ? cells[i + 1] : null;
-      const { leftColor, rightColor } = getAdjacentLinkColors(
-        habitColor,
+      const { leftStatus, rightStatus } = getAdjacentLinkStatuses(
         done,
         today,
         prevDate,
@@ -289,8 +248,8 @@ function renderMonthGridHTML(item, done, today, anchor, options = {}) {
       );
 
       return `<div class="habit-chain-cell is-month">
-        ${renderLinkHTML("is-left", leftColor)}
-        ${renderLinkHTML("is-right", rightColor)}
+        ${renderLinkHTML("is-left", leftStatus)}
+        ${renderLinkHTML("is-right", rightStatus)}
         ${renderDayNodeHTML({
           habitId: item.id,
           date,
@@ -300,7 +259,6 @@ function renderMonthGridHTML(item, done, today, anchor, options = {}) {
           isPreCreate,
           grid: "month",
           sizeClass: "is-month",
-          habitColor,
           interactive,
         })}
       </div>`;
@@ -313,7 +271,6 @@ function renderMonthGridHTML(item, done, today, anchor, options = {}) {
 /** Render the current Monday–Sunday week strip with horizontal chain connectors. */
 function renderWeekGridHTML(item, done, today, anchor, options = {}) {
   const { interactive = true, minDate = "", twoStateOnly = false } = options;
-  const habitColor = item.color || HABIT_DEFAULT_COLOR;
   const dates = weekDates(anchor);
 
   return `<div class="habit-week-grid">${dates
@@ -326,8 +283,7 @@ function renderWeekGridHTML(item, done, today, anchor, options = {}) {
       );
       const prevDate = i > 0 ? dates[i - 1] : null;
       const nextDate = i < 6 ? dates[i + 1] : null;
-      const { leftColor, rightColor } = getAdjacentLinkColors(
-        habitColor,
+      const { leftStatus, rightStatus } = getAdjacentLinkStatuses(
         done,
         today,
         prevDate,
@@ -339,8 +295,8 @@ function renderWeekGridHTML(item, done, today, anchor, options = {}) {
       return `<div class="habit-week-col">
         <span class="habit-week-col-head">${WEEK_DAY_LABELS[i]}</span>
         <div class="habit-chain-cell is-week">
-          ${renderLinkHTML("is-left", leftColor)}
-          ${renderLinkHTML("is-right", rightColor)}
+          ${renderLinkHTML("is-left", leftStatus)}
+          ${renderLinkHTML("is-right", rightStatus)}
           ${renderDayNodeHTML({
             habitId: item.id,
             date,
@@ -350,7 +306,6 @@ function renderWeekGridHTML(item, done, today, anchor, options = {}) {
             isPreCreate,
             grid: "week",
             sizeClass: "is-week",
-            habitColor,
             interactive,
           })}
         </div>
@@ -370,7 +325,7 @@ function buildTrackerCardHTML(item, anchor = new Date(), options = {}) {
   const habitColor = item.color || HABIT_DEFAULT_COLOR;
   const done = item.done || {};
   const today = isoDate(anchor);
-  const monthLabel = anchor.toLocaleDateString("en-US", {
+  const monthLabel = anchor.toLocaleDateString(undefined, {
     month: "long",
     year: "numeric",
   });
@@ -392,7 +347,7 @@ function buildTrackerCardHTML(item, anchor = new Date(), options = {}) {
             <span class="habit-pill-dot" aria-hidden="true"></span>${counts.done} done
           </span>`;
 
-  return `<section class="habit-tracker-card">
+  return `<section class="habit-tracker-card" style="--habit-accent:${esc(habitColor)}">
     <div class="habit-tracker-layout">
       <div class="habit-tracker-section">
         <div class="habit-surface-panel">
@@ -415,7 +370,7 @@ function buildTrackerCardHTML(item, anchor = new Date(), options = {}) {
         </div>
         <div class="habit-streak-row">
           <span class="habit-streak-pill">
-            <span class="habit-streak-dot" style="background:${esc(habitColor)}" aria-hidden="true"></span>${streak} ${streakLabel}
+            <span class="habit-streak-dot" aria-hidden="true"></span>${streak} ${streakLabel}
           </span>
         </div>
       </div>
@@ -475,14 +430,24 @@ function scheduleMidnightRefresh() {
     0,
     50,
   );
-  const delayMs = Math.max(1000, nextMidnight.getTime() - now.getTime());
-
-  midnightTimerId = setTimeout(() => {
+  const targetMs = nextMidnight.getTime();
+  const arm = () => {
+    if (!activeHabitId) {
+      midnightTimerId = null;
+      return;
+    }
+    const remainingMs = targetMs - Date.now();
+    if (remainingMs > 25) {
+      midnightTimerId = setTimeout(arm, remainingMs);
+      midnightTimerId.unref?.();
+      return;
+    }
     midnightTimerId = null;
-    if (!activeHabitId) return;
     renderActiveHabit(new Date());
     scheduleMidnightRefresh();
-  }, delayMs);
+  };
+
+  midnightTimerId = setTimeout(arm, Math.max(1000, targetMs - now.getTime()));
   midnightTimerId.unref?.();
 }
 
@@ -562,7 +527,7 @@ export function initHabitTrackerView() {
     typeof document.addEventListener === "function"
   ) {
     visibilityBound = true;
-    document.addEventListener("visibilitychange", () => {
+    const syncDayRollover = () => {
       if (document.hidden) {
         clearMidnightTimer();
         return;
@@ -573,7 +538,12 @@ export function initHabitTrackerView() {
         renderActiveHabit(now);
       }
       scheduleMidnightRefresh();
-    });
+    };
+    document.addEventListener("visibilitychange", syncDayRollover);
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      window.addEventListener("focus", syncDayRollover);
+      window.addEventListener("pageshow", syncDayRollover);
+    }
   }
 }
 

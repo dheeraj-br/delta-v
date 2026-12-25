@@ -53,6 +53,20 @@ import {
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
+function readAllCss() {
+  return [
+    "tokens.css",
+    "base.css",
+    "shell.css",
+    "home.css",
+    "lists.css",
+    "views.css",
+    "sheets.css",
+  ]
+    .map((file) => fs.readFileSync(path.join(rootDir, "css", file), "utf8"))
+    .join("\n");
+}
+
 function createMemoryStorage() {
   const map = new Map();
   return {
@@ -410,7 +424,7 @@ test("buildDetailCommentsHTML renders top-level comments and replies newest-firs
 
 test("all top-level view sections start hidden and .app avoids redundant bottom padding", () => {
   const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
-  const css = fs.readFileSync(path.join(rootDir, "style.css"), "utf8");
+  const css = readAllCss();
 
   for (const viewId of [
     "homeView",
@@ -451,22 +465,33 @@ test("all top-level view sections start hidden and .app avoids redundant bottom 
 
   const sheetBlock = css.match(/\.sheet\s*\{[\s\S]*?\}/)?.[0] || "";
   assert.doesNotMatch(sheetBlock, /max-width:\s*430px/);
+  // Narrow mobile-phone frame is enforced on desktop/tablet viewports for both .app and .sheet
+  assert.match(
+    css,
+    /@media\s*\(min-width:\s*520px\)\s*\{[\s\S]*?\.app\s*\{[^}]*max-width:\s*430px/,
+  );
+  assert.match(
+    css,
+    /@media\s*\(min-width:\s*520px\)\s*\{[\s\S]*?\.sheet\s*\{[^}]*max-width:\s*430px/,
+  );
   assert.match(css, /@media\s*\(hover:\s*hover\)/);
   assert.match(css, /\.sheet-menu-item:focus-visible\s*\{[^}]*outline-offset:\s*-2px/);
 
-  // Unified OLED pure black + ambient glow + Inter font + consolidated reduced-motion rules.
+  // Unified OLED pure black + ambient glow + self-hosted Inter font + consolidated reduced-motion rules.
   const manifest = JSON.parse(
     fs.readFileSync(path.join(rootDir, "manifest.webmanifest"), "utf8"),
   );
   assert.equal(manifest.background_color, "#000000");
   assert.equal(manifest.theme_color, "#000000");
   assert.match(html, /meta\s+name="theme-color"\s+content="#000000"/i);
-  assert.match(html, /family=Inter:wght@400;500;600;700;800/);
+  assert.equal(html.includes("fonts.googleapis.com"), false);
+  assert.match(html, /href="\.\/fonts\/inter-latin-wght-normal\.woff2"/);
+  assert.match(css, /@font-face\s*\{[\s\S]*?url\("\.\.\/fonts\/inter-latin-wght-normal\.woff2"\)/);
 
   const rootBlock = css.match(/:root\s*\{[\s\S]*?\}/)?.[0] || "";
   assert.match(rootBlock, /--bg:\s*#000000/);
   assert.match(rootBlock, /--ambient-glow:\s*radial-gradient/);
-  assert.match(rootBlock, /--font-sans:\s*"Inter"/);
+  assert.match(rootBlock, /--font-sans:\s*[\s\S]*?"Inter"/);
   assert.match(appBlock, /background-color:\s*var\(--bg\)/);
   assert.match(appBlock, /background-image:\s*var\(--ambient-glow\)/);
 
@@ -474,9 +499,9 @@ test("all top-level view sections start hidden and .app avoids redundant bottom 
   assert.equal(reducedMotionBlocks.length, 1);
 });
 
-test("detailView places status badge button next to detailMenuBtn and style.css defines exact status colors and empty pill", () => {
+test("detailView places status badge button next to detailMenuBtn and CSS defines exact status colors and empty pill", () => {
   const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
-  const css = fs.readFileSync(path.join(rootDir, "style.css"), "utf8");
+  const css = readAllCss();
 
   const detailStart = html.indexOf('id="detailView"');
   const detailBodyStart = html.indexOf('id="detailBody"', detailStart);
@@ -489,17 +514,17 @@ test("detailView places status badge button next to detailMenuBtn and style.css 
   assert.match(detailHeaderHtml, /id="detailStatusLabel"/);
 
   for (const hex of ["#2563EB", "#FACC15", "#16A34A", "#9CA3AF"]) {
-    assert.ok(css.toUpperCase().includes(hex), `Expected ${hex} in style.css`);
+    assert.ok(css.toUpperCase().includes(hex), `Expected ${hex} in css modules`);
   }
   assert.match(
     css,
-    /\.detail-status-btn\.is-todo,\s*\.task-status-dot\.is-todo\s*\{\s*--status-color:\s*#2563EB;/i,
+    /\.detail-status-btn\.is-todo,\s*\.task-status-dot\.is-todo\s*\{\s*--status-color:\s*var\(--status-todo\);/i,
   );
   assert.match(
     css,
-    /\.detail-status-btn\.is-doing,\s*\.task-status-dot\.is-doing\s*\{\s*--status-color:\s*#FACC15;/i,
+    /\.detail-status-btn\.is-doing,\s*\.task-status-dot\.is-doing\s*\{\s*--status-color:\s*var\(--status-doing\);/i,
   );
-  assert.match(css, /\.due\.is-doing\s*\{\s*color:\s*#FACC15;/i);
+  assert.match(css, /\.due\.is-doing\s*\{\s*color:\s*var\(--status-doing\);/i);
   assert.match(
     css,
     /\.task-status-dot\s*\{[\s\S]*?align-self:\s*center[\s\S]*?width:\s*8px[\s\S]*?height:\s*8px[\s\S]*?border-radius:\s*50%[\s\S]*?background:\s*transparent[\s\S]*?border:\s*1\.5px solid var\(--status-color\)/,
@@ -662,9 +687,12 @@ test("renderDetailTime and renderTaskList reflect auto-added start and end dates
   assert.match(listEl.innerHTML, /class="due is-done"/);
 
   // Detail status click handler updates both detailStatus and detailTime.
-  const appSource = fs.readFileSync(path.join(rootDir, "js", "app.js"), "utf8");
+  const detailViewSource = fs.readFileSync(
+    path.join(rootDir, "js", "app", "detailView.js"),
+    "utf8",
+  );
   assert.match(
-    appSource,
+    detailViewSource,
     /\$\("detailStatusBtn"\)\?\.addEventListener\("click"[\s\S]*?renderDetailStatus\(item\)[\s\S]*?renderDetailTime\(\$\("detailTime"\), item\)/,
   );
 });
@@ -938,7 +966,7 @@ test("Category Manager renders Archive/Edit/Delete icons, disables all for Uncat
 
 test("detailView places prev/next segmented controls in header with finger-friendly touch target and hides group when solo", () => {
   const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
-  const css = fs.readFileSync(path.join(rootDir, "style.css"), "utf8");
+  const css = readAllCss();
 
   assert.equal(html.includes('id="detailNavOverlay"'), false);
 
@@ -1136,9 +1164,12 @@ test("archived categories and archived workspaces render separately and hide arc
   assert.doesNotMatch(archivedCatHeaderHtml, /Archived categories/i);
   assert.ok(archivedCatHeaderHtml.includes('id="archivedCategoriesManageBtn"'));
 
-  const appSource = fs.readFileSync(path.join(rootDir, "js", "app.js"), "utf8");
+  const bindingsSource = fs.readFileSync(
+    path.join(rootDir, "js", "app", "bindings.js"),
+    "utf8",
+  );
   assert.match(
-    appSource,
+    bindingsSource,
     /\$\("archivedCategoriesManageBtn"\)\?\.addEventListener\("click"[\s\S]*?openCategoryManager\(\{\s*onChanged:\s*\(\)\s*=>\s*renderApp\(\),?\s*\}\)/,
   );
 });
@@ -1172,7 +1203,7 @@ test("home tile launcher provides rearrange toggle and gates 2D tile reordering"
   }
 
   // Tiles center icons + labels, App data spans 2 columns, and tiles carry subtle accent glow
-  const css = fs.readFileSync(path.join(rootDir, "style.css"), "utf8");
+  const css = readAllCss();
   const tileBtnBlock = css.match(/^\.home-tile-btn\s*\{[\s\S]*?\}/m)?.[0] || "";
   const tileBlock = css.match(/^\.home-tile\s*\{[\s\S]*?\}/m)?.[0] || "";
   const wideBlock = css.match(/^\.home-tile-wide\s*\{[\s\S]*?\}/m)?.[0] || "";
@@ -1194,17 +1225,7 @@ test("home tile launcher provides rearrange toggle and gates 2D tile reordering"
   const gridListeners = new Map();
   const winListeners = new Map();
 
-  const tiles = DEFAULT_MENU_ITEM_ORDER.map((id, idx) => {
-    const col = idx % 2;
-    const row = Math.floor(idx / 2);
-    const rect = {
-      left: col * 180 + 12,
-      right: col * 180 + 178,
-      top: row * 120 + 60,
-      bottom: row * 120 + 170,
-      width: 166,
-      height: 110,
-    };
+  const tiles = DEFAULT_MENU_ITEM_ORDER.map((id) => {
     const handleClasses = new Set(["drag-handle", "card-drag-handle", "tile-drag-handle"]);
     const tileClasses = new Set(["home-tile"]);
     let tileEl;
@@ -1231,7 +1252,19 @@ test("home tile launcher provides rearrange toggle and gates 2D tile reordering"
         contains: (name) => tileClasses.has(name),
       },
       closest: (sel) => (sel === ".home-tile" ? tileEl : null),
-      getBoundingClientRect: () => rect,
+      getBoundingClientRect: () => {
+        const curIdx = tiles.indexOf(tileEl);
+        const col = curIdx % 2;
+        const row = Math.floor(curIdx / 2);
+        return {
+          left: col * 180 + 12,
+          right: col * 180 + 178,
+          top: row * 120 + 60,
+          bottom: row * 120 + 170,
+          width: 166,
+          height: 110,
+        };
+      },
       handleEl,
     };
     return tileEl;
@@ -1289,6 +1322,10 @@ test("home tile launcher provides rearrange toggle and gates 2D tile reordering"
       homeGridEl,
       () => {
         renderCount += 1;
+        const order = getMenuOrder();
+        tiles.sort(
+          (a, b) => order.indexOf(a.dataset.menuId) - order.indexOf(b.dataset.menuId),
+        );
       },
       () => canRearrange,
     );
@@ -1300,12 +1337,13 @@ test("home tile launcher provides rearrange toggle and gates 2D tile reordering"
 
     // Rearrange on -> keyboard reorder swaps first tile right and persists
     canRearrange = true;
-    dragManager.handleKeyboardReorder(tiles[0].handleEl, 1);
+    const firstTile = tiles[0];
+    dragManager.handleKeyboardReorder(firstTile.handleEl, 1);
     const updatedOrder = getMenuOrder();
     assert.equal(updatedOrder[0], DEFAULT_MENU_ITEM_ORDER[1]);
     assert.equal(updatedOrder[1], DEFAULT_MENU_ITEM_ORDER[0]);
     assert.equal(renderCount, 1);
-    assert.equal(tiles[0].handleEl.focused, true);
+    assert.equal(firstTile.handleEl.focused, true);
 
     // Pointer 2D drag on second row right-column tile moves it into row 0 left slot
     const pointerDown = gridListeners.get("pointerdown");
@@ -1328,6 +1366,15 @@ test("home tile launcher provides rearrange toggle and gates 2D tile reordering"
     });
     winListeners.get("pointerup")?.({ pointerId: 1 });
     assert.equal(getMenuOrder()[0], draggedTile.dataset.menuId);
+
+    // 2D keyboard navigation: ArrowUp / ArrowDown swap across adjacent grid rows
+    const beforeUp = getMenuOrder();
+    const row1Tile = tiles.find((t) => t.dataset.menuId === beforeUp[2]);
+    const row0TileId = beforeUp[0];
+    dragManager.handleKeyboardReorder(row1Tile.handleEl, "ArrowUp");
+    const afterUp = getMenuOrder();
+    assert.equal(afterUp[0], beforeUp[2]);
+    assert.equal(afterUp[2], row0TileId);
   } finally {
     globalThis.document = prevDoc;
     globalThis.window = prevWin;

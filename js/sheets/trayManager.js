@@ -5,7 +5,7 @@
  * virtual keyboard opens.
  */
 
-import { $ } from "../utils.js";
+import { $, getScrollBehavior } from "../utils.js";
 
 /** Ordered stack of open tray descriptors: `{ id, onClose, triggerEl }`. */
 const trayStack = [];
@@ -242,12 +242,12 @@ export function initViewportKeyboardHandler() {
   }
   window.addEventListener("resize", syncViewport);
 
-  // When an input/textarea inside a tray gains focus, scroll it comfortably into view.
+  // When an input, textarea, or select inside a tray gains focus, scroll it into view.
   document.addEventListener("focusin", (e) => {
     const target = e.target;
     if (!(target instanceof HTMLElement)) return;
     if (!target.closest(".sheet")) return;
-    if (!target.matches("input, textarea")) return;
+    if (!target.matches("input, textarea, select")) return;
 
     clearTimeout(focusScrollTimer);
     focusScrollTimer = setTimeout(() => {
@@ -255,7 +255,7 @@ export function initViewportKeyboardHandler() {
         return;
       }
       syncViewport();
-      target.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      target.scrollIntoView({ block: "nearest", behavior: getScrollBehavior() });
     }, 150);
   });
 }

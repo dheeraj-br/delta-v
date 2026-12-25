@@ -1,12 +1,25 @@
 /**
  * Pure utility helpers: DOM lookup, XSS escaping, text normalization,
- * date/time formatting, and parent-subtask schedule validation.
+ * date/time formatting, motion preferences, and schedule validation.
  */
 
 import { NAME_MAX, TASK_STATUS_META } from "./constants.js";
 
 /** Shorthand element lookup by ID. */
 export const $ = (id) => document.getElementById(id);
+
+/** Return true when the user has enabled reduced motion in system/browser settings. */
+export function prefersReducedMotion() {
+  return (
+    typeof window !== "undefined" &&
+    Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches)
+  );
+}
+
+/** Return `"auto"` when reduced motion is preferred, otherwise `"smooth"`. */
+export function getScrollBehavior() {
+  return prefersReducedMotion() ? "auto" : "smooth";
+}
 
 /** Escape untrusted text before inserting into HTML templates. */
 export function esc(value) {
@@ -231,7 +244,13 @@ export function getTaskStatusMeta(rawStatus, rawDone = false) {
 }
 
 /** Format a unit with singular/plural noun and optional secondary unit. */
-function formatUnitPair(primaryVal, primaryUnit, secondaryVal, secondaryUnit, includeZeroSecondary = false) {
+function formatUnitPair(
+  primaryVal,
+  primaryUnit,
+  secondaryVal,
+  secondaryUnit,
+  includeZeroSecondary = false,
+) {
   const primary = `${primaryVal} ${primaryVal === 1 ? primaryUnit : `${primaryUnit}s`}`;
   if (!includeZeroSecondary && !secondaryVal) return primary;
   const secondary = `${secondaryVal} ${secondaryVal === 1 ? secondaryUnit : `${secondaryUnit}s`}`;
@@ -389,4 +408,18 @@ export function validateParentAgainstSubtasks(
   }
 
   return { valid: true, message: "" };
+}
+
+/** Create a single-flight async guard that ignores overlapping invocations until completion. */
+export function createAsyncLock() {
+  let busy = false;
+  return async (fn) => {
+    if (busy) return undefined;
+    busy = true;
+    try {
+      return await fn();
+    } finally {
+      busy = false;
+    }
+  };
 }

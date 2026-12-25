@@ -5,6 +5,7 @@
 
 import {
   buildCompactWeeklyPayload,
+  classifyGeminiModelTier,
   fetchAvailableGeminiModels,
   getAiUsageStats,
   getDailyRequestLimit,
@@ -57,6 +58,7 @@ let onSavedCallback = null;
 let focusTimer = null;
 let dynamicModelOptions = [...GEMINI_MODEL_OPTIONS];
 let sheetController = null;
+const modelSelectorsRegistry = new Set();
 const boundPreviewSheets = new WeakSet();
 const boundPreviewCopyBtns = new WeakSet();
 
@@ -153,12 +155,32 @@ export function createGeminiSettingsController(
     const modelId = normalizeGeminiModelId(selectedModelId);
     const inOptions = dynamicModelOptions.some((m) => m.id === modelId);
 
-    selectEl.innerHTML = `${dynamicModelOptions
-      .map(
-        (opt) =>
-          `<option value="${esc(opt.id)}">${esc(opt.label || opt.id)}</option>`,
-      )
-      .join("")}<option value="${CUSTOM_MODEL_SENTINEL}">Custom model ID…</option>`;
+    const freeOpts = [];
+    const paidOpts = [];
+    const otherOpts = [];
+    for (const opt of dynamicModelOptions) {
+      const tier = opt.tier || classifyGeminiModelTier(opt.id);
+      const optionHtml = `<option value="${esc(opt.id)}">${esc(opt.label || opt.id)}</option>`;
+      if (tier === "paid") paidOpts.push(optionHtml);
+      else if (tier === "free") freeOpts.push(optionHtml);
+      else otherOpts.push(optionHtml);
+    }
+
+    const groups = [];
+    if (freeOpts.length > 0) {
+      groups.push(`<optgroup label="Free tier">${freeOpts.join("")}</optgroup>`);
+    }
+    if (paidOpts.length > 0) {
+      groups.push(`<optgroup label="Paid tier">${paidOpts.join("")}</optgroup>`);
+    }
+    if (otherOpts.length > 0) {
+      groups.push(`<optgroup label="Other models">${otherOpts.join("")}</optgroup>`);
+    }
+    groups.push(
+      `<option value="${CUSTOM_MODEL_SENTINEL}">Custom model ID…</option>`,
+    );
+
+    selectEl.innerHTML = groups.join("");
 
     if (inOptions) {
       selectEl.value = modelId;
@@ -312,7 +334,9 @@ export function createGeminiSettingsController(
           signal: modelAbortController.signal,
         });
         dynamicModelOptions = models;
-        renderModelSelector(currentVal);
+        for (const refreshSelector of modelSelectorsRegistry) {
+          refreshSelector(currentVal);
+        }
         toast(`Loaded ${models.length} models`);
       } catch (err) {
         if (err?.name !== "AbortError") {
@@ -379,6 +403,11 @@ export function createGeminiSettingsController(
     initAiDataPreviewSheet();
   };
 
+  modelSelectorsRegistry.add((preferredId) => {
+    const cur = readSelectedModelFromUI() || preferredId || getSelectedGeminiModel();
+    renderModelSelector(cur);
+  });
+
   return {
     sync,
     refreshUsage: renderUsageSection,
@@ -423,13 +452,6 @@ export function openGeminiApiKeySheet({ onSaved = null } = {}) {
     if (!input || input.closest(".hidden, .tray-occluded")) return;
     input.focus();
   }, 50);
-}
-
-/** Refresh the `#aiUsageSummary` live if the sheet is open. */
-export function refreshAiKeyUsageUI() {
-  const sheet = $("aiKeySheet");
-  if (!sheet || sheet.classList.contains("hidden")) return;
-  sheetController?.refreshUsage();
 }
 
 /** Build formatted and compact JSON representations of the 7-day AI payload. */

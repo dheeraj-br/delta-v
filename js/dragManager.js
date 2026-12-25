@@ -52,6 +52,17 @@ function computeGridInsertIndex(siblings, clientX, clientY) {
   return siblings.length;
 }
 
+/** Return the shared floating drop-indicator element for the current document. */
+function getSharedDropIndicator() {
+  const existing = document.querySelector?.(".drop-indicator");
+  if (existing) return existing;
+  const el = document.createElement("div");
+  el.className = "drop-indicator";
+  el.setAttribute("aria-hidden", "true");
+  document.body?.appendChild(el);
+  return el;
+}
+
 /** Position a single floating drop indicator line above/beside `refEl` or at the end of `container`. */
 function placeIndicator(indicatorEl, container, siblings, index) {
   if (!container) {
@@ -329,10 +340,7 @@ function createDragController({
   let activeDrag = null;
   let lastHighlight = null;
 
-  const indicatorEl = document.createElement("div");
-  indicatorEl.className = "drop-indicator";
-  indicatorEl.setAttribute("aria-hidden", "true");
-  document.body.appendChild(indicatorEl);
+  const indicatorEl = getSharedDropIndicator();
 
   function clearHighlight() {
     if (lastHighlight) {
@@ -537,18 +545,18 @@ function createDragController({
   };
 }
 
-/** Swap `activeId` with its neighbor in `dir` (-1 or 1), persist, re-render, and restore focus. */
-function swapAdjacentIdAndCommit({
+/** Swap `ids[idx]` and `ids[nextIdx]`, commit via `onCommit`, re-render, and restore focus. */
+function swapIdsAtAndCommit({
   ids,
-  activeId,
-  dir,
+  idx,
+  nextIdx,
   onCommit,
   onRender,
   findFocusTarget,
 }) {
-  const idx = ids.indexOf(activeId);
-  const nextIdx = idx + dir;
-  if (idx === -1 || nextIdx < 0 || nextIdx >= ids.length) return;
+  if (idx === -1 || nextIdx < 0 || nextIdx >= ids.length || idx === nextIdx) {
+    return;
+  }
 
   const reordered = [...ids];
   [reordered[idx], reordered[nextIdx]] = [reordered[nextIdx], reordered[idx]];
@@ -561,6 +569,64 @@ function swapAdjacentIdAndCommit({
 
   onRender();
   findFocusTarget()?.focus();
+}
+
+/** Swap `activeId` with its neighbor in `dir` (-1 or 1), persist, re-render, and restore focus. */
+function swapAdjacentIdAndCommit({
+  ids,
+  activeId,
+  dir,
+  onCommit,
+  onRender,
+  findFocusTarget,
+}) {
+  const idx = ids.indexOf(activeId);
+  swapIdsAtAndCommit({
+    ids,
+    idx,
+    nextIdx: idx + dir,
+    onCommit,
+    onRender,
+    findFocusTarget,
+  });
+}
+
+/** Find the target tile index in an adjacent visual row for 2D grid ArrowUp/ArrowDown navigation. */
+function findGridVerticalTargetIdx(siblings, cardEl, stepY) {
+  const activeIdx = siblings.indexOf(cardEl);
+  if (activeIdx === -1) return -1;
+
+  const activeRect = cardEl.getBoundingClientRect?.();
+  if (!activeRect || activeRect.height <= 0) {
+    const fallbackIdx = activeIdx + stepY;
+    return fallbackIdx >= 0 && fallbackIdx < siblings.length ? fallbackIdx : -1;
+  }
+
+  const activeCenterX = activeRect.left + activeRect.width / 2;
+  let bestRowDist = Infinity;
+  let bestXDist = Infinity;
+  let bestIdx = -1;
+
+  for (let i = 0; i < siblings.length; i++) {
+    if (i === activeIdx) continue;
+    const rect = siblings[i].getBoundingClientRect?.();
+    if (!rect || rect.height <= 0) continue;
+
+    const rowDist =
+      stepY < 0 ? activeRect.top - rect.bottom : rect.top - activeRect.bottom;
+    if (rowDist < -4) continue;
+
+    const xDist = Math.abs(rect.left + rect.width / 2 - activeCenterX);
+    if (
+      rowDist < bestRowDist - 4 ||
+      (Math.abs(rowDist - bestRowDist) <= 4 && xDist < bestXDist)
+    ) {
+      bestRowDist = rowDist;
+      bestXDist = xDist;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
 }
 
 /**
@@ -731,8 +797,8 @@ function createCardListDragManager(
     onRender,
   });
 
-  /** Move a card up/down by one slot via keyboard arrow keys. */
-  function handleKeyboardReorder(handle, dir) {
+  /** Move a card via keyboard arrow keys (`-1`/`1` or Arrow key name for 2D grids). */
+  function handleKeyboardReorder(handle, keyOrDir) {
     if (!canDrag() || !handle.classList.contains(handleClass)) return;
     const cardEl = handle.closest(cardSelector);
     if (!cardEl) return;
@@ -740,6 +806,37 @@ function createCardListDragManager(
     const siblings = [...listEl.querySelectorAll(`:scope > ${cardSelector}`)];
     const ids = siblings.map((el) => el.dataset[datasetKey]).filter(Boolean);
     const id = cardEl.dataset[datasetKey];
+    const idx = ids.indexOf(id);
+    if (idx === -1) return;
+
+    const focusSelf = () =>
+      listEl.querySelector(
+        `${cardSelector}[${dataAttr}="${CSS.escape(id)}"] .${handleClass}`,
+      );
+
+    if (isGrid && (keyOrDir === "ArrowUp" || keyOrDir === "ArrowDown")) {
+      const nextIdx = findGridVerticalTargetIdx(
+        siblings,
+        cardEl,
+        keyOrDir === "ArrowUp" ? -1 : 1,
+      );
+      swapIdsAtAndCommit({
+        ids,
+        idx,
+        nextIdx,
+        onCommit: onReorder,
+        onRender,
+        findFocusTarget: focusSelf,
+      });
+      return;
+    }
+
+    const dir =
+      keyOrDir === "ArrowLeft" || keyOrDir === "ArrowUp"
+        ? -1
+        : keyOrDir === "ArrowRight" || keyOrDir === "ArrowDown"
+          ? 1
+          : keyOrDir;
 
     swapAdjacentIdAndCommit({
       ids,
@@ -747,10 +844,7 @@ function createCardListDragManager(
       dir,
       onCommit: onReorder,
       onRender,
-      findFocusTarget: () =>
-        listEl.querySelector(
-          `${cardSelector}[${dataAttr}="${CSS.escape(id)}"] .${handleClass}`,
-        ),
+      findFocusTarget: focusSelf,
     });
   }
 

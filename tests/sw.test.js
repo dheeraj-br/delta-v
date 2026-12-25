@@ -16,7 +16,10 @@ function walkAppFiles(dir, relBase = "") {
     const rel = relBase ? `${relBase}/${entry.name}` : entry.name;
     if (entry.isDirectory()) {
       files.push(...walkAppFiles(full, rel));
-    } else if (/\.(html|css|js|webmanifest)$/.test(entry.name) && entry.name !== "sw.js") {
+    } else if (
+      /\.(html|css|js|webmanifest|woff2)$/.test(entry.name) &&
+      entry.name !== "sw.js"
+    ) {
       files.push(`./${rel}`);
     }
   }

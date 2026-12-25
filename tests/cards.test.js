@@ -265,7 +265,11 @@ test("index.html wires Cards menu option, overview/focus/card-history sections, 
   assert.match(actionsSheet, /id="cardActionHistoryBtn"[\s\S]*?>\s*<span>History<\/span>/);
 
   // Overview cards start from the top (left-aligned) while Focus Mode centers text vertically & horizontally.
-  const css = fs.readFileSync(path.join(rootDir, "style.css"), "utf8");
+  const css = fs
+    .readdirSync(path.join(rootDir, "css"))
+    .filter((f) => f.endsWith(".css"))
+    .map((f) => fs.readFileSync(path.join(rootDir, "css", f), "utf8"))
+    .join("\n");
   const stageBlock = css.match(/\.cards-stage\s*\{[\s\S]*?\}/)?.[0] || "";
   const focusStageBlock = css.match(/\.cards-stage\.is-focus\s*\{[\s\S]*?\}/)?.[0] || "";
   const focusCenterBlock = css.match(/\.cards-focus-center\s*\{[\s\S]*?\}/)?.[0] || "";
@@ -282,7 +286,8 @@ test("index.html wires Cards menu option, overview/focus/card-history sections, 
 
   // Card titles & colors align with main todo page list (.task-title / --text / --text-done)
   const cardTitleBlock = css.match(/^\.cards-item-title\s*\{[\s\S]*?\}/m)?.[0] || "";
-  assert.match(cardTitleBlock, /font-size:\s*20px/);
+  assert.match(css, /--text-2xl:\s*1\.25rem;/);
+  assert.match(cardTitleBlock, /font-size:\s*var\(--text-2xl\)/);
   assert.match(cardTitleBlock, /color:\s*var\(--text\)/);
   assert.match(css, /\.habit-chain-node\.is-readonly/);
   assert.doesNotMatch(css, /#e4e4e7/);

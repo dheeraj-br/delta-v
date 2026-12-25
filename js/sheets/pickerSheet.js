@@ -2,7 +2,7 @@
  * Mobile scroll-snap wheel date & time picker tray.
  */
 
-import { $, esc, formatDayShort, pad2, shiftDay, toDayStr } from "../utils.js";
+import { $, esc, formatDayShort, getScrollBehavior, pad2, shiftDay, toDayStr } from "../utils.js";
 import { bindTrayClose, closeTray, openTray } from "./trayManager.js";
 
 /** Fixed scroll-snap item height in pixels (must match `.wheel-item` in `style.css`). */
@@ -105,7 +105,7 @@ function buildWheelColumn(items, activeIdx, label, cls = "") {
     const idx = clamp(Number(item.dataset.idx));
     pendingIdx = idx;
     setActiveVisual(idx);
-    col.scrollTo({ top: idx * ROW_HEIGHT, behavior: "smooth" });
+    col.scrollTo({ top: idx * ROW_HEIGHT, behavior: getScrollBehavior() });
   });
 
   col.addEventListener("keydown", (e) => {

@@ -1,56 +1,62 @@
-# Delta-V Version 3.5
+# delta-v
 
-**delta-v** is a zero-dependency, offline-capable Progressive Web App (PWA) for managing categorized tasks and subtasks alongside segregated workspaces, habit chains, bidirectional countdowns, completion analytics, and a Memento mori life timeline.
+An offline-first, pure OLED mobile-frame Progressive Web App (PWA) for organizing tasks, workspaces, routine cards, habit chains, countdowns, life-progress timelines, statistics, and optional BYOK Gemini AI task reviews.
 
-## Features
+## Highlights
 
-- **Tasks & Subtasks:** Status cycling (`to-do`, `doing`, `done`, `wont do`), optional start/end schedules with parent-subtask bound validation, collapsible descriptions, and threaded comments/replies with likes.
-- **Categories & Limits:** Custom color-coded categories with optional combined item caps (tasks + subtasks) and a reserved `Uncategorized` fallback.
-- **Reorder Layout Mode:** Pointer drag-and-drop and `ArrowUp`/`ArrowDown` keyboard reordering for categories, tasks, and subtasks—including cross-category moves, task-to-subtask nesting, and subtask promotion.
-- **Workspaces:** Segregated task lists with independent tasks, categories, collapsed states, and reorder mode.
-- **Routine Cards & History:** Minimalist daily card checklist with single-card focus mode (`Previous`/`Next`/`Done`), automatic exact-midnight reset, archived daily history snapshots, and stats integration.
-- **Habit Chains:** Monthly calendar and weekly streak views supporting `done`, `skipped`, and `won't do` states with automatic midnight rollover.
-- **Countdowns:** Live 1-second bidirectional timers classifying upcoming, happening-now, and elapsed events.
-- **Todo List Stats:** Rolling 7-day horizontal bars and interactive monthly SVG column chart comparing planned vs. completed tasks.
-- **Memento Mori:** Live minute-synced day, week, month, year, and life expectancy progress bars with customizable birth year and expectancy.
-- **Offline & Portable:** Local-first persistence in `localStorage`, network-first Service Worker precaching (`sw.js`), and full JSON backup export/import.
+- **Narrow Mobile Frame Everywhere**: Preserves a focused `430px` mobile screen layout centered on tablets and desktops (`>= 520px`), with self-hosted **Inter** variable fonts in `fonts/` for consistent typography online and offline.
+- **Home Tile Launcher (`#`)**: Rearrangeable quick-access tiles persisted via `localStorage`, plus backup export/import and a live storage footprint meter.
+- **To-do List & Segregated Workspaces**: Categories (including duplicate category names resolved by ID, WIP limits, custom colors, and archiving), tasks & subtasks (`to-do` → `doing` → `done` → `wont-do`), due countdowns, collapsible descriptions, drag-and-drop / keyboard reordering, and nested comment/reply threads.
+- **Habit Chains & Routine Cards**: Interactive monthly/weekly habit chain grids (`done` / `skipped` / `wont`), daily reset routine cards with distraction-free Focus Mode, and per-card completion history calendars.
+- **Statistics, Countdowns & Memento Mori**: Daily/weekly/monthly charts over active & archived tasks, live countdown timers, and configurable life-scale progress bars.
+- **BYOK Gemini AI (`Review`, `Ask`, `Describe`)**: Bring your own Gemini API key stored strictly locally in your browser (excluded from JSON backups). Lists curated **Free tier** models first (default `gemini-helium`) and clearly marks **Paid tier** models (`[Paid tier]`) so you can choose either.
 
 ## Project Structure
 
 ```text
-todo/
-├── index.html             # App shell, views, and shared modal trays
-├── style.css              # OLED design tokens, mobile-first layout, and view/sheet styles
-├── script.js              # ES module bootstrap entry point
-├── sw.js                  # Service Worker (app shell precache + network-first fetch)
-├── manifest.webmanifest   # PWA install manifest
-├── README.md              # Project overview and usage
-├── DEVELOPER.md           # Architecture, schemas, invariants, and maintenance guide
-├── images/                # Icons and branding assets
-├── js/                    # Core modules, store, views, and sheets controllers
-└── tests/                 # Built-in Node test suite (`node --test`)
+.
+├── css/                  # Modular stylesheets (tokens, base, shell, home, lists, views, sheets)
+├── fonts/                # Self-hosted Inter variable WOFF2 fonts & license
+├── images/               # App favicon, PWA icons, and brand assets
+├── js/
+│   ├── app/              # Coordinator split: helpers, detailView, router, bindings
+│   ├── sheets/           # Slide-down tray/modal controllers
+│   ├── store/            # State persistence split: state, categories, tasks, workspaces, trackers, backup, reviewSnapshot
+│   ├── ai.js             # Gemini v1 Interactions client, model catalog & tier sorting, usage tracker
+│   ├── app.js            # App bootstrap and detail-view re-exports
+│   ├── cards.js          # Routine Cards overview, focus mode & history
+│   ├── constants.js      # Storage keys, limits, Gemini model lists, icons
+│   ├── countdowns.js     # Countdowns list & live tick formatting
+│   ├── dragManager.js    # Pointer & 1D/2D keyboard reordering controller
+│   ├── habits.js         # Habit chain math & calendar grid renderer
+│   ├── memento.js        # Memento mori life/year/month/week/day progress bars
+│   ├── renderer.js       # List, archived category, workspace & habit HTML builders
+│   ├── review.js         # Review, Ask & inline Model settings UI
+│   ├── stats.js          # SVG daily/weekly/monthly statistics renderer
+│   ├── store.js          # Public store API barrel
+│   └── utils.js          # Pure utilities (escaping, normalization, dates, validation, motion)
+├── tests/                # Node native test runner suite
+├── index.html            # Single-page shell with view sections and tray markup
+├── manifest.webmanifest  # Standalone PWA manifest
+├── script.js             # ES module entrypoint & Service Worker registration
+├── sw.js                 # Network-first caching Service Worker with offline precache
+├── DEVELOPER.md          # Detailed architecture, schemas & routing reference
+└── package.json          # Syntax check & test scripts
 ```
 
-## Running Locally
+## Development & Verification
 
-Serve the directory over HTTP (ES modules and Service Workers require an HTTP origin rather than `file://`):
+This app uses zero build steps and zero runtime dependencies (`ES2022+` modules). Serve it over any local HTTP server (for example `npx serve .` or `python -m http.server`) because browsers require HTTP(S) for ES modules and Service Workers.
 
-```powershell
-# Python 3 static server
-python -m http.server 8080
+Run the full syntax check and test suite using Node 20+:
 
-# or Node
-npx --yes serve .
+```sh
+npm run check
 ```
 
-## Verification
+Individual commands:
 
-```powershell
-# Syntax-check all JavaScript modules
-Get-ChildItem -Path . -Recurse -Include *.js | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
-
-# Run automated test suite
-node --test
+```sh
+npm run check:syntax   # Run `node --check` on every JS file
+npm test               # Execute all tests in `tests/*.test.js`
 ```
-
-For full architecture diagrams, `localStorage` schemas, domain invariants, and CSS conventions, see [DEVELOPER.md](./DEVELOPER.md).

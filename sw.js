@@ -1,11 +1,23 @@
-const CACHE_NAME = "delta-v-43";
+const CACHE_NAME = "delta-v-44";
 const ASSETS = [
   "./",
   "./index.html",
-  "./style.css",
+  "./css/tokens.css",
+  "./css/base.css",
+  "./css/shell.css",
+  "./css/home.css",
+  "./css/lists.css",
+  "./css/views.css",
+  "./css/sheets.css",
+  "./fonts/inter-latin-wght-normal.woff2",
+  "./fonts/inter-latin-ext-wght-normal.woff2",
   "./script.js",
   "./js/ai.js",
   "./js/app.js",
+  "./js/app/bindings.js",
+  "./js/app/detailView.js",
+  "./js/app/helpers.js",
+  "./js/app/router.js",
   "./js/cards.js",
   "./js/constants.js",
   "./js/countdowns.js",
@@ -16,6 +28,13 @@ const ASSETS = [
   "./js/review.js",
   "./js/stats.js",
   "./js/store.js",
+  "./js/store/backup.js",
+  "./js/store/categories.js",
+  "./js/store/reviewSnapshot.js",
+  "./js/store/state.js",
+  "./js/store/tasks.js",
+  "./js/store/trackers.js",
+  "./js/store/workspaces.js",
   "./js/utils.js",
   "./js/sheets/aiKeySheet.js",
   "./js/sheets/cardSheet.js",
@@ -53,9 +72,11 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+        Promise.all(
+          keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)),
+        ),
       )
-      .then(() => self.clients.claim())
+      .then(() => self.clients.claim()),
   );
 });
 
@@ -77,6 +98,6 @@ self.addEventListener("fetch", (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(event.request))
+      .catch(() => caches.match(event.request)),
   );
 });

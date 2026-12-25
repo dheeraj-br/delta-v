@@ -42,7 +42,6 @@ let reviewRequestSeq = 0;
 let queryRequestSeq = 0;
 let lastReviewError = "";
 let lastQueryError = "";
-let pendingQueryQuestion = "";
 let cachedReview = null;
 let cachedQuery = null;
 let modelSettings = null;
@@ -296,11 +295,11 @@ export function buildReviewFeedbackHTML(
     }
     return `${head}
     <div class="review-state-box">
-      <p class="review-state-title">${totalItems > 0 ? "Ready to review or query your week" : "No tasks in the last 7 days yet"}</p>
-      <p class="review-state-sub">${totalItems > 0 ? "Tap Run review for feedback + next-plan ideas, or tap Query to ask anything about your tasks." : "Add a task, run a review for ideas, or tap Query to ask Gemini anything."}</p>
+      <p class="review-state-title">${totalItems > 0 ? "Ready to review or ask about your week" : "No tasks in the last 7 days yet"}</p>
+      <p class="review-state-sub">${totalItems > 0 ? "Tap Run review for feedback + next-plan ideas, or tap Ask to ask anything about your tasks." : "Add a task, run a review for ideas, or tap Ask to ask Gemini anything."}</p>
       <div class="review-state-actions">
         <button class="btn sm primary" type="button" data-review-ui="run">Run review</button>
-        <button class="btn sm" type="button" data-review-ui="query">Query tasks</button>
+        <button class="btn sm" type="button" data-review-ui="ask">Ask tasks</button>
       </div>
     </div>`;
   }
@@ -554,7 +553,6 @@ async function runTaskQuery(question) {
   queryAbortController = controller;
   isRunningQuery = true;
   lastQueryError = "";
-  pendingQueryQuestion = question;
   renderReview();
 
   try {
@@ -566,7 +564,6 @@ async function runTaskQuery(question) {
     });
     if (reqSeq !== queryRequestSeq) return;
     cachedQuery = queryResult;
-    pendingQueryQuestion = "";
     saveCachedReviewQuery(queryResult);
     callbacks.onSettingsChanged();
   } catch (err) {
@@ -657,7 +654,6 @@ export function initReviewView({
         cancelQueryRequest();
         cachedQuery = null;
         lastQueryError = "";
-        pendingQueryQuestion = "";
         saveCachedReviewQuery(null);
         const inputEl = $("reviewAskInput");
         if (inputEl) inputEl.value = "";

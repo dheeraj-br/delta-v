@@ -18,7 +18,8 @@
       href="./images/icon-192.png"
     />
 
-    <!-- iOS Safari standalone support -->
+    <!-- Standalone PWA support (iOS & Chromium) -->
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta
       name="apple-mobile-web-app-status-bar-style"
@@ -29,10 +30,19 @@
 
     <title>delta-v</title>
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
-      rel="stylesheet"
+      rel="preload"
+      href="./fonts/inter-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
     />
-    <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="./css/tokens.css" />
+    <link rel="stylesheet" href="./css/base.css" />
+    <link rel="stylesheet" href="./css/shell.css" />
+    <link rel="stylesheet" href="./css/home.css" />
+    <link rel="stylesheet" href="./css/lists.css" />
+    <link rel="stylesheet" href="./css/views.css" />
+    <link rel="stylesheet" href="./css/sheets.css" />
   </head>
   <body>
     <main class="app">
@@ -67,7 +77,7 @@
         </div>
 
         <div class="home-tiles-grid" id="homeTilesGrid">
-          <div class="home-tile" data-menu-id="todo" style="--tile-accent: #6b8cff">
+          <div class="home-tile" data-menu-id="todo">
             <button class="home-tile-btn" type="button" id="menuTodoBtn">
               <div class="home-tile-top">
                 <span class="home-tile-icon" aria-hidden="true">
@@ -88,7 +98,7 @@
             </button>
           </div>
 
-          <div class="home-tile" data-menu-id="workspaces" style="--tile-accent: #f472b6">
+          <div class="home-tile" data-menu-id="workspaces">
             <button class="home-tile-btn" type="button" id="menuWorkspacesBtn">
               <div class="home-tile-top">
                 <span class="home-tile-icon" aria-hidden="true">
@@ -111,7 +121,7 @@
             </button>
           </div>
 
-          <div class="home-tile" data-menu-id="cards" style="--tile-accent: #e6a45b">
+          <div class="home-tile" data-menu-id="cards">
             <button class="home-tile-btn" type="button" id="menuCardsBtn">
               <div class="home-tile-top">
                 <span class="home-tile-icon" aria-hidden="true">
@@ -132,7 +142,7 @@
             </button>
           </div>
 
-          <div class="home-tile" data-menu-id="habits" style="--tile-accent: #e7ee4a">
+          <div class="home-tile" data-menu-id="habits">
             <button class="home-tile-btn" type="button" id="menuHabitChainsBtn">
               <div class="home-tile-top">
                 <span class="home-tile-icon" aria-hidden="true">
@@ -153,7 +163,7 @@
             </button>
           </div>
 
-          <div class="home-tile" data-menu-id="review" style="--tile-accent: #558bff">
+          <div class="home-tile" data-menu-id="review">
             <button class="home-tile-btn" type="button" id="menuReviewBtn">
               <div class="home-tile-top">
                 <span class="home-tile-icon" aria-hidden="true">
@@ -173,7 +183,7 @@
             </button>
           </div>
 
-          <div class="home-tile" data-menu-id="countdowns" style="--tile-accent: #58b9dc">
+          <div class="home-tile" data-menu-id="countdowns">
             <button class="home-tile-btn" type="button" id="menuCountdownsBtn">
               <div class="home-tile-top">
                 <span class="home-tile-icon" aria-hidden="true">
@@ -195,7 +205,7 @@
             </button>
           </div>
 
-          <div class="home-tile" data-menu-id="stats" style="--tile-accent: #5ed394">
+          <div class="home-tile" data-menu-id="stats">
             <button class="home-tile-btn" type="button" id="menuStatsBtn">
               <div class="home-tile-top">
                 <span class="home-tile-icon" aria-hidden="true">
@@ -215,7 +225,7 @@
             </button>
           </div>
 
-          <div class="home-tile" data-menu-id="memento" style="--tile-accent: #d45cff">
+          <div class="home-tile" data-menu-id="memento">
             <button class="home-tile-btn" type="button" id="menuMementoBtn">
               <div class="home-tile-top">
                 <span class="home-tile-icon" aria-hidden="true">
@@ -238,7 +248,7 @@
             </button>
           </div>
 
-          <div class="home-tile" data-menu-id="ai-key" style="--tile-accent: #47e5b8">
+          <div class="home-tile" data-menu-id="ai-key">
             <button class="home-tile-btn" type="button" id="menuAiKeyBtn">
               <div class="home-tile-top">
                 <span class="home-tile-icon" aria-hidden="true">
@@ -263,7 +273,7 @@
             </button>
           </div>
 
-          <div class="home-tile" data-menu-id="archived-categories" style="--tile-accent: #7765ff">
+          <div class="home-tile" data-menu-id="archived-categories">
             <button class="home-tile-btn" type="button" id="menuArchivedCategoriesBtn">
               <div class="home-tile-top">
                 <span class="home-tile-icon" aria-hidden="true">
@@ -285,7 +295,7 @@
             </button>
           </div>
 
-          <div class="home-tile" data-menu-id="import" style="--tile-accent: #2dd4bf">
+          <div class="home-tile" data-menu-id="import">
             <button class="home-tile-btn" type="button" id="menuImportBtn">
               <div class="home-tile-top">
                 <span class="home-tile-icon" aria-hidden="true">
@@ -307,7 +317,7 @@
             </button>
           </div>
 
-          <div class="home-tile" data-menu-id="export" style="--tile-accent: #fb7185">
+          <div class="home-tile" data-menu-id="export">
             <button class="home-tile-btn" type="button" id="menuExportBtn">
               <div class="home-tile-top">
                 <span class="home-tile-icon" aria-hidden="true">
@@ -329,7 +339,7 @@
             </button>
           </div>
 
-          <div class="home-tile home-tile-wide" data-menu-id="storage" style="--tile-accent: #58b9dc">
+          <div class="home-tile home-tile-wide" data-menu-id="storage">
             <button class="home-tile-btn" type="button" id="menuStorageBtn">
               <div class="home-tile-top">
                 <span class="home-tile-icon" aria-hidden="true">
@@ -492,6 +502,7 @@
           </div>
         </div>
         <div class="list-wrap" id="list"></div>
+        <h1 class="sr-only">Tasks</h1>
       </section>
 
       <!-- Dedicated Inner Detail View -->
@@ -573,6 +584,7 @@
           </div>
         </div>
         <div class="detail-body hidden" id="detailBody">
+          <h1 class="sr-only">Task details</h1>
           <article class="detail-article">
             <h2 class="detail-title" id="detailTitle"></h2>
 
@@ -663,6 +675,7 @@
           </div>
         </div>
         <div class="list-wrap" id="archivedCategoriesList"></div>
+        <h1 class="sr-only">Archived task categories</h1>
       </section>
 
       <!-- Workspaces List View -->
@@ -722,6 +735,7 @@
           </div>
         </div>
         <div class="list-wrap workspace-list" id="workspacesList"></div>
+        <h1 class="sr-only">Workspaces</h1>
       </section>
 
       <!-- Archived Workspaces List View -->
@@ -769,6 +783,7 @@
           </div>
         </div>
         <div class="list-wrap workspace-list" id="habitsList"></div>
+        <h1 class="sr-only">Habit chains</h1>
       </section>
 
       <!-- Dedicated Habit Tracker View -->
@@ -793,6 +808,7 @@
           </div>
         </div>
         <div class="habit-tracker-body" id="habitTrackerContainer"></div>
+        <h1 class="sr-only">Habit chain tracker</h1>
       </section>
 
       <!-- Countdowns View -->
@@ -829,6 +845,7 @@
           </div>
         </div>
         <div class="countdowns-list" id="countdownsList"></div>
+        <h1 class="sr-only">Countdowns</h1>
       </section>
 
       <!-- Memento Mori View -->
@@ -876,6 +893,7 @@
           id="moriTimelines"
           aria-label="Elapsed time scales"
         ></div>
+        <h1 class="sr-only">Memento mori</h1>
       </section>
 
       <!-- Todo List Stats View -->
@@ -886,6 +904,7 @@
           </div>
         </div>
         <div class="stats-body">
+          <h1 class="sr-only">Statistics</h1>
           <!-- Daily Horizontal Graph -->
           <section class="stats-card" aria-labelledby="statsDailyHeading">
             <div class="stats-card-head">
@@ -1032,6 +1051,7 @@
           </div>
         </div>
         <div class="review-body" id="reviewBody">
+          <h1 class="sr-only">Weekly AI Review</h1>
           <section
             class="stats-card hidden"
             id="reviewSnapshotCard"
@@ -1334,6 +1354,7 @@
             </div>
           </div>
           <div class="cards-stage">
+            <h1 class="sr-only">Routine cards</h1>
             <div id="cardsContainer" class="cards-container"></div>
           </div>
         </div>
@@ -1809,8 +1830,15 @@
               </button>
             </div>
             <div class="field-row col" id="itemFormCategoryRow">
-              <span class="field-label">Category</span>
-              <div class="chip-row" id="itemFormCategoryChips"></div>
+              <span class="field-label" id="itemFormCategoryLabel"
+                >Category</span
+              >
+              <div
+                class="chip-row"
+                id="itemFormCategoryChips"
+                role="group"
+                aria-labelledby="itemFormCategoryLabel"
+              ></div>
             </div>
             <div class="field-row col">
               <div class="field-head-row">
@@ -1942,7 +1970,7 @@
                 />
               </div>
               <p class="ai-key-hint">
-                Used for Describe task/subtask, Review, and Query.
+                Used for Describe task/subtask, Review, and Ask.
               </p>
             </div>
           </div>
@@ -2144,29 +2172,5 @@
 
     <!-- Main App Script (ES Module) -->
     <script type="module" src="./script.js"></script>
-
-    <!-- Service Worker Auto-Reload Registration -->
-    <script>
-      if ("serviceWorker" in navigator) {
-        let refreshing = false;
-        const hadController = Boolean(navigator.serviceWorker.controller);
-        navigator.serviceWorker.addEventListener("controllerchange", () => {
-          // Reload only when replacing an existing controller so first install never flashes.
-          if (!hadController || refreshing) return;
-          refreshing = true;
-          window.location.reload();
-        });
-
-        window.addEventListener("load", () => {
-          navigator.serviceWorker
-            .register("./sw.js", {
-              updateViaCache: "none",
-            })
-            .catch((err) => {
-              console.warn("Service worker registration failed:", err);
-            });
-        });
-      }
-    </script>
   </body>
 </html>

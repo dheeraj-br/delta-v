@@ -107,7 +107,9 @@ test("generateOmenSequence bounds intermediate steps and settles back to live ti
 test("mementoView header uses an explicit-sized skull icon and capitalized white header text", () => {
   const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
-  const css = fs.readFileSync(path.join(rootDir, "style.css"), "utf8");
+  const css = ["tokens.css", "views.css"]
+    .map((f) => fs.readFileSync(path.join(rootDir, "css", f), "utf8"))
+    .join("\n");
 
   const mementoStart = html.indexOf('id="mementoView"');
   const mementoEnd = html.indexOf("</section>", mementoStart);
@@ -123,7 +125,7 @@ test("mementoView header uses an explicit-sized skull icon and capitalized white
 
   const brandBlock = css.match(/\.mori-brand\s*\{[\s\S]*?\}/)?.[0] || "";
   assert.match(brandBlock, /color:\s*var\(--text\)/);
-  assert.match(brandBlock, /font-size:\s*clamp\(13px,\s*3\.7vw,\s*16px\)/);
+  assert.match(brandBlock, /font-size:\s*clamp\(0\.8125rem,\s*3\.7vw,\s*1rem\)/);
   assert.match(brandBlock, /line-height:\s*1\.15/);
   assert.equal(css.includes(".mori-hourglass"), false);
   const skullBlock = css.match(/\.mori-skull\s*\{[\s\S]*?\}/)?.[0] || "";

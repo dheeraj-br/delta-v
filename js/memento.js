@@ -8,7 +8,7 @@ import { MEMENTO_BOUNDS } from "./constants.js";
 import { toast } from "./sheets/modalSheets.js";
 import { bindTrayClose, closeTray, openTray } from "./sheets/trayManager.js";
 import { getMementoConfig, updateMementoConfig } from "./store.js";
-import { $, pad2 } from "./utils.js";
+import { $, pad2, prefersReducedMotion } from "./utils.js";
 
 const MS_PER_MINUTE = 60_000;
 const MS_PER_DAY = 86_400_000;
@@ -496,14 +496,6 @@ let isActive = false;
 let initialized = false;
 let setActivePresetId = () => {};
 
-/** Check whether the user prefers reduced motion via media query. */
-function prefersReducedMotion() {
-  return (
-    typeof window !== "undefined" &&
-    Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)
-  );
-}
-
 /** Cancel any queued two-frame entrance animation callbacks. */
 function cancelPendingAnimationFrames() {
   if (animFrameOuterId !== null) {
@@ -852,6 +844,7 @@ function scheduleNextMinuteTick() {
     renderAll(new Date());
     scheduleNextMinuteTick();
   }, msUntilNextMinute);
+  tickTimerId.unref?.();
 }
 
 /** Populate life parameter inputs in `#mementoMenuSheet` from the persisted config. */

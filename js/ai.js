@@ -1,8 +1,8 @@
 /**
  * Browser-only Gemini API client (BYOK stored locally outside backups):
- * - Single user-chosen model across Describe, Review, and Query
+ * - Free-tier-first model list with paid-tier models clearly marked
  * - Local Pacific-day request/token usage & optional RPD budget tracking
- * - Google Search grounded natural-language Query over full 7-day task context
+ * - Task drafting, 7-day Review, and natural-language Ask queries
  */
 
 import {
@@ -23,6 +23,17 @@ const GEMINI_INTERACTIONS_URL =
   "https://generativelanguage.googleapis.com/v1/interactions";
 const GEMINI_MODELS_URL =
   "https://generativelanguage.googleapis.com/v1/models?pageSize=100";
+
+const CURATED_MODEL_MAP = new Map(
+  GEMINI_MODEL_OPTIONS.map((opt) => [opt.id, opt]),
+);
+
+const EXCLUDED_MODEL_PATTERN =
+  /(embedding|imagen|veo|lyria|tts|transcribe|genie|decision|robotics|nano-banana|-image\b|live|gemini-1\.|gemini-2\.0|gemini-2\.5|gemini-3\.5-flash$|gemini-3\.7-flash|gemini-3-pro-preview|gemini-4-argon)/i;
+const PAID_MODEL_PATTERN =
+  /(^gemini-4-(?:carbon|neon)$|-pro(?:-|$))/i;
+const FREE_MODEL_PATTERN =
+  /(^gemini-helium$|^gemini-4-hydrogen$|^gemma-4-|-flash(?:-|$))/i;
 
 const TASK_DRAFT_SCHEMA = {
   type: "object",
@@ -85,25 +96,19 @@ const WEEKLY_REVIEW_SCHEMA = {
   required: ["summary", "highlights", "nextPlanIdeas"],
 };
 
-const QUERY_RESULT_SCHEMA = {
+const ASK_RESULT_SCHEMA = {
   type: "object",
   properties: {
     answer: {
       type: "string",
       description:
-        "Thorough, descriptive answer using the user's 7-day tasks, descriptions, statuses, timelines, and general knowledge.",
-    },
-    suggestedSearches: {
-      type: "array",
-      items: { type: "string" },
-      description:
-        "1 to 3 concise keyword-focused Google Search queries (<= 120 chars each) so the user can check live web info in their browser.",
+        "Thorough, descriptive answer using the user's 7-day tasks, descriptions, statuses, timelines, routine cards, habits, and general knowledge.",
     },
   },
-  required: ["answer", "suggestedSearches"],
+  required: ["answer"],
 };
 
-/* ── API Key & Single Model Configuration ────────────────────────────────── */
+/* ── API Key & Model Selection ───────────────────────────────────────────── */
 
 /** Read the locally stored Gemini API key, or return `""` when unset. */
 export function getGeminiApiKey() {
@@ -143,6 +148,26 @@ export function normalizeGeminiModelId(rawModel) {
   return trimmed || DEFAULT_GEMINI_MODEL;
 }
 
+/** Classify a Gemini model ID into `"free"`, `"paid"`, or `"other"`. */
+export function classifyGeminiModelTier(rawModel) {
+  const id = normalizeGeminiModelId(rawModel);
+  if (CURATED_MODEL_MAP.has(id)) {
+    return CURATED_MODEL_MAP.get(id).tier;
+  }
+  if (PAID_MODEL_PATTERN.test(id)) return "paid";
+  if (FREE_MODEL_PATTERN.test(id)) return "free";
+  return "other";
+}
+
+/** Format a display label for a dynamically fetched Gemini model with tier clarity. */
+function formatDynamicModelLabel(id, displayName) {
+  const tier = classifyGeminiModelTier(id);
+  const base = displayName ? `${displayName} (${id})` : id;
+  if (tier === "paid") return `${base} [Paid tier]`;
+  if (tier === "free") return `${base} (Free)`;
+  return base;
+}
+
 /** Read the single manually selected Gemini model ID used for all AI tasks. */
 export function getSelectedGeminiModel() {
   try {
@@ -153,7 +178,7 @@ export function getSelectedGeminiModel() {
   }
 }
 
-/** Persist the single Gemini model ID used for Describe, Review, and Query. */
+/** Persist the single Gemini model ID used for Describe, Review, and Ask. */
 export function setSelectedGeminiModel(rawModel) {
   const model = normalizeGeminiModelId(rawModel);
   try {
@@ -165,7 +190,7 @@ export function setSelectedGeminiModel(rawModel) {
   }
 }
 
-/** Fetch selectable text models from `GET /v1/models`, merged with curated defaults. */
+/** Fetch selectable text models from `GET /v1/models`, grouped Free-first with Paid marked. */
 export async function fetchAvailableGeminiModels({
   signal,
   fetchImpl = globalThis.fetch,
@@ -205,12 +230,10 @@ export async function fetchAvailableGeminiModels({
   }
 
   const byId = new Map(GEMINI_MODEL_OPTIONS.map((m) => [m.id, { ...m }]));
-  const deprecatedOrNonText =
-    /(embedding|imagen|veo|lyria|tts|transcribe|genie|decision|robotics|nano-banana|gemini-1\.|gemini-2\.0|gemini-2\.5|gemini-4-argon)/i;
 
   for (const entry of data?.models || []) {
     const id = normalizeGeminiModelId(entry?.name);
-    if (!id || deprecatedOrNonText.test(id)) continue;
+    if (!id || EXCLUDED_MODEL_PATTERN.test(id)) continue;
     const methods = Array.isArray(entry?.supportedGenerationMethods)
       ? entry.supportedGenerationMethods
       : [];
@@ -218,12 +241,16 @@ export async function fetchAvailableGeminiModels({
     if (!byId.has(id)) {
       byId.set(id, {
         id,
-        label: entry?.displayName ? `${entry.displayName} (${id})` : id,
+        label: formatDynamicModelLabel(id, entry?.displayName),
+        tier: classifyGeminiModelTier(id),
       });
     }
   }
 
-  return [...byId.values()];
+  const tierOrder = { free: 0, paid: 1, other: 2 };
+  return [...byId.values()].sort(
+    (a, b) => (tierOrder[a.tier] ?? 2) - (tierOrder[b.tier] ?? 2),
+  );
 }
 
 /* ── Usage & Optional Daily RPD Budget Tracking ──────────────────────────── */
@@ -239,7 +266,6 @@ export function getPacificDayKey(nowMs = Date.now()) {
       day: "2-digit",
     }).format(new Date(ts));
   } catch {
-    // Fallback to UTC-8 approximation if ICU timezone data is unavailable.
     return new Date(ts - 8 * 3600 * 1000).toISOString().slice(0, 10);
   }
 }
@@ -266,7 +292,10 @@ export function setDailyRequestLimit(rawLimit) {
     }
     const parsed = Number(trimmed);
     if (!Number.isInteger(parsed) || parsed < 1) {
-      return { ok: false, error: "Daily request limit must be a whole number >= 1" };
+      return {
+        ok: false,
+        error: "Daily request limit must be a whole number >= 1",
+      };
     }
     localStorage.setItem(AI_RPD_LIMIT_STORAGE_KEY, String(parsed));
     return { ok: true, limit: parsed };
@@ -322,7 +351,8 @@ export function getAiUsageStats(nowMs = Date.now()) {
           lastRequestAt: Number.isFinite(parsed.lastRequestAt)
             ? parsed.lastRequestAt
             : null,
-          lastModel: typeof parsed.lastModel === "string" ? parsed.lastModel : "",
+          lastModel:
+            typeof parsed.lastModel === "string" ? parsed.lastModel : "",
           lastUsage:
             parsed.lastUsage && typeof parsed.lastUsage === "object"
               ? {
@@ -398,7 +428,7 @@ export function recordGeminiUsage({ model, usage, nowMs = Date.now() }) {
 }
 
 /** Record the timestamp of a `429 RESOURCE_EXHAUSTED` response. */
-export function recordGeminiRateLimit(nowMs = Date.now()) {
+function recordGeminiRateLimit(nowMs = Date.now()) {
   const ts = Number.isFinite(nowMs) ? Math.trunc(nowMs) : Date.now();
   const current = getAiUsageStats(ts);
   const next = {
@@ -452,61 +482,6 @@ export function extractInteractionOutputText(interaction) {
   return "";
 }
 
-/** Validate that a citation URL uses `http:` or `https:`. */
-function isSafeHttpUrl(rawUrl) {
-  try {
-    const parsed = new URL(String(rawUrl || ""));
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
-/** Extract deduplicated Google Search queries and `url_citation` sources from `steps`. */
-export function extractGroundingMetadata(interaction) {
-  const steps = Array.isArray(interaction?.steps) ? interaction.steps : [];
-  const searchQueries = [];
-  const seenQueries = new Set();
-  const citations = [];
-  const seenUrls = new Set();
-
-  for (const step of steps) {
-    if (!step || typeof step !== "object") continue;
-
-    if (step.type === "google_search_call") {
-      const queries = Array.isArray(step.arguments?.queries)
-        ? step.arguments.queries
-        : [];
-      for (const q of queries) {
-        const cleanQ = normalizeSingleLine(q, 200);
-        if (cleanQ && !seenQueries.has(cleanQ)) {
-          seenQueries.add(cleanQ);
-          searchQueries.push(cleanQ);
-        }
-      }
-      continue;
-    }
-
-    if (step.type === "model_output") {
-      for (const block of step.content || []) {
-        if (block?.type !== "text") continue;
-        for (const ann of block.annotations || []) {
-          if (ann?.type !== "url_citation" || !isSafeHttpUrl(ann.url)) continue;
-          const cleanUrl = String(ann.url).trim();
-          if (seenUrls.has(cleanUrl)) continue;
-          seenUrls.add(cleanUrl);
-          citations.push({
-            url: cleanUrl,
-            title: normalizeSingleLine(ann.title || cleanUrl, 160),
-          });
-        }
-      }
-    }
-  }
-
-  return { searchQueries, citations };
-}
-
 /** Parse structured JSON text, tolerating accidental markdown code fences. */
 function parseStructuredJson(rawText) {
   const trimmed = String(rawText ?? "").trim();
@@ -525,27 +500,31 @@ function buildApiErrorMessage(status, payload) {
   const serverMsg =
     payload?.error?.message || payload?.message || payload?.errors?.[0]?.message;
   if (status === 401 || status === 403) {
-    return serverMsg || "Gemini API key was rejected — check your key in Menu";
+    return (
+      serverMsg || "Gemini API key was rejected — check your key in Review → Model"
+    );
   }
   if (status === 429) {
-    return serverMsg || "Gemini rate limit or quota reached — check usage or wait a moment";
+    return (
+      serverMsg ||
+      "Gemini rate limit or quota reached — check usage or wait a moment"
+    );
   }
   return serverMsg || `Gemini request failed (HTTP ${status})`;
 }
 
 /** Call `POST /v1/interactions` with the single selected model and `store: false`. */
-export async function callGeminiInteraction({
+async function callGeminiInteraction({
   model = getSelectedGeminiModel(),
   systemInstruction,
   input,
   schema = null,
-  tools = null,
   signal,
   fetchImpl = globalThis.fetch,
 }) {
   const apiKey = getGeminiApiKey();
   if (!apiKey) {
-    const err = new Error("Add your Gemini API key in Menu → Gemini API key");
+    const err = new Error("Add your Gemini API key in Home → Gemini API key");
     err.code = "MISSING_KEY";
     throw err;
   }
@@ -568,7 +547,6 @@ export async function callGeminiInteraction({
           },
         }
       : {}),
-    ...(Array.isArray(tools) && tools.length > 0 ? { tools } : {}),
   };
 
   let response;
@@ -619,12 +597,11 @@ export async function callGeminiInteraction({
     model: activeModel,
     rawText,
     interaction: data,
-    ...extractGroundingMetadata(data),
   };
 }
 
 /** Call `POST /v1/interactions` and parse a structured JSON response. */
-export async function callGeminiStructured(options) {
+async function callGeminiStructured(options) {
   const result = await callGeminiInteraction(options);
   try {
     return parseStructuredJson(result.rawText);
@@ -805,43 +782,9 @@ export async function generateWeeklyReviewWithGemini({
   };
 }
 
-/** Build a Google Search URL for opening externally in the user's browser. */
-export function buildGoogleSearchUrl(rawQuery) {
-  const clean = normalizeSingleLine(rawQuery, 200);
-  if (!clean) return "https://www.google.com/";
-  return `https://www.google.com/search?q=${encodeURIComponent(clean)}`;
-}
-
-/** Format a question + compact 7-day task context for pasting into Gemini Web. */
-export function formatPromptWithTasksForCopy({ question, snapshot }) {
-  const cleanQ = normalizeMultiline(question, 1000);
-  const compact = buildCompactWeeklyPayload(snapshot || {});
-  const lines = [
-    `Question: ${cleanQ}`,
-    "",
-    `Last 7 days (${compact.window.startDay} to ${compact.window.endDay}):`,
-  ];
-  if (compact.items.length === 0) {
-    lines.push("- (No matching tasks or subtasks in the last 7 days)");
-  } else {
-    for (const item of compact.items) {
-      const descPart = item.description ? ` — ${item.description}` : "";
-      lines.push(
-        `- [${item.status}] ${item.title} (${item.scope} / ${item.category})${descPart}`,
-      );
-      for (const sub of item.subtasks || []) {
-        const subDesc = sub.description ? ` — ${sub.description}` : "";
-        lines.push(`  * [${sub.status}] ${sub.title}${subDesc}`);
-      }
-    }
-  }
-  return lines.join("\n");
-}
-
 /**
- * Ask a free-form natural-language question with full 7-day Tasks & Subtasks context
- * (Free-tier compatible — no paid `google_search` tool). Returns a descriptive answer
- * plus focused Google Search queries to open in the user's browser.
+ * Ask a free-form natural-language question with full 7-day context
+ * (Free-tier compatible — no paid grounding tools). Returns clear paragraphs.
  */
 export async function queryWeeklyTasksWithGemini({
   question,
@@ -866,13 +809,10 @@ export async function queryWeeklyTasksWithGemini({
       "You are the user's knowledgeable assistant with full context of their last 7 days: " +
       "Tasks and Subtasks (created or moved to doing/done, across main list, workspaces, archived scopes/categories, with comments/replies), " +
       "Routine Cards (past 7 days from creation), and Habit Chains (past 7 days). " +
-      "Return JSON with: " +
-      "1) 'answer': a thorough, descriptive answer in clear, well-separated paragraphs referencing their specific tasks, comments, routine cards, habits, statuses, and timelines where relevant " +
-      "(use lightweight formatting such as paragraphs, **bold**, or brief lists only when genuinely helpful) without arbitrary brevity. " +
-      "2) 'suggestedSearches': 1 to 3 concise, keyword-focused Google Search queries (<= 120 chars each) tailored to this question and relevant tasks " +
-      "so the user can open live web results in their browser if needed.",
+      "Return JSON with 'answer': a thorough, descriptive answer in clear, well-separated paragraphs referencing their specific tasks, comments, routine cards, habits, statuses, and timelines where relevant " +
+      "(use lightweight formatting such as paragraphs, **bold**, or brief lists only when genuinely helpful) without arbitrary brevity.",
     input: JSON.stringify(payload),
-    schema: QUERY_RESULT_SCHEMA,
+    schema: ASK_RESULT_SCHEMA,
     signal,
     fetchImpl,
   });
@@ -882,30 +822,16 @@ export async function queryWeeklyTasksWithGemini({
     throw new Error("Gemini returned an empty answer");
   }
 
-  const seen = new Set();
-  const suggestedSearches = [];
-  for (const rawQ of Array.isArray(parsed?.suggestedSearches)
-    ? parsed.suggestedSearches
-    : []) {
-    const cleanQ = normalizeSingleLine(rawQ, 120);
-    if (cleanQ && !seen.has(cleanQ.toLowerCase())) {
-      seen.add(cleanQ.toLowerCase());
-      suggestedSearches.push(cleanQ);
-      if (suggestedSearches.length >= 4) break;
-    }
-  }
-
   return {
     id: generateId(),
     askedAt: Date.now(),
     question: cleanQuestion,
     model: activeModel,
     answer,
-    suggestedSearches,
   };
 }
 
-/* ── Local Caches (Weekly Review & Latest Query Result) ──────────────────── */
+/* ── Local Caches (Weekly Review & Latest Ask Result) ────────────────────── */
 
 /** Load the most recent locally cached weekly review, or `null` if unavailable. */
 export function loadCachedWeeklyReview() {
@@ -948,7 +874,7 @@ export function markCachedReviewIdeaAdded(ideaId, scopeId) {
   return cached;
 }
 
-/** Load the latest locally cached natural-language Query result, or `null` if absent. */
+/** Load the latest locally cached natural-language Ask result, or `null` if absent. */
 export function loadCachedReviewQuery() {
   try {
     const raw = localStorage.getItem(AI_QUERY_STORAGE_KEY);
@@ -963,7 +889,7 @@ export function loadCachedReviewQuery() {
   }
 }
 
-/** Persist or clear the latest natural-language Query result locally. */
+/** Persist or clear the latest natural-language Ask result locally. */
 export function saveCachedReviewQuery(queryResult) {
   try {
     if (!queryResult) {

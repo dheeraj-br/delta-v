@@ -5,12 +5,10 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   buildCompactWeeklyPayload,
-  buildGoogleSearchUrl,
+  classifyGeminiModelTier,
   draftTaskWithGemini,
-  extractGroundingMetadata,
   extractInteractionOutputText,
   fetchAvailableGeminiModels,
-  formatPromptWithTasksForCopy,
   generateWeeklyReviewWithGemini,
   getAiUsageStats,
   getDailyRequestLimit,
@@ -39,6 +37,7 @@ import {
   AI_USAGE_STORAGE_KEY,
   DEFAULT_GEMINI_MODEL,
   DESC_MAX,
+  GEMINI_MODEL_OPTIONS,
   NAME_MAX,
   STORAGE_KEYS,
 } from "../js/constants.js";
@@ -390,10 +389,21 @@ test("single model selection, Pacific-day usage tracking, RPD remaining calculat
   setGeminiApiKey("test-key-123");
 
   assert.equal(getSelectedGeminiModel(), DEFAULT_GEMINI_MODEL);
+  assert.equal(DEFAULT_GEMINI_MODEL, "gemini-helium");
   assert.equal(setSelectedGeminiModel("models/gemini-4-neon").model, "gemini-4-neon");
   assert.equal(getSelectedGeminiModel(), "gemini-4-neon");
 
-  // Live models fetch filters deprecated/non-text models and merges defaults
+  // Curated options list Free-tier models first and mark Paid-tier models clearly while keeping them selectable
+  const firstPaidIdx = GEMINI_MODEL_OPTIONS.findIndex((m) => m.tier === "paid");
+  const lastFreeIdx = GEMINI_MODEL_OPTIONS.findLastIndex((m) => m.tier === "free");
+  assert.ok(lastFreeIdx >= 0 && firstPaidIdx > lastFreeIdx);
+  for (const paidOpt of GEMINI_MODEL_OPTIONS.filter((m) => m.tier === "paid")) {
+    assert.match(paidOpt.label, /\[Paid tier\]/);
+  }
+  assert.equal(classifyGeminiModelTier("gemini-helium"), "free");
+  assert.equal(classifyGeminiModelTier("gemini-4-neon"), "paid");
+
+  // Live models fetch filters deprecated/non-text/image models and sorts Free before Paid
   const loadedModels = await fetchAvailableGeminiModels({
     fetchImpl: async () => ({
       ok: true,
@@ -401,8 +411,18 @@ test("single model selection, Pacific-day usage tracking, RPD remaining calculat
       json: async () => ({
         models: [
           {
-            name: "models/gemini-4-custom-preview",
-            displayName: "Gemini 4 Custom",
+            name: "models/gemini-4-pro-preview",
+            displayName: "Gemini 4 Pro Preview",
+            supportedGenerationMethods: ["generateContent"],
+          },
+          {
+            name: "models/gemini-4-custom-flash",
+            displayName: "Gemini 4 Custom Flash",
+            supportedGenerationMethods: ["generateContent"],
+          },
+          {
+            name: "models/gemini-4-neon-image",
+            displayName: "Neon Image",
             supportedGenerationMethods: ["generateContent"],
           },
           {
@@ -419,7 +439,15 @@ test("single model selection, Pacific-day usage tracking, RPD remaining calculat
       }),
     }),
   });
-  assert.ok(loadedModels.some((m) => m.id === "gemini-4-custom-preview"));
+  const freeFlashLoaded = loadedModels.find((m) => m.id === "gemini-4-custom-flash");
+  const paidProLoaded = loadedModels.find((m) => m.id === "gemini-4-pro-preview");
+  assert.ok(freeFlashLoaded && freeFlashLoaded.tier === "free");
+  assert.ok(paidProLoaded && paidProLoaded.tier === "paid");
+  assert.match(paidProLoaded.label, /\[Paid tier\]/);
+  assert.ok(
+    loadedModels.indexOf(freeFlashLoaded) < loadedModels.indexOf(paidProLoaded),
+  );
+  assert.equal(loadedModels.some((m) => m.id === "gemini-4-neon-image"), false);
   assert.equal(loadedModels.some((m) => m.id === "gemini-2.5-flash"), false);
   assert.equal(loadedModels.some((m) => m.id === "gemini-embedding-2"), false);
 
@@ -501,11 +529,6 @@ test("single model selection, Pacific-day usage tracking, RPD remaining calculat
                   text: JSON.stringify({
                     answer:
                       "## Recommendation\n\nFocus on **Auth refactor** first.\n- Enable PKCE\n- Rotate tokens",
-                    suggestedSearches: [
-                      "OAuth PKCE best practices 2026",
-                      "oauth pkce best practices 2026",
-                      "refresh token rotation security guide",
-                    ],
                   }),
                 },
               ],
@@ -626,20 +649,6 @@ test("single model selection, Pacific-day usage tracking, RPD remaining calculat
   assert.equal(requests[2].body.tools, undefined);
   assert.equal(requests[2].body.response_format.mime_type, "application/json");
   assert.match(queryRes.answer, /Auth refactor/);
-  assert.deepEqual(queryRes.suggestedSearches, [
-    "OAuth PKCE best practices 2026",
-    "refresh token rotation security guide",
-  ]);
-  assert.equal(
-    buildGoogleSearchUrl("OAuth PKCE best practices 2026"),
-    "https://www.google.com/search?q=OAuth%20PKCE%20best%20practices%202026",
-  );
-  const copiedText = formatPromptWithTasksForCopy({
-    question: "How should I approach my auth refactor?",
-    snapshot,
-  });
-  assert.match(copiedText, /Question: How should I approach my auth refactor\?/);
-  assert.match(copiedText, /Last 7 days \(2026-12-19 to 2026-12-25\)/);
 
   saveCachedReviewQuery(queryRes);
   assert.equal(loadCachedReviewQuery().question, "How should I approach my auth refactor?");
@@ -648,22 +657,6 @@ test("single model selection, Pacific-day usage tracking, RPD remaining calculat
   const afterStats = getAiUsageStats();
   assert.equal(afterStats.todayRequests, 3);
   assert.equal(afterStats.todayTotalTokens, 690);
-
-  const extracted = extractGroundingMetadata({
-    steps: [
-      {
-        type: "model_output",
-        content: [
-          {
-            type: "text",
-            text: "hi",
-            annotations: [{ type: "url_citation", url: "https://example.com", title: "Example" }],
-          },
-        ],
-      },
-    ],
-  });
-  assert.equal(extracted.citations.length, 1);
 
   saveCachedWeeklyReview(review);
   const loaded = loadCachedWeeklyReview();
@@ -777,12 +770,15 @@ test("index.html and review HTML builders expose 3-screen Review view (Ask/Revie
   const aiSheetHeadHtml = html.slice(aiSheetStart, aiSheetBody);
   assert.doesNotMatch(aiSheetHeadHtml, /<span[^>]*class="sheet-title"/);
 
-  const css = fs.readFileSync(path.join(rootDir, "style.css"), "utf8");
+  const css = ["tokens.css", "base.css", "shell.css", "lists.css", "views.css", "sheets.css"]
+    .map((file) => fs.readFileSync(path.join(rootDir, "css", file), "utf8"))
+    .join("\n");
   const aiInputBlock = css.match(/\.ai-key-input\s*\{[\s\S]*?\}/)?.[0] || "";
   const aiSelectBlock = css.match(/\.ai-model-select\s*\{[\s\S]*?\}/)?.[0] || "";
-  assert.match(aiInputBlock, /font-size:\s*16px/);
+  assert.match(css, /--text-lg:\s*1rem;/);
+  assert.match(aiInputBlock, /font-size:\s*var\(--text-lg\)/);
   assert.match(aiInputBlock, /color:\s*var\(--text\)/);
-  assert.match(aiSelectBlock, /font-size:\s*16px/);
+  assert.match(aiSelectBlock, /font-size:\s*var\(--text-lg\)/);
   assert.match(aiSelectBlock, /color:\s*var\(--text\)/);
 
   // Verify Review section typography & color tokens match the main app scale
@@ -792,11 +788,14 @@ test("index.html and review HTML builders expose 3-screen Review view (Ask/Revie
     css.match(/^#reviewView \.stats-card-title\s*\{[\s\S]*?\}/m)?.[0] || "";
   const reviewSummaryBlock =
     css.match(/^\.review-summary-text\s*\{[\s\S]*?\}/m)?.[0] || "";
-  assert.match(reviewIdeaTitleBlock, /font-size:\s*20px/);
+  assert.match(css, /--text-2xl:\s*1\.25rem;/);
+  assert.match(css, /--text-sm:\s*0\.8125rem;/);
+  assert.match(css, /--text-base:\s*0\.9375rem;/);
+  assert.match(reviewIdeaTitleBlock, /font-size:\s*var\(--text-2xl\)/);
   assert.match(reviewIdeaTitleBlock, /color:\s*var\(--text\)/);
-  assert.match(reviewSectionHeadBlock, /font-size:\s*13px/);
+  assert.match(reviewSectionHeadBlock, /font-size:\s*var\(--text-sm\)/);
   assert.match(reviewSectionHeadBlock, /color:\s*var\(--muted\)/);
-  assert.match(reviewSummaryBlock, /font-size:\s*15px/);
+  assert.match(reviewSummaryBlock, /font-size:\s*var\(--text-base\)/);
   assert.match(reviewSummaryBlock, /color:\s*var\(--text\)/);
 
   // Verify no stray closing </svg> before #statsMonthlySvg
@@ -1053,8 +1052,13 @@ test("taskSheet shows subtle Describe button in add modes, fills title & descrip
     initAiKeySheet();
     initTaskSheets(() => {});
 
-    // 1. Key sheet saves model, daily RPD limit, reveals, and saves local API key
+    // 1. Key sheet groups Free-tier and Paid-tier models clearly, reveals, and allows selecting Paid tier
     openGeminiApiKeySheet();
+    const modelHtml = elements.get("aiModelSelect").innerHTML;
+    const freeGroupIdx = modelHtml.indexOf('<optgroup label="Free tier">');
+    const paidGroupIdx = modelHtml.indexOf('<optgroup label="Paid tier">');
+    assert.ok(freeGroupIdx !== -1 && paidGroupIdx > freeGroupIdx);
+    assert.match(modelHtml, /\[Paid tier\]/);
     assert.equal(aiKeySheet.classList.contains("hidden"), false);
     assert.equal(elements.get("aiKeyInput").type, "password");
     elements.get("aiKeyToggleBtn").click();
@@ -1304,7 +1308,6 @@ test("reviewView separates Ask, Review, and Model screens, supports search repli
                   text: JSON.stringify({
                     answer:
                       "First paragraph about **Main weekly task**.\n\nSecond paragraph with follow-up advice.",
-                    suggestedSearches: ["task prioritization methods"],
                   }),
                 },
               ],
