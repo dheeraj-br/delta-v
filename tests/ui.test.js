@@ -113,7 +113,6 @@ test("index.html puts Add/Reorder/Workspace actions in header, flattens utilitie
 
   for (const id of [
     "listBackBtn",
-    "listTitle",
     "listAddBtn",
     "listReorderBtn",
     "wsRenameBtn",
@@ -122,12 +121,14 @@ test("index.html puts Add/Reorder/Workspace actions in header, flattens utilitie
   ]) {
     assert.ok(listHeaderHtml.includes(`id="${id}"`), `Missing #${id} in list header`);
   }
-  assert.match(listHeaderHtml, /id="listTitle">\s*To-do list\s*<\/h1>/);
+  assert.doesNotMatch(listHeaderHtml, /To-do list/);
   assert.match(listHeaderHtml, /id="listReorderBtn"[\s\S]*?aria-pressed="false"/);
   assert.match(listHeaderHtml, /id="wsArchiveBtn"[\s\S]*?<svg\b[\s\S]*?<\/svg>/);
 
-  // Old menu button/sheet, utilities/add submenu sheets, and intermediate workspace detail view removed
+  // Old menu button/sheet, list header title/brand, utilities/add submenu sheets, and intermediate workspace detail view removed
   for (const removedId of [
+    "listTitle",
+    "listBrand",
     "menuBtn",
     "appMenuSheet",
     "closeAppMenuSheet",
@@ -1148,24 +1149,38 @@ test("home tile launcher provides rearrange toggle and gates 2D tile reordering"
   const listStart = html.indexOf('id="listView"');
   const homeHtml = html.slice(homeStart, listStart);
 
-  // Header shows Delta-V brand + rearrange toggle button
-  assert.ok(homeHtml.includes('id="homeBrand"'));
+  // Header shows Delta-V text only (no SVG logo emblem) + rearrange toggle button
+  const homeHeaderHtml = homeHtml.slice(0, homeHtml.indexOf('id="homeTilesGrid"'));
+  assert.ok(homeHeaderHtml.includes('id="homeBrand"'));
+  assert.equal(homeHeaderHtml.includes('class="home-brand-icon"'), false);
   assert.match(
-    homeHtml,
+    homeHeaderHtml,
     /id="homeReorderBtn"[\s\S]*?aria-pressed="false"[\s\S]*?<svg\b[\s\S]*?<\/svg>/,
   );
 
-  // Every tile lives inside #homeTilesGrid with a hidden .tile-drag-handle
+  // Every tile lives inside #homeTilesGrid with a hidden .tile-drag-handle; App data spans full width
   assert.ok(homeHtml.includes('id="homeTilesGrid"'));
+  assert.match(homeHtml, /class="home-tile home-tile-wide"\s+data-menu-id="storage"/);
   for (const menuId of DEFAULT_MENU_ITEM_ORDER) {
     assert.match(
       homeHtml,
       new RegExp(
-        `class="home-tile"\\s+data-menu-id="${menuId}"[\\s\\S]*?class="drag-handle card-drag-handle tile-drag-handle hidden"`,
+        `class="home-tile(?:\\s+home-tile-wide)?"\\s+data-menu-id="${menuId}"[\\s\\S]*?class="drag-handle card-drag-handle tile-drag-handle hidden"`,
       ),
       `Expected rearrangeable home tile and handle for ${menuId}`,
     );
   }
+
+  // Tiles center icons + labels, App data spans 2 columns, and tiles carry subtle accent glow
+  const css = fs.readFileSync(path.join(rootDir, "style.css"), "utf8");
+  const tileBtnBlock = css.match(/^\.home-tile-btn\s*\{[\s\S]*?\}/m)?.[0] || "";
+  const tileBlock = css.match(/^\.home-tile\s*\{[\s\S]*?\}/m)?.[0] || "";
+  const wideBlock = css.match(/^\.home-tile-wide\s*\{[\s\S]*?\}/m)?.[0] || "";
+  assert.match(tileBtnBlock, /justify-content:\s*center/);
+  assert.match(tileBtnBlock, /align-items:\s*center/);
+  assert.match(tileBtnBlock, /text-align:\s*center/);
+  assert.match(tileBlock, /box-shadow:/);
+  assert.match(wideBlock, /grid-column:\s*1\s*\/\s*-1/);
 
   // initHomeTilesDragManager only reorders when rearrange toggle is on (keyboard + pointer 2D grid)
   globalThis.localStorage = createMemoryStorage();

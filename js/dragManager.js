@@ -34,13 +34,19 @@ function computeInsertIndex(siblings, clientY) {
   return siblings.length;
 }
 
-/** Compute the insertion index for `(clientX, clientY)` inside a 2D tile grid. */
+/** Compute the insertion index for `(clientX, clientY)` inside a 2D tile grid (supports wide full-row tiles). */
 function computeGridInsertIndex(siblings, clientX, clientY) {
   for (let i = 0; i < siblings.length; i++) {
-    const rect = siblings[i].getBoundingClientRect();
+    const tile = siblings[i];
+    const rect = tile.getBoundingClientRect();
     if (clientY < rect.top) return i;
-    if (clientY <= rect.bottom && clientX < rect.left + rect.width / 2) {
-      return i;
+    if (clientY <= rect.bottom) {
+      if (tile.classList?.contains("home-tile-wide")) {
+        return clientY < rect.top + rect.height / 2 ? i : i + 1;
+      }
+      if (clientX < rect.left + rect.width / 2) {
+        return i;
+      }
     }
   }
   return siblings.length;
@@ -61,10 +67,17 @@ function placeIndicator(indicatorEl, container, siblings, index) {
     const isAfterLast = index >= siblings.length;
     const targetEl = isAfterLast ? siblings[siblings.length - 1] : siblings[index];
     const rect = targetEl.getBoundingClientRect();
-    indicatorEl.style.left = `${isAfterLast ? rect.right + 3 : rect.left - 6}px`;
-    indicatorEl.style.top = `${rect.top + 6}px`;
-    indicatorEl.style.width = "3px";
-    indicatorEl.style.height = `${Math.max(16, rect.height - 12)}px`;
+    if (targetEl.classList?.contains("home-tile-wide")) {
+      indicatorEl.style.left = `${rect.left + 6}px`;
+      indicatorEl.style.top = `${isAfterLast ? rect.bottom + 3 : rect.top - 6}px`;
+      indicatorEl.style.width = `${Math.max(24, rect.width - 12)}px`;
+      indicatorEl.style.height = "3px";
+    } else {
+      indicatorEl.style.left = `${isAfterLast ? rect.right + 3 : rect.left - 6}px`;
+      indicatorEl.style.top = `${rect.top + 6}px`;
+      indicatorEl.style.width = "3px";
+      indicatorEl.style.height = `${Math.max(16, rect.height - 12)}px`;
+    }
     indicatorEl.classList.add("visible");
     return;
   }

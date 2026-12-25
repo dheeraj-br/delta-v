@@ -923,7 +923,7 @@ function showView(viewId) {
   }
 }
 
-/** Sync list header title and workspace action buttons (`To-do list` vs open workspace). */
+/** Sync workspace header action buttons (`#todo` vs open workspace `#ws=...`). */
 function syncListScopeUI() {
   const inWorkspace = activeRoute.type === "ws";
   const ws =
@@ -932,10 +932,6 @@ function syncListScopeUI() {
       : null;
   const isArchivedWs = Boolean(ws?.archived);
 
-  const titleEl = $("listTitle");
-  if (titleEl) {
-    titleEl.textContent = inWorkspace ? ws?.name || "Workspace" : "To-do list";
-  }
   $("wsRenameBtn")?.classList.toggle("hidden", !inWorkspace);
   $("wsArchiveBtn")?.classList.toggle("hidden", !inWorkspace);
   $("wsDeleteBtn")?.classList.toggle("hidden", !inWorkspace);

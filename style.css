@@ -215,11 +215,6 @@ input[type="checkbox"]:focus-visible,
   justify-content: space-between;
 }
 
-.list-top-left {
-  min-width: 0;
-  flex: 1;
-}
-
 /* ============================================================================
    3b. Home Tile Launcher View
    ============================================================================ */
@@ -235,23 +230,6 @@ input[type="checkbox"]:focus-visible,
   padding: 12px 14px;
 }
 
-.home-brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.home-brand-icon {
-  width: 24px;
-  height: 22px;
-  flex-shrink: 0;
-  overflow: visible;
-  filter: drop-shadow(
-    0 0 8px color-mix(in srgb, var(--brand-blue) 42%, transparent)
-  );
-}
-
 .home-tiles-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -265,20 +243,33 @@ input[type="checkbox"]:focus-visible,
   flex-direction: column;
   min-height: 112px;
   background: var(--surface);
-  border: 1px solid var(--line-sheet);
+  border: 1px solid
+    color-mix(in srgb, var(--tile-accent, var(--blue)) 28%, var(--line-sheet));
   border-radius: 14px;
+  box-shadow:
+    0 0 18px -6px
+      color-mix(in srgb, var(--tile-accent, var(--blue)) 30%, transparent),
+    inset 0 1px 0
+      color-mix(in srgb, var(--tile-accent, #ffffff) 14%, transparent);
   transition:
     border-color 0.16s ease,
     background 0.16s ease,
     box-shadow 0.16s ease;
 }
 
+.home-tile-wide {
+  grid-column: 1 / -1;
+}
+
 @media (hover: hover) {
   .home-tiles-grid:not(.is-reordering) .home-tile:hover {
     background: var(--surface2);
-    border-color: color-mix(in srgb, var(--tile-accent, var(--blue)) 46%, transparent);
-    box-shadow: 0 6px 20px -10px
-      color-mix(in srgb, var(--tile-accent, var(--blue)) 45%, transparent);
+    border-color: color-mix(in srgb, var(--tile-accent, var(--blue)) 58%, transparent);
+    box-shadow:
+      0 0 24px -4px
+        color-mix(in srgb, var(--tile-accent, var(--blue)) 44%, transparent),
+      inset 0 0 18px -8px
+        color-mix(in srgb, var(--tile-accent, var(--blue)) 22%, transparent);
   }
 }
 
@@ -287,11 +278,11 @@ input[type="checkbox"]:focus-visible,
   width: 100%;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  align-items: stretch;
-  gap: 12px;
-  padding: 13px 13px 12px;
-  text-align: left;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 12px;
+  text-align: center;
   border-radius: 14px;
   transition: transform 0.12s ease;
 }
@@ -307,9 +298,8 @@ input[type="checkbox"]:focus-visible,
 
 .home-tile-top {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
+  align-items: center;
+  justify-content: center;
   min-height: 36px;
 }
 
@@ -322,16 +312,26 @@ input[type="checkbox"]:focus-visible,
   justify-content: center;
   flex-shrink: 0;
   color: var(--tile-accent, var(--text));
-  background: color-mix(in srgb, var(--tile-accent, var(--text)) 11%, transparent);
-  border: 1px solid color-mix(in srgb, var(--tile-accent, var(--text)) 22%, transparent);
+  background: color-mix(in srgb, var(--tile-accent, var(--text)) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tile-accent, var(--text)) 26%, transparent);
+  box-shadow:
+    0 0 14px -3px
+      color-mix(in srgb, var(--tile-accent, var(--text)) 45%, transparent);
+}
+
+.home-tile-icon svg {
+  filter: drop-shadow(
+    0 0 6px color-mix(in srgb, var(--tile-accent, var(--text)) 45%, transparent)
+  );
 }
 
 .home-tile-meta {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   gap: 6px;
   min-width: 0;
+  max-width: 100%;
 }
 
 .home-tile-badge {
@@ -357,6 +357,7 @@ input[type="checkbox"]:focus-visible,
 .home-tile-meter {
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 6px;
   width: 100%;
 }
@@ -370,6 +371,8 @@ input[type="checkbox"]:focus-visible,
 }
 
 .home-tile-meter-track {
+  width: 100%;
+  max-width: 260px;
   height: 4px;
 }
 

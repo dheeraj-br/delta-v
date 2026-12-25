@@ -39,44 +39,7 @@
       <!-- Home Tile Launcher View (Root `#`) -->
       <section id="homeView" class="home-view hidden">
         <div class="top home-top">
-          <div class="home-brand">
-            <svg
-              class="home-brand-icon"
-              viewBox="0 0 220 155"
-              fill="none"
-              aria-hidden="true"
-            >
-              <defs>
-                <linearGradient
-                  id="dvHomeDeltaGrad"
-                  x1="25"
-                  y1="130"
-                  x2="155"
-                  y2="20"
-                  gradientUnits="userSpaceOnUse"
-                >
-                  <stop offset="0%" stop-color="#ff5f7e" />
-                  <stop offset="40%" stop-color="#d45cff" />
-                  <stop offset="72%" stop-color="#558bff" />
-                  <stop offset="100%" stop-color="#47e5b8" />
-                </linearGradient>
-              </defs>
-              <path
-                d="M98 18 L28 132 H166 Z"
-                stroke="url(#dvHomeDeltaGrad)"
-                stroke-width="14"
-                stroke-linejoin="round"
-              />
-              <path
-                d="M84 88 L112 118 L156 60"
-                stroke="#47e5b8"
-                stroke-width="13"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-            <h1 class="app-brand" id="homeBrand">Delta-V</h1>
-          </div>
+          <h1 class="app-brand" id="homeBrand">Delta-V</h1>
           <button
             class="icon-btn reorder-toggle-btn"
             id="homeReorderBtn"
@@ -366,7 +329,7 @@
             </button>
           </div>
 
-          <div class="home-tile" data-menu-id="storage" style="--tile-accent: #58b9dc">
+          <div class="home-tile home-tile-wide" data-menu-id="storage" style="--tile-accent: #58b9dc">
             <button class="home-tile-btn" type="button" id="menuStorageBtn">
               <div class="home-tile-top">
                 <span class="home-tile-icon" aria-hidden="true">
@@ -406,12 +369,9 @@
       <!-- Dedicated To-do List View (`#todo` & Open Workspace `#ws=...`) -->
       <section id="listView" class="hidden">
         <div class="top list-top">
-          <div class="detail-top-left list-top-left">
-            <button class="btn" type="button" id="listBackBtn">
-              ← Back
-            </button>
-            <h1 class="view-top-title" id="listTitle">To-do list</h1>
-          </div>
+          <button class="btn" type="button" id="listBackBtn">
+            ← Back
+          </button>
           <div class="detail-top-actions list-top-actions">
             <button
               class="icon-btn"
