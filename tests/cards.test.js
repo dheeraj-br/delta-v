@@ -14,6 +14,7 @@ import {
 import { CARDS_STORAGE_KEY } from "../js/constants.js";
 import { renderCardHistoryTrackerHTML } from "../js/habits.js";
 import { initCardSheet, openEditCardSheet } from "../js/sheets/cardSheet.js";
+import { initModalSheets } from "../js/sheets/modalSheets.js";
 import { closeAllTrays } from "../js/sheets/trayManager.js";
 import {
   createCard,
@@ -293,7 +294,7 @@ test("index.html wires Cards menu option, overview/focus/card-history sections, 
   assert.doesNotMatch(css, /#e4e4e7/);
 });
 
-test("cardsView lifecycle handles overview progress, focus mode navigation/toggles, history, and card edit sheet", () => {
+test("cardsView lifecycle handles overview progress, focus mode navigation/toggles, history, and card edit sheet", async () => {
   const storage = resetStore();
   const prevDoc = globalThis.document;
   const prevWin = globalThis.window;
@@ -369,9 +370,20 @@ test("cardsView lifecycle handles overview progress, focus mode navigation/toggl
     ["cardFormDescBtn", makeEl()],
     ["cardFormDescPreview", makeEl()],
     ["cardFormDescCount", makeEl()],
+    ["confirmSheet", makeEl()],
+    ["confirmOkBtn", makeEl()],
+    ["confirmCancelBtn", makeEl()],
+    ["confirmMsg", makeEl()],
+    ["textPopoutSheet", makeEl()],
+    ["textPopoutCancelBtn", makeEl()],
+    ["textPopoutDoneBtn", makeEl()],
+    ["textPopoutInput", makeEl()],
+    ["toast", makeEl()],
   ]);
   elements.get("cardActionsSheet").classList.add("hidden");
   elements.get("cardFormSheet").classList.add("hidden");
+  elements.get("confirmSheet").classList.add("hidden");
+  elements.get("textPopoutSheet").classList.add("hidden");
 
   globalThis.document = {
     hidden: false,
@@ -392,6 +404,7 @@ test("cardsView lifecycle handles overview progress, focus mode navigation/toggl
     const c1 = createCard({ title: "Card One", description: "First desc" }, todayMs).card;
     const c2 = createCard({ title: "Card Two", description: "" }, todayMs).card;
 
+    initModalSheets();
     initCardSheet(() => {
       changedCalls += 1;
     });
@@ -468,6 +481,20 @@ test("cardsView lifecycle handles overview progress, focus mode navigation/toggl
     assert.equal(elements.get("cardFormDescPreview").textContent, "First desc");
     elements.get("saveCardFormBtn").dispatch("click");
     assert.equal(elements.get("cardFormSheet").classList.contains("hidden"), true);
+
+    // Delete card via #cardActionDeleteBtn + #confirmOkBtn works end-to-end.
+    assert.equal(activateCardsFocusView(c1.id), true);
+    elements.get("cardsFocusMenuBtn").dispatch("click");
+    assert.equal(elements.get("cardActionsSheet").classList.contains("hidden"), false);
+    elements.get("cardActionDeleteBtn").dispatch("click");
+    assert.equal(elements.get("cardActionsSheet").classList.contains("hidden"), true);
+    assert.equal(elements.get("confirmSheet").classList.contains("hidden"), false);
+    elements.get("confirmOkBtn").dispatch("click");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(getCardById(c1.id), null);
+    assert.equal(getCards().length, 1);
+    assert.equal(elements.get("toast").textContent, "Card deleted");
+    assert.equal(navigated.at(-1), "#cards");
 
     deactivateCardsView();
     assert.ok(storage.getItem(CARDS_STORAGE_KEY));

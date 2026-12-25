@@ -413,7 +413,7 @@ export function validateParentAgainstSubtasks(
 /** Create a single-flight async guard that ignores overlapping invocations until completion. */
 export function createAsyncLock() {
   let busy = false;
-  return async (fn) => {
+  const run = async (fn) => {
     if (busy) return undefined;
     busy = true;
     try {
@@ -422,4 +422,6 @@ export function createAsyncLock() {
       busy = false;
     }
   };
+  run.isLocked = () => busy;
+  return run;
 }

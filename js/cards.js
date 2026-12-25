@@ -285,7 +285,7 @@ export function initCardsView({ onNavigate, onCardsChanged } = {}) {
   });
 
   $("cardActionDeleteBtn")?.addEventListener("click", async () => {
-    if (deletingCard || !focusedCardId) return;
+    if (runCardDelete.isLocked() || !focusedCardId) return;
     const targetId = focusedCardId;
     const card = getCardById(targetId);
     closeTray("cardActionsSheet");

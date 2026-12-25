@@ -128,5 +128,5 @@ Legacy `#workspace=<id>` and `#ws-stats=<id>` hashes redirect transparently to `
 ## Service Worker & Caching
 
 - `script.js` registers `./sw.js` with `updateViaCache: "none"` and reloads open tabs on `controllerchange` only when replacing a previously active controller.
-- `sw.js` (`CACHE_NAME = "delta-v-45"`) precaches every HTML/CSS/JS/WOFF2/manifest/icon asset on `install`, prunes stale caches on `activate`, and serves same-origin `GET` requests network-first with cache fallback when offline.
+- `sw.js` (`CACHE_NAME = "delta-v-46"`) precaches every HTML/CSS/JS/WOFF2/manifest/icon asset on `install`, prunes stale caches on `activate`, and serves same-origin `GET` requests network-first with cache fallback when offline.
 - `tests/sw.test.js` automatically fails if any workspace runtime asset (`.html`, `.css`, `.js`, `.webmanifest`, `.woff2`) is missing from `ASSETS`.
