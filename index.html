@@ -635,7 +635,6 @@
                 ></div>
               </div>
             </div>
-            </svg>
             <svg
               id="statsMonthlySvg"
               class="stats-monthly-svg"
@@ -654,7 +653,10 @@
           </div>
           <div class="detail-top-actions">
             <button class="btn sm ghost" type="button" id="reviewKeyBtn">
-              API key
+              AI key
+            </button>
+            <button class="btn sm" type="button" id="reviewQueryBtn">
+              Query
             </button>
             <button class="btn sm primary" type="button" id="reviewRunBtn">
               Run review
@@ -666,6 +668,11 @@
             class="stats-card"
             id="reviewSnapshotCard"
             aria-label="Last 7 days snapshot"
+          ></section>
+          <section
+            class="stats-card hidden"
+            id="reviewQueryCard"
+            aria-label="Query result"
           ></section>
           <section
             class="stats-card"
@@ -1558,7 +1565,7 @@
       </div>
     </div>
 
-    <!-- Local Gemini API Key (BYOK) Configuration Tray -->
+    <!-- Local Gemini API Key, Model & Usage Tray -->
     <div class="sheet-backdrop hidden" id="aiKeySheet">
       <div
         class="sheet"
@@ -1602,7 +1609,83 @@
                 backup exports.
               </p>
             </div>
+            <div class="field-row col">
+              <div class="field-head-row">
+                <label class="field-label" for="aiModelSelect">Model</label>
+                <button
+                  class="btn sm ghost"
+                  type="button"
+                  id="aiModelRefreshBtn"
+                >
+                  Refresh
+                </button>
+              </div>
+              <select
+                class="ai-model-select"
+                id="aiModelSelect"
+                aria-label="Gemini model"
+              ></select>
+              <div class="ai-custom-model-row hidden" id="aiCustomModelRow">
+                <input
+                  class="title-input ai-key-input"
+                  id="aiCustomModelInput"
+                  type="text"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="Enter model ID (e.g. gemini-helium)"
+                  aria-label="Custom Gemini model ID"
+                />
+              </div>
+              <p class="ai-key-hint">
+                Used for Describe task/subtask, Review, and Query.
+              </p>
+            </div>
           </div>
+
+          <div class="card-group">
+            <div class="field-row col">
+              <span class="field-label">Usage &amp; quota</span>
+              <div class="ai-usage-summary" id="aiUsageSummary"></div>
+              <div class="ai-rpd-row">
+                <label class="field-label" for="aiRpdLimitInput"
+                  >Daily limit (RPD)</label
+                >
+                <input
+                  class="mori-param-input cat-limit-input"
+                  id="aiRpdLimitInput"
+                  type="number"
+                  inputmode="numeric"
+                  min="1"
+                  step="1"
+                  placeholder="Optional"
+                  aria-label="Optional daily request limit from AI Studio"
+                />
+              </div>
+              <div class="ai-usage-actions">
+                <a
+                  class="btn sm"
+                  href="https://aistudio.google.com/rate-limit"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  AI Studio quota ↗
+                </a>
+                <button
+                  class="btn sm ghost"
+                  type="button"
+                  id="resetAiUsageBtn"
+                >
+                  Reset usage
+                </button>
+              </div>
+              <p class="ai-key-hint">
+                Gemini API keys do not expose live account quota remaining.
+                Token and request counts below are tracked from responses in
+                this browser (daily counts reset at midnight PT).
+              </p>
+            </div>
+          </div>
+
           <button
             class="btn danger sheet-danger-btn hidden"
             type="button"

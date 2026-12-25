@@ -3,10 +3,14 @@
  * dedicated detail-page header menu actions, and keyboard shortcuts.
  */
 
-import { hasGeminiApiKey } from "./ai.js";
+import { getSelectedGeminiModel, hasGeminiApiKey } from "./ai.js";
 import {
   AI_API_KEY_STORAGE_KEY,
+  AI_MODEL_STORAGE_KEY,
+  AI_QUERY_STORAGE_KEY,
   AI_REVIEW_STORAGE_KEY,
+  AI_RPD_LIMIT_STORAGE_KEY,
+  AI_USAGE_STORAGE_KEY,
   ARCHIVE_ICON,
   COMMENT_MAX,
   DEFAULT_AUTHOR,
@@ -158,7 +162,11 @@ import {
 const SYNC_STORAGE_KEYS = new Set([
   ...STORAGE_KEYS,
   AI_API_KEY_STORAGE_KEY,
+  AI_MODEL_STORAGE_KEY,
+  AI_RPD_LIMIT_STORAGE_KEY,
+  AI_USAGE_STORAGE_KEY,
   AI_REVIEW_STORAGE_KEY,
+  AI_QUERY_STORAGE_KEY,
 ]);
 
 /* ── Route Helpers & Shared Coordinator Guards ───────────────────────────── */
@@ -269,7 +277,7 @@ function syncAiKeyMenuBadge() {
   const badge = $("menuAiKeyStatus");
   if (!badge) return;
   const configured = hasGeminiApiKey();
-  badge.textContent = configured ? "Set" : "Not set";
+  badge.textContent = configured ? getSelectedGeminiModel() : "Not set";
   badge.classList.toggle("is-set", configured);
 }
 
@@ -2184,6 +2192,7 @@ export function startApp() {
       });
     },
     onDataChanged: renderApp,
+    onSettingsChanged: syncAiKeyMenuBadge,
   });
   initCardsView({
     onNavigate: navigate,

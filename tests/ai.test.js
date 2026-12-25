@@ -5,20 +5,37 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   draftTaskWithGemini,
+  extractGroundingMetadata,
   extractInteractionOutputText,
+  fetchAvailableGeminiModels,
   generateWeeklyReviewWithGemini,
+  getAiUsageStats,
+  getDailyRequestLimit,
   getGeminiApiKey,
+  getPacificDayKey,
+  getSelectedGeminiModel,
   hasGeminiApiKey,
+  loadCachedReviewQuery,
   loadCachedWeeklyReview,
   markCachedReviewIdeaAdded,
+  queryWeeklyTasksWithGemini,
+  recordGeminiUsage,
+  resetAiUsageStats,
+  saveCachedReviewQuery,
   saveCachedWeeklyReview,
+  setDailyRequestLimit,
   setGeminiApiKey,
+  setSelectedGeminiModel,
 } from "../js/ai.js";
 import {
   AI_API_KEY_STORAGE_KEY,
+  AI_MODEL_STORAGE_KEY,
+  AI_QUERY_STORAGE_KEY,
   AI_REVIEW_STORAGE_KEY,
+  AI_RPD_LIMIT_STORAGE_KEY,
+  AI_USAGE_STORAGE_KEY,
+  DEFAULT_GEMINI_MODEL,
   DESC_MAX,
-  GEMINI_MODELS,
   NAME_MAX,
   STORAGE_KEYS,
 } from "../js/constants.js";
@@ -26,12 +43,18 @@ import {
   activateReviewView,
   buildReviewFeedbackHTML,
   buildReviewPlanHTML,
+  buildReviewQueryHTML,
   buildReviewSnapshotHTML,
   deactivateReviewView,
+  formatDescriptiveAnswerHTML,
   formatReviewDateRange,
   initReviewView,
 } from "../js/review.js";
-import { initAiKeySheet, openGeminiApiKeySheet } from "../js/sheets/aiKeySheet.js";
+import {
+  buildAiUsageSummaryHTML,
+  initAiKeySheet,
+  openGeminiApiKeySheet,
+} from "../js/sheets/aiKeySheet.js";
 import { initModalSheets } from "../js/sheets/modalSheets.js";
 import {
   initTaskSheets,
@@ -83,8 +106,13 @@ test("BYOK API key stays isolated from STORAGE_KEYS and exportState backups", ()
   loadState();
 
   assert.equal(STORAGE_KEYS.includes(AI_API_KEY_STORAGE_KEY), false);
+  assert.equal(STORAGE_KEYS.includes(AI_MODEL_STORAGE_KEY), false);
+  assert.equal(STORAGE_KEYS.includes(AI_RPD_LIMIT_STORAGE_KEY), false);
+  assert.equal(STORAGE_KEYS.includes(AI_USAGE_STORAGE_KEY), false);
   assert.equal(STORAGE_KEYS.includes(AI_REVIEW_STORAGE_KEY), false);
+  assert.equal(STORAGE_KEYS.includes(AI_QUERY_STORAGE_KEY), false);
   assert.equal(hasGeminiApiKey(), false);
+  assert.equal(getSelectedGeminiModel(), DEFAULT_GEMINI_MODEL);
 
   const saved = setGeminiApiKey("  AIza-test-secret-key  ");
   assert.equal(saved.ok, true);
@@ -273,9 +301,43 @@ test("getWeeklyReviewSnapshot filters rolling 7 days across createdAt, doing, do
   setActiveWorkspace(null);
 });
 
-test("extractInteractionOutputText, draftTaskWithGemini, and generateWeeklyReviewWithGemini handle REST Interactions shape and limits", async () => {
+test("single model selection, Pacific-day usage tracking, RPD remaining calculation, and query with Google Search grounding work accurately", async () => {
   globalThis.localStorage = createMemoryStorage();
   setGeminiApiKey("test-key-123");
+
+  assert.equal(getSelectedGeminiModel(), DEFAULT_GEMINI_MODEL);
+  assert.equal(setSelectedGeminiModel("models/gemini-4-neon").model, "gemini-4-neon");
+  assert.equal(getSelectedGeminiModel(), "gemini-4-neon");
+
+  // Live models fetch filters deprecated/non-text models and merges defaults
+  const loadedModels = await fetchAvailableGeminiModels({
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        models: [
+          {
+            name: "models/gemini-4-custom-preview",
+            displayName: "Gemini 4 Custom",
+            supportedGenerationMethods: ["generateContent"],
+          },
+          {
+            name: "models/gemini-2.5-flash",
+            displayName: "Legacy 2.5",
+            supportedGenerationMethods: ["generateContent"],
+          },
+          {
+            name: "models/gemini-embedding-2",
+            displayName: "Embedding",
+            supportedGenerationMethods: ["embedContent"],
+          },
+        ],
+      }),
+    }),
+  });
+  assert.ok(loadedModels.some((m) => m.id === "gemini-4-custom-preview"));
+  assert.equal(loadedModels.some((m) => m.id === "gemini-2.5-flash"), false);
+  assert.equal(loadedModels.some((m) => m.id === "gemini-embedding-2"), false);
 
   assert.equal(
     extractInteractionOutputText({
@@ -290,17 +352,101 @@ test("extractInteractionOutputText, draftTaskWithGemini, and generateWeeklyRevie
     '{"title":"Ok","description":""}',
   );
 
+  // Pacific-day usage tracking & RPD remaining math
+  assert.equal(setDailyRequestLimit("50").limit, 50);
+  assert.equal(getDailyRequestLimit(), 50);
+
+  const day1 = Date.UTC(2026, 11, 25, 18, 0, 0); // 10:00 AM PT on Dec 25
+  const day2 = Date.UTC(2026, 11, 26, 18, 0, 0); // 10:00 AM PT on Dec 26
+  recordGeminiUsage({
+    model: "gemini-4-neon",
+    usage: {
+      total_input_tokens: 120,
+      total_output_tokens: 80,
+      total_thought_tokens: 20,
+      total_tool_use_tokens: 10,
+      total_tokens: 230,
+    },
+    nowMs: day1,
+  });
+  const statsDay1 = getAiUsageStats(day1);
+  assert.equal(statsDay1.pacificDay, getPacificDayKey(day1));
+  assert.equal(statsDay1.todayRequests, 1);
+  assert.equal(statsDay1.todayTotalTokens, 230);
+  assert.equal(statsDay1.remainingToday, 49);
+
+  // Next Pacific day rolls today* counters while preserving all-time totals
+  const statsDay2 = getAiUsageStats(day2);
+  assert.equal(statsDay2.todayRequests, 0);
+  assert.equal(statsDay2.totalRequests, 1);
+  assert.equal(statsDay2.totalTokens, 230);
+  assert.equal(statsDay2.remainingToday, 50);
+
+  const usageHtml = buildAiUsageSummaryHTML(statsDay1);
+  assert.match(usageHtml, /Remaining today \(est\.\)/);
+  assert.match(usageHtml, /49 \/ 50/);
+
+  resetAiUsageStats();
+  assert.equal(getAiUsageStats(day1).totalRequests, 0);
+
+  // Single chosen model is used across Describe, Review, AND Query
   const requests = [];
   const fakeFetch = async (url, opts) => {
-    requests.push({ url, opts, body: JSON.parse(opts.body) });
-    const model = JSON.parse(opts.body).model;
-    if (model === GEMINI_MODELS.FAST) {
+    const parsedBody = JSON.parse(opts.body);
+    requests.push({ url, opts, body: parsedBody });
+
+    if (parsedBody.tools) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          id: "v1_query",
+          status: "completed",
+          usage: {
+            total_input_tokens: 300,
+            total_output_tokens: 150,
+            total_tool_use_tokens: 40,
+            total_tokens: 490,
+          },
+          steps: [
+            {
+              type: "google_search_call",
+              arguments: { queries: ["OAuth PKCE best practices 2026"] },
+            },
+            {
+              type: "model_output",
+              content: [
+                {
+                  type: "text",
+                  text: "## Recommendation\n\nFocus on **Auth refactor** first.\n- Enable PKCE\n- Rotate tokens",
+                  annotations: [
+                    {
+                      type: "url_citation",
+                      url: "https://oauth.net/2/pkce/",
+                      title: "oauth.net",
+                    },
+                    {
+                      type: "url_citation",
+                      url: "javascript:alert(1)",
+                      title: "bad link",
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        }),
+      };
+    }
+
+    if (parsedBody.response_format?.schema?.properties?.title) {
       return {
         ok: true,
         status: 200,
         json: async () => ({
           id: "v1_1",
           status: "completed",
+          usage: { total_input_tokens: 40, total_output_tokens: 20, total_tokens: 60 },
           steps: [
             {
               type: "model_output",
@@ -325,6 +471,7 @@ test("extractInteractionOutputText, draftTaskWithGemini, and generateWeeklyRevie
       json: async () => ({
         id: "v1_2",
         status: "completed",
+        usage: { total_input_tokens: 80, total_output_tokens: 60, total_tokens: 140 },
         steps: [
           {
             type: "model_output",
@@ -366,30 +513,70 @@ test("extractInteractionOutputText, draftTaskWithGemini, and generateWeeklyRevie
   });
   assert.equal(draft.title.length, NAME_MAX);
   assert.equal(draft.description, "Step 1\nStep 2");
+  assert.equal(requests[0].body.model, "gemini-4-neon");
   assert.equal(requests[0].url, "https://generativelanguage.googleapis.com/v1/interactions");
   assert.equal(requests[0].opts.headers["x-goog-api-key"], "test-key-123");
   assert.equal(requests[0].body.store, false);
   assert.equal(requests[0].body.response_format.mime_type, "application/json");
 
+  const snapshot = {
+    startDay: "2026-12-19",
+    endDay: "2026-12-25",
+    counts: { total: 2, todo: 1, doing: 1, done: 0, "wont-do": 0 },
+    activeScopes: [
+      { id: "main", name: "Main list" },
+      { id: "ws-1", name: "Launch" },
+    ],
+    items: [],
+  };
+
   const review = await generateWeeklyReviewWithGemini({
-    snapshot: {
-      startDay: "2026-12-19",
-      endDay: "2026-12-25",
-      counts: { total: 2, todo: 1, doing: 1, done: 0, "wont-do": 0 },
-      activeScopes: [
-        { id: "main", name: "Main list" },
-        { id: "ws-1", name: "Launch" },
-      ],
-      items: [],
-    },
+    snapshot,
     fetchImpl: fakeFetch,
   });
-
+  assert.equal(requests[1].body.model, "gemini-4-neon");
   assert.equal(review.summary, "Solid week overall.");
   assert.equal(review.nextPlanIdeas.length, 2);
   assert.equal(review.nextPlanIdeas[0].targetScope, "ws-1");
   assert.equal(review.nextPlanIdeas[1].targetScope, "main");
   assert.equal(review.nextPlanIdeas[0].addedScopeId, null);
+
+  const queryRes = await queryWeeklyTasksWithGemini({
+    question: "How should I approach my auth refactor?",
+    snapshot,
+    fetchImpl: fakeFetch,
+  });
+  assert.equal(requests[2].body.model, "gemini-4-neon");
+  assert.deepEqual(requests[2].body.tools, [{ type: "google_search" }]);
+  assert.equal(requests[2].body.response_format, undefined);
+  assert.deepEqual(queryRes.searchQueries, ["OAuth PKCE best practices 2026"]);
+  assert.deepEqual(queryRes.citations, [
+    { url: "https://oauth.net/2/pkce/", title: "oauth.net" },
+  ]);
+
+  saveCachedReviewQuery(queryRes);
+  assert.equal(loadCachedReviewQuery().question, "How should I approach my auth refactor?");
+
+  // Usage incremented across all 3 calls (60 + 140 + 490 = 690 tokens)
+  const afterStats = getAiUsageStats();
+  assert.equal(afterStats.todayRequests, 3);
+  assert.equal(afterStats.todayTotalTokens, 690);
+
+  const extracted = extractGroundingMetadata({
+    steps: [
+      {
+        type: "model_output",
+        content: [
+          {
+            type: "text",
+            text: "hi",
+            annotations: [{ type: "url_citation", url: "https://example.com", title: "Example" }],
+          },
+        ],
+      },
+    ],
+  });
+  assert.equal(extracted.citations.length, 1);
 
   saveCachedWeeklyReview(review);
   const loaded = loadCachedWeeklyReview();
@@ -411,12 +598,13 @@ test("extractInteractionOutputText, draftTaskWithGemini, and generateWeeklyRevie
         prompt: "test",
         fetchImpl: async () => ({
           ok: false,
-          status: 401,
-          json: async () => ({ error: { message: "Invalid key" } }),
+          status: 429,
+          json: async () => ({ error: { message: "Quota exceeded" } }),
         }),
       }),
-    /Invalid key/,
+    /rate limit/i,
   );
+  assert.ok(getAiUsageStats().lastRateLimitAt != null);
 });
 
 test("index.html and review HTML builders expose Describe button, Review view, API key sheet, and XSS escaping", () => {
@@ -425,8 +613,10 @@ test("index.html and review HTML builders expose Describe button, Review view, A
     "reviewView",
     "reviewBackBtn",
     "reviewKeyBtn",
+    "reviewQueryBtn",
     "reviewRunBtn",
     "reviewSnapshotCard",
+    "reviewQueryCard",
     "reviewFeedbackCard",
     "reviewPlanSection",
     "menuReviewBtn",
@@ -436,11 +626,48 @@ test("index.html and review HTML builders expose Describe button, Review view, A
     "aiKeySheet",
     "aiKeyInput",
     "aiKeyToggleBtn",
+    "aiModelSelect",
+    "aiModelRefreshBtn",
+    "aiCustomModelRow",
+    "aiCustomModelInput",
+    "aiUsageSummary",
+    "aiRpdLimitInput",
+    "resetAiUsageBtn",
     "saveAiKeyBtn",
     "removeAiKeyBtn",
   ]) {
     assert.ok(html.includes(`id="${id}"`), `Expected #${id} in index.html`);
   }
+
+  // Verify Query Result section sits above Review Feedback and Next Plan Ideas
+  const queryIdx = html.indexOf('id="reviewQueryCard"');
+  const feedbackIdx = html.indexOf('id="reviewFeedbackCard"');
+  const planIdx = html.indexOf('id="reviewPlanSection"');
+  assert.ok(queryIdx > 0 && queryIdx < feedbackIdx && feedbackIdx < planIdx);
+
+  // Verify no stray closing </svg> before #statsMonthlySvg
+  assert.equal(html.includes("</svg>\n            <svg\n              id=\"statsMonthlySvg\""), false);
+  assert.equal(html.includes("</svg>\r\n            <svg\r\n              id=\"statsMonthlySvg\""), false);
+
+  const formattedAnswer = formatDescriptiveAnswerHTML(
+    "## Plan <script>alert(1)</script>\n\nDo **step one** now.\n- Item A\n- Item B",
+  );
+  assert.doesNotMatch(formattedAnswer, /<script>/);
+  assert.match(formattedAnswer, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.match(formattedAnswer, /<strong>step one<\/strong>/);
+  assert.match(formattedAnswer, /<ul><li>Item A<\/li><li>Item B<\/li><\/ul>/);
+
+  const queryHtml = buildReviewQueryHTML({
+    question: "How to optimize?",
+    model: "gemini-4-neon",
+    askedAt: Date.now(),
+    answer: "Use **PKCE**.",
+    searchQueries: ["pkce guide"],
+    citations: [{ url: "https://oauth.net/2/pkce/", title: "oauth.net" }],
+  });
+  assert.match(queryHtml, /Query result/);
+  assert.match(queryHtml, /How to optimize\?/);
+  assert.match(queryHtml, /https:\/\/oauth\.net\/2\/pkce\//);
 
   const formStart = html.indexOf('id="itemFormSheet"');
   const formBodyStart = html.indexOf('class="sheet-body"', formStart);
@@ -611,6 +838,13 @@ test("taskSheet shows subtle Describe button in add modes, fills title & descrip
     ["removeAiKeyBtn", makeEl()],
     ["aiKeyInput", makeEl()],
     ["aiKeyToggleBtn", makeEl()],
+    ["aiModelSelect", makeEl()],
+    ["aiModelRefreshBtn", makeEl()],
+    ["aiCustomModelRow", makeEl()],
+    ["aiCustomModelInput", makeEl()],
+    ["aiUsageSummary", makeEl()],
+    ["aiRpdLimitInput", makeEl()],
+    ["resetAiUsageBtn", makeEl()],
     ["toast", makeEl()],
   ]);
 
@@ -653,15 +887,19 @@ test("taskSheet shows subtle Describe button in add modes, fills title & descrip
     initAiKeySheet();
     initTaskSheets(() => {});
 
-    // 1. Key sheet saves, reveals, and removes local API key
+    // 1. Key sheet saves model, daily RPD limit, reveals, and saves local API key
     openGeminiApiKeySheet();
     assert.equal(aiKeySheet.classList.contains("hidden"), false);
     assert.equal(elements.get("aiKeyInput").type, "password");
     elements.get("aiKeyToggleBtn").click();
     assert.equal(elements.get("aiKeyInput").type, "text");
     elements.get("aiKeyInput").value = "AIza-local-browser-key";
+    elements.get("aiModelSelect").value = "gemini-4-carbon";
+    elements.get("aiRpdLimitInput").value = "100";
     elements.get("saveAiKeyBtn").click();
     assert.equal(getGeminiApiKey(), "AIza-local-browser-key");
+    assert.equal(getSelectedGeminiModel(), "gemini-4-carbon");
+    assert.equal(getDailyRequestLimit(), 100);
 
     // 2. Add task mode shows Describe button and hides static "New task" title
     openAddTaskSheet({ categoryId: customCat.id });
@@ -713,16 +951,18 @@ test("taskSheet shows subtle Describe button in add modes, fills title & descrip
   }
 });
 
-test("reviewView supports repeated runs, caches review, and handles + Add and Edit & Add actions", async () => {
+test("reviewView supports Query (with web search + full context), repeated Review runs, and + Add / Edit & Add", async () => {
   globalThis.localStorage = createMemoryStorage();
   setActiveWorkspace(null);
   loadState();
 
   setGeminiApiKey("AIza-review-key");
+  setSelectedGeminiModel("gemini-helium");
   const ws = createWorkspace({ name: "Side Project" }).workspace;
   createTask({ title: "Main weekly task" });
 
   let runCounter = 0;
+  let queryCounter = 0;
   const makeEl = () => {
     const classes = new Set();
     const attrs = new Map();
@@ -730,8 +970,12 @@ test("reviewView supports repeated runs, caches review, and handles + Add and Ed
     return {
       isConnected: true,
       disabled: false,
+      value: "",
       textContent: "",
       innerHTML: "",
+      rows: 4,
+      maxLength: 1000,
+      selectionStart: 0,
       classList: {
         add: (...names) => names.forEach((n) => classes.add(n)),
         remove: (...names) => names.forEach((n) => classes.delete(n)),
@@ -749,42 +993,109 @@ test("reviewView supports repeated runs, caches review, and handles + Add and Ed
       },
       setAttribute: (k, v) => attrs.set(k, String(v)),
       getAttribute: (k) => attrs.get(k) ?? null,
+      removeAttribute: (k) => attrs.delete(k),
+      hasAttribute: (k) => attrs.has(k),
       addEventListener: (ev, fn) => {
         if (!listeners.has(ev)) listeners.set(ev, []);
         listeners.get(ev).push(fn);
       },
+      click: () => {
+        for (const fn of listeners.get("click") || []) fn({ target: null });
+      },
       dispatchClick: (target = null) => {
         for (const fn of listeners.get("click") || []) fn({ target });
       },
+      focus: () => {},
+      setSelectionRange: () => {},
+      closest: () => null,
+      contains: () => false,
+      querySelector: () => makeEl(),
     };
   };
 
   const reviewRunBtn = makeEl();
+  const reviewQueryBtn = makeEl();
   const reviewKeyBtn = makeEl();
   const reviewBackBtn = makeEl();
   const reviewBody = makeEl();
   const reviewSnapshotCard = makeEl();
+  const reviewQueryCard = makeEl();
   const reviewFeedbackCard = makeEl();
   const reviewPlanSection = makeEl();
+  const textPopoutSheet = makeEl();
+  textPopoutSheet.classList.add("hidden");
   const toastEl = makeEl();
 
   const elements = new Map([
     ["reviewBackBtn", reviewBackBtn],
     ["reviewKeyBtn", reviewKeyBtn],
+    ["reviewQueryBtn", reviewQueryBtn],
     ["reviewRunBtn", reviewRunBtn],
     ["reviewBody", reviewBody],
     ["reviewSnapshotCard", reviewSnapshotCard],
+    ["reviewQueryCard", reviewQueryCard],
     ["reviewFeedbackCard", reviewFeedbackCard],
     ["reviewPlanSection", reviewPlanSection],
+    ["textPopoutSheet", textPopoutSheet],
+    ["textPopoutCancelBtn", makeEl()],
+    ["textPopoutDoneBtn", makeEl()],
+    ["textPopoutTitle", makeEl()],
+    ["textPopoutLabel", makeEl()],
+    ["textPopoutInput", makeEl()],
+    ["textPopoutCount", makeEl()],
+    ["confirmSheet", makeEl()],
+    ["confirmOkBtn", makeEl()],
+    ["confirmCancelBtn", makeEl()],
+    ["confirmMsg", makeEl()],
     ["toast", toastEl],
   ]);
 
   const prevDoc = globalThis.document;
+  const prevHTMLElement = globalThis.HTMLElement;
   const prevFetch = globalThis.fetch;
+  globalThis.HTMLElement = class {};
   globalThis.document = {
     getElementById: (id) => elements.get(id) || null,
+    querySelector: () => null,
+    addEventListener: () => {},
+    activeElement: null,
   };
-  globalThis.fetch = async () => {
+  globalThis.fetch = async (_url, opts) => {
+    const body = JSON.parse(opts.body);
+    if (body.tools) {
+      queryCounter += 1;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          id: `v1_q_${queryCounter}`,
+          status: "completed",
+          steps: [
+            {
+              type: "google_search_call",
+              arguments: { queries: ["task prioritization methods"] },
+            },
+            {
+              type: "model_output",
+              content: [
+                {
+                  type: "text",
+                  text: "Here is a detailed analysis of **Main weekly task**.",
+                  annotations: [
+                    {
+                      type: "url_citation",
+                      url: "https://example.org/guide",
+                      title: "example.org",
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        }),
+      };
+    }
+
     runCounter += 1;
     return {
       ok: true,
@@ -827,6 +1138,7 @@ test("reviewView supports repeated runs, caches review, and handles + Add and Ed
   let dataChangedCount = 0;
   let editPayload = null;
   try {
+    initModalSheets();
     initReviewView({
       onBackHome: () => {},
       onEditAndAddIdea: (payload) => {
@@ -838,6 +1150,21 @@ test("reviewView supports repeated runs, caches review, and handles + Add and Ed
     });
     activateReviewView();
     assert.equal(reviewRunBtn.textContent, "Run review");
+    assert.equal(reviewQueryCard.classList.contains("hidden"), true);
+
+    // Query flow renders descriptive result + citations above Review feedback
+    reviewQueryBtn.dispatchClick();
+    assert.equal(textPopoutSheet.classList.contains("hidden"), false);
+    elements.get("textPopoutInput").value = "What should I tackle first?";
+    elements.get("textPopoutDoneBtn").click();
+    await new Promise((resolve) => setTimeout(resolve, 15));
+
+    assert.equal(queryCounter, 1);
+    assert.equal(reviewQueryCard.classList.contains("hidden"), false);
+    assert.match(reviewQueryCard.innerHTML, /What should I tackle first\?/);
+    assert.match(reviewQueryCard.innerHTML, /<strong>Main weekly task<\/strong>/);
+    assert.match(reviewQueryCard.innerHTML, /https:\/\/example\.org\/guide/);
+    assert.equal(loadCachedReviewQuery().question, "What should I tackle first?");
 
     // First review run
     reviewRunBtn.dispatchClick();
@@ -847,12 +1174,13 @@ test("reviewView supports repeated runs, caches review, and handles + Add and Ed
     assert.match(reviewFeedbackCard.innerHTML, /Review pass #1/);
     assert.match(reviewPlanSection.innerHTML, /Direct add idea #1/);
 
-    // Second review run (unlimited re-runs)
+    // Second review run (unlimited re-runs) while preserving Query result card
     reviewRunBtn.dispatchClick();
     await new Promise((resolve) => setTimeout(resolve, 15));
     assert.equal(runCounter, 2);
     assert.match(reviewFeedbackCard.innerHTML, /Review pass #2/);
     assert.match(reviewPlanSection.innerHTML, /Direct add idea #2/);
+    assert.equal(reviewQueryCard.classList.contains("hidden"), false);
 
     // Simulate clicking "+ Add" on first idea
     const idea1 = loadCachedWeeklyReview().nextPlanIdeas[0];
@@ -894,9 +1222,20 @@ test("reviewView supports repeated runs, caches review, and handles + Add and Ed
     assert.equal(editPayload.targetScope, "main");
     editPayload.onIdeaAdded("main");
     assert.equal(loadCachedWeeklyReview().nextPlanIdeas[1].addedScopeId, "main");
+
+    // Clear Query result card
+    reviewBody.dispatchClick({
+      closest: (sel) =>
+        sel === "[data-review-ui]"
+          ? { getAttribute: () => "clear-query" }
+          : null,
+    });
+    assert.equal(reviewQueryCard.classList.contains("hidden"), true);
+    assert.equal(loadCachedReviewQuery(), null);
   } finally {
     deactivateReviewView();
     globalThis.document = prevDoc;
+    globalThis.HTMLElement = prevHTMLElement;
     globalThis.fetch = prevFetch;
   }
 });

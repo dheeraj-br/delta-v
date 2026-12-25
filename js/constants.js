@@ -12,15 +12,42 @@ export const HABITS_STORAGE_KEY = "delta-v-habits";
 export const COUNTDOWNS_STORAGE_KEY = "delta-v-countdowns";
 export const CARDS_STORAGE_KEY = "delta-v-cards";
 
-/** Local-only AI settings and review cache keys (intentionally excluded from backups). */
+/** Local-only AI settings, usage, and cache keys (intentionally excluded from backups). */
 export const AI_API_KEY_STORAGE_KEY = "delta-v-gemini-api-key";
+export const AI_MODEL_STORAGE_KEY = "delta-v-gemini-model";
+export const AI_RPD_LIMIT_STORAGE_KEY = "delta-v-gemini-rpd-limit";
+export const AI_USAGE_STORAGE_KEY = "delta-v-ai-usage";
 export const AI_REVIEW_STORAGE_KEY = "delta-v-ai-review";
+export const AI_QUERY_STORAGE_KEY = "delta-v-ai-query";
 
-/** Gemini model identifiers used for task drafting and weekly reviews. */
-export const GEMINI_MODELS = Object.freeze({
-  FAST: "gemini-3.5-flash-lite",
-  GENERAL: "gemini-helium",
-});
+/** Default and curated selectable Gemini text models (user chooses one for all AI actions). */
+export const DEFAULT_GEMINI_MODEL = "gemini-helium";
+export const GEMINI_MODEL_OPTIONS = Object.freeze([
+  Object.freeze({
+    id: "gemini-helium",
+    label: "Gemini Helium (Recommended default)",
+  }),
+  Object.freeze({
+    id: "gemini-4-neon",
+    label: "Gemini 4 Neon",
+  }),
+  Object.freeze({
+    id: "gemini-4-carbon",
+    label: "Gemini 4 Carbon",
+  }),
+  Object.freeze({
+    id: "gemini-4-hydrogen",
+    label: "Gemini 4 Hydrogen",
+  }),
+  Object.freeze({
+    id: "gemini-3.5-flash-lite",
+    label: "Gemini 3.5 Flash-Lite",
+  }),
+  Object.freeze({
+    id: "gemini-3.1-flash-lite",
+    label: "Gemini 3.1 Flash-Lite",
+  }),
+]);
 
 /** Rolling day window used by the Weekly AI Review. */
 export const REVIEW_WINDOW_DAYS = 7;

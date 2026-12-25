@@ -4124,6 +4124,227 @@ body.is-dragging {
   color: var(--muted);
 }
 
+.ai-model-select {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line-sheet);
+  background: var(--surface2);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: var(--weight-medium);
+}
+
+.ai-custom-model-row {
+  margin-top: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-sheet);
+  border-radius: 10px;
+  background: var(--surface2);
+}
+
+.ai-usage-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.ai-usage-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ai-usage-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--line);
+}
+
+.ai-usage-label {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.ai-usage-val {
+  font-size: 13px;
+  font-weight: var(--weight-semibold);
+  color: var(--text);
+}
+
+.ai-usage-breakdown,
+.ai-usage-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.ai-usage-note.is-warn {
+  color: var(--red);
+}
+
+.ai-quota-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--line);
+}
+
+.ai-quota-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.ai-quota-row strong {
+  color: var(--text);
+  font-weight: var(--weight-semibold);
+}
+
+.ai-quota-fill.is-exhausted {
+  background: var(--red);
+}
+
+.ai-rpd-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.ai-usage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.stats-status-dot.is-query {
+  background: var(--brand-mint);
+}
+
+.review-query-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.review-query-body {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.review-query-question {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.review-query-q-tag {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: var(--weight-bold);
+  color: var(--brand-mint);
+  padding-top: 1px;
+}
+
+.review-query-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+.review-query-answer p,
+.review-query-answer ul,
+.review-query-answer ol {
+  margin: 0;
+}
+
+.review-query-answer ul,
+.review-query-answer ol {
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-secondary);
+}
+
+.review-answer-h {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: var(--weight-bold);
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+
+.review-citations {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.review-citations-label {
+  font-size: 11px;
+  font-weight: var(--weight-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+
+.review-citation-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.review-citation-link {
+  font-size: 12px;
+  color: var(--blue);
+  background: rgba(107, 140, 255, 0.08);
+  border: 1px solid rgba(107, 140, 255, 0.22);
+  border-radius: 999px;
+  padding: 3px 10px;
+  text-decoration: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .review-citation-link:hover {
+    background: rgba(107, 140, 255, 0.16);
+  }
+}
+
 .review-view {
   display: flex;
   flex-direction: column;

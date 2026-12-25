@@ -1,18 +1,25 @@
 /**
  * Weekly AI Review & Next Plan view (`#reviewView`):
- * inspects Tasks & Subtasks from the rolling last 7 days across main list,
- * workspaces, and archived items, and lets users add or edit-and-add ideas.
+ * - Inspects Tasks & Subtasks from the rolling last 7 days across main list,
+ *   workspaces, and archived items
+ * - Supports unlimited Review runs, natural-language Query (with Google Search
+ *   + full 7-day context), and `+ Add` / `Edit & Add` on suggested plan ideas.
  */
 
 import {
   generateWeeklyReviewWithGemini,
+  getSelectedGeminiModel,
   hasGeminiApiKey,
+  loadCachedReviewQuery,
   loadCachedWeeklyReview,
   markCachedReviewIdeaAdded,
+  queryWeeklyTasksWithGemini,
+  saveCachedReviewQuery,
   saveCachedWeeklyReview,
 } from "./ai.js";
+import { DESC_MAX } from "./constants.js";
 import { openGeminiApiKeySheet } from "./sheets/aiKeySheet.js";
-import { toast } from "./sheets/modalSheets.js";
+import { openTextPopoutSheet, toast } from "./sheets/modalSheets.js";
 import {
   createTaskInScope,
   getWeeklyReviewSnapshot,
@@ -21,16 +28,23 @@ import { $, esc } from "./utils.js";
 
 let initialized = false;
 let isActive = false;
-let isGenerating = false;
+let isGeneratingReview = false;
+let isRunningQuery = false;
 let reviewAbortController = null;
+let queryAbortController = null;
 let reviewRequestSeq = 0;
-let lastError = "";
+let queryRequestSeq = 0;
+let lastReviewError = "";
+let lastQueryError = "";
+let pendingQueryQuestion = "";
 let cachedReview = null;
+let cachedQuery = null;
 
 let callbacks = {
   onBackHome: () => {},
   onEditAndAddIdea: () => {},
   onDataChanged: () => {},
+  onSettingsChanged: () => {},
 };
 
 /** Format a `YYYY-MM-DD` date string into a compact label (e.g. `"Dec 25"`). */
@@ -48,7 +62,7 @@ export function formatReviewDateRange(startDay, endDay) {
   return `${formatShortDay(startDay)} – ${formatShortDay(endDay)}`;
 }
 
-/** Format a local timestamp into a compact `"Today 2:05 PM"` or `"Dec 25, 2:05 PM"` label. */
+/** Format a local timestamp into a compact `"Dec 25, 2:05 PM"` label. */
 function formatGeneratedTime(ms) {
   if (!Number.isFinite(ms)) return "";
   const d = new Date(ms);
@@ -67,8 +81,93 @@ function resolveScopeMeta(scopeId, activeScopes) {
   return { id: "main", name: "Main list" };
 }
 
+/** Safely format plain/lightweight-markdown Gemini answer text into XSS-safe HTML. */
+export function formatDescriptiveAnswerHTML(rawText) {
+  const text = String(rawText ?? "").replace(/\r\n?/g, "\n").trim();
+  if (!text) return "";
+
+  const formatInline = (line) =>
+    esc(line).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+
+  const lines = text.split("\n");
+  const blocks = [];
+  let listType = null;
+  let listItems = [];
+  let paraLines = [];
+
+  const flushPara = () => {
+    if (paraLines.length === 0) return;
+    blocks.push(`<p>${paraLines.map(formatInline).join("<br>")}</p>`);
+    paraLines = [];
+  };
+
+  const flushList = () => {
+    if (!listType || listItems.length === 0) {
+      listType = null;
+      listItems = [];
+      return;
+    }
+    const itemsHtml = listItems
+      .map((item) => `<li>${formatInline(item)}</li>`)
+      .join("");
+    blocks.push(`<${listType}>${itemsHtml}</${listType}>`);
+    listType = null;
+    listItems = [];
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      flushPara();
+      flushList();
+      continue;
+    }
+
+    const headingMatch = /^#{1,4}\s+(.+)$/.exec(line);
+    if (headingMatch) {
+      flushPara();
+      flushList();
+      blocks.push(`<h4 class="review-answer-h">${formatInline(headingMatch[1])}</h4>`);
+      continue;
+    }
+
+    const bulletMatch = /^[-*•]\s+(.+)$/.exec(line);
+    if (bulletMatch) {
+      flushPara();
+      if (listType !== "ul") {
+        flushList();
+        listType = "ul";
+      }
+      listItems.push(bulletMatch[1]);
+      continue;
+    }
+
+    const numMatch = /^\d+[.)]\s+(.+)$/.exec(line);
+    if (numMatch) {
+      flushPara();
+      if (listType !== "ol") {
+        flushList();
+        listType = "ol";
+      }
+      listItems.push(numMatch[1]);
+      continue;
+    }
+
+    flushList();
+    paraLines.push(rawLine.trimEnd());
+  }
+
+  flushPara();
+  flushList();
+  return blocks.join("");
+}
+
 /** Build the Last 7 Days snapshot summary card HTML. */
-export function buildReviewSnapshotHTML(snapshot, review = null) {
+export function buildReviewSnapshotHTML(
+  snapshot,
+  review = null,
+  activeModel = getSelectedGeminiModel(),
+) {
   const counts = snapshot?.counts || {
     total: 0,
     todo: 0,
@@ -78,8 +177,10 @@ export function buildReviewSnapshotHTML(snapshot, review = null) {
   };
   const rangeLabel = formatReviewDateRange(snapshot?.startDay, snapshot?.endDay);
   const generatedText = review?.generatedAt
-    ? `<span class="review-meta-time">Updated ${esc(formatGeneratedTime(review.generatedAt))}</span>`
+    ? `Updated ${formatGeneratedTime(review.generatedAt)}`
     : "";
+  const metaParts = [`Model: ${activeModel}`];
+  if (generatedText) metaParts.push(generatedText);
 
   return `<div class="stats-card-head">
       <div class="stats-card-title-group">
@@ -97,8 +198,106 @@ export function buildReviewSnapshotHTML(snapshot, review = null) {
         <span class="review-count-chip is-wont"><strong>${counts["wont-do"]}</strong> wont do</span>
       </div>
       <p class="review-snapshot-note">Includes tasks &amp; subtasks created, in progress (doing), or done in the last 7 days across main list, workspaces, and archived items.</p>
-      ${generatedText}
+      <span class="review-meta-time">${esc(metaParts.join(" · "))}</span>
     </div>`;
+}
+
+/** Build the Query Results card HTML positioned above Review Feedback & Next Plan Ideas. */
+export function buildReviewQueryHTML(
+  queryResult,
+  { loading = false, error = "", pendingQuestion = "", hasKey = false } = {},
+) {
+  if (!loading && !error && !queryResult) return "";
+
+  const headActions = loading
+    ? ""
+    : `<div class="review-query-head-actions">
+        <button class="btn sm ghost" type="button" data-review-ui="query">Ask again</button>
+        <button class="btn sm ghost" type="button" data-review-ui="clear-query">Clear</button>
+      </div>`;
+
+  const head = `<div class="stats-card-head">
+    <div class="stats-card-title-group">
+      <span class="stats-status-dot is-query" aria-hidden="true"></span>
+      <h2 class="stats-card-title">Query result</h2>
+    </div>
+    ${headActions}
+  </div>`;
+
+  const questionText = loading
+    ? pendingQuestion
+    : error
+      ? pendingQuestion || queryResult?.question || ""
+      : queryResult?.question || "";
+  const questionHtml = questionText
+    ? `<div class="review-query-question"><span class="review-query-q-tag">Q</span><span>${esc(questionText)}</span></div>`
+    : "";
+
+  if (loading) {
+    return `${head}
+    <div class="review-state-box">
+      ${questionHtml}
+      <p class="review-state-title">Answering your query…</p>
+      <p class="review-state-sub">Searching web &amp; reviewing your full 7-day task list.</p>
+    </div>`;
+  }
+
+  if (error) {
+    return `${head}
+    <div class="review-state-box">
+      ${questionHtml}
+      <p class="review-state-title is-error">Query failed</p>
+      <p class="review-state-sub">${esc(error)}</p>
+      <div class="review-state-actions">
+        <button class="btn sm primary" type="button" data-review-ui="query">Ask again</button>
+        ${
+          !hasKey
+            ? '<button class="btn sm" type="button" data-review-ui="key">Set API key</button>'
+            : ""
+        }
+      </div>
+    </div>`;
+  }
+
+  const metaParts = [];
+  if (queryResult.model) metaParts.push(queryResult.model);
+  if (queryResult.askedAt) metaParts.push(formatGeneratedTime(queryResult.askedAt));
+
+  const searchQueriesHtml =
+    Array.isArray(queryResult.searchQueries) &&
+    queryResult.searchQueries.length > 0
+      ? `<p class="review-meta-time">Web searches: ${esc(
+          queryResult.searchQueries.join(" · "),
+        )}</p>`
+      : "";
+
+  const citationsHtml =
+    Array.isArray(queryResult.citations) && queryResult.citations.length > 0
+      ? `<div class="review-citations">
+          <span class="review-citations-label">Sources</span>
+          <div class="review-citation-list">
+            ${queryResult.citations
+              .map(
+                (c) =>
+                  `<a class="review-citation-link" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.title || c.url)}</a>`,
+              )
+              .join("")}
+          </div>
+        </div>`
+      : "";
+
+  return `${head}
+  <div class="review-query-body">
+    ${questionHtml}
+    <div class="review-query-answer">${formatDescriptiveAnswerHTML(queryResult.answer)}</div>
+    ${searchQueriesHtml}
+    ${citationsHtml}
+    ${
+      metaParts.length > 0
+        ? `<span class="review-meta-time">${esc(metaParts.join(" · "))}</span>`
+        : ""
+    }
+  </div>`;
 }
 
 /** Build the Review Feedback card HTML across idle/missing-key/loading/error/ready states. */
@@ -150,10 +349,11 @@ export function buildReviewFeedbackHTML(
     }
     return `${head}
     <div class="review-state-box">
-      <p class="review-state-title">${totalItems > 0 ? "Ready to review your week" : "No tasks in the last 7 days yet"}</p>
-      <p class="review-state-sub">${totalItems > 0 ? "Tap Run review to get feedback and next-plan task ideas. You can re-run anytime." : "Add a task or run a review anyway for fresh planning ideas."}</p>
+      <p class="review-state-title">${totalItems > 0 ? "Ready to review or query your week" : "No tasks in the last 7 days yet"}</p>
+      <p class="review-state-sub">${totalItems > 0 ? "Tap Run review for feedback + next-plan ideas, or tap Query to ask anything about your tasks." : "Add a task, run a review for ideas, or tap Query to ask Gemini anything."}</p>
       <div class="review-state-actions">
         <button class="btn sm primary" type="button" data-review-ui="run">Run review</button>
+        <button class="btn sm" type="button" data-review-ui="query">Query tasks</button>
       </div>
     </div>`;
   }
@@ -224,32 +424,55 @@ function renderReview() {
 
   const snapshot = getWeeklyReviewSnapshot();
   const hasKey = hasGeminiApiKey();
+  const selectedModel = getSelectedGeminiModel();
 
   const runBtn = $("reviewRunBtn");
   if (runBtn) {
-    runBtn.disabled = isGenerating;
-    runBtn.textContent = isGenerating
+    runBtn.disabled = isGeneratingReview;
+    runBtn.textContent = isGeneratingReview
       ? "Reviewing…"
       : cachedReview
         ? "Re-run"
         : "Run review";
   }
 
+  const queryBtn = $("reviewQueryBtn");
+  if (queryBtn) {
+    queryBtn.disabled = isRunningQuery;
+    queryBtn.textContent = isRunningQuery ? "Querying…" : "Query";
+  }
+
   const keyBtn = $("reviewKeyBtn");
   if (keyBtn) {
-    keyBtn.textContent = hasKey ? "API key" : "Set key";
+    keyBtn.textContent = hasKey ? "AI key" : "Set key";
   }
 
   const snapshotEl = $("reviewSnapshotCard");
   if (snapshotEl) {
-    snapshotEl.innerHTML = buildReviewSnapshotHTML(snapshot, cachedReview);
+    snapshotEl.innerHTML = buildReviewSnapshotHTML(
+      snapshot,
+      cachedReview,
+      selectedModel,
+    );
+  }
+
+  const queryCardEl = $("reviewQueryCard");
+  if (queryCardEl) {
+    const queryHtml = buildReviewQueryHTML(cachedQuery, {
+      loading: isRunningQuery,
+      error: lastQueryError,
+      pendingQuestion: pendingQueryQuestion,
+      hasKey,
+    });
+    queryCardEl.innerHTML = queryHtml;
+    queryCardEl.classList.toggle("hidden", !queryHtml);
   }
 
   const feedbackEl = $("reviewFeedbackCard");
   if (feedbackEl) {
     feedbackEl.innerHTML = buildReviewFeedbackHTML(cachedReview, {
-      loading: isGenerating,
-      error: lastError,
+      loading: isGeneratingReview,
+      error: lastReviewError,
       hasKey,
       totalItems: snapshot.counts.total,
     });
@@ -258,7 +481,7 @@ function renderReview() {
   const planEl = $("reviewPlanSection");
   if (planEl) {
     const planHtml =
-      isGenerating || !cachedReview
+      isGeneratingReview || !cachedReview
         ? ""
         : buildReviewPlanHTML(cachedReview, snapshot.activeScopes);
     planEl.innerHTML = planHtml;
@@ -273,15 +496,26 @@ function cancelReviewRequest() {
     reviewAbortController.abort();
     reviewAbortController = null;
   }
-  isGenerating = false;
+  isGeneratingReview = false;
+}
+
+/** Cancel any active Gemini natural-language query fetch cleanly. */
+function cancelQueryRequest() {
+  queryRequestSeq += 1;
+  if (queryAbortController) {
+    queryAbortController.abort();
+    queryAbortController = null;
+  }
+  isRunningQuery = false;
 }
 
 /** Run (or re-run) a Gemini review over the rolling 7-day Tasks & Subtasks snapshot. */
 async function triggerReviewRun() {
-  if (isGenerating) return;
+  if (isGeneratingReview) return;
   if (!hasGeminiApiKey()) {
     openGeminiApiKeySheet({
       onSaved: ({ hasKey }) => {
+        callbacks.onSettingsChanged();
         renderReview();
         if (hasKey && isActive) void triggerReviewRun();
       },
@@ -293,8 +527,8 @@ async function triggerReviewRun() {
   const reqSeq = ++reviewRequestSeq;
   const controller = new AbortController();
   reviewAbortController = controller;
-  isGenerating = true;
-  lastError = "";
+  isGeneratingReview = true;
+  lastReviewError = "";
   renderReview();
 
   try {
@@ -306,14 +540,82 @@ async function triggerReviewRun() {
     if (reqSeq !== reviewRequestSeq) return;
     cachedReview = review;
     saveCachedWeeklyReview(review);
+    callbacks.onSettingsChanged();
     toast("Review ready");
   } catch (err) {
     if (err?.name === "AbortError" || reqSeq !== reviewRequestSeq) return;
-    lastError = err?.message || "Could not generate review";
+    lastReviewError = err?.message || "Could not generate review";
   } finally {
     if (reqSeq === reviewRequestSeq) {
       reviewAbortController = null;
-      isGenerating = false;
+      isGeneratingReview = false;
+      renderReview();
+    }
+  }
+}
+
+/** Open the natural-language Query input popout and submit against 7-day tasks + web search. */
+function openQueryPrompt() {
+  if (isRunningQuery) return;
+  if (!hasGeminiApiKey()) {
+    openGeminiApiKeySheet({
+      onSaved: ({ hasKey }) => {
+        callbacks.onSettingsChanged();
+        renderReview();
+        if (hasKey && isActive) openQueryPrompt();
+      },
+    });
+    return;
+  }
+
+  openTextPopoutSheet({
+    title: "Query last 7 days",
+    label: "Ask anything about your tasks (with web search)",
+    value: lastQueryError ? pendingQueryQuestion : "",
+    placeholder:
+      "e.g. Which in-progress task is riskiest, or how should I tackle task X using current best practices?",
+    max: DESC_MAX,
+    multiline: true,
+    required: true,
+    emptyMsg: "Enter a question first",
+    doneLabel: "Ask",
+    onApply: (question) => {
+      void runTaskQuery(question);
+    },
+  });
+}
+
+/** Execute a free-form Query against Gemini with full 7-day context + Google Search. */
+async function runTaskQuery(question) {
+  cancelQueryRequest();
+  const reqSeq = ++queryRequestSeq;
+  const controller = new AbortController();
+  queryAbortController = controller;
+  isRunningQuery = true;
+  lastQueryError = "";
+  pendingQueryQuestion = question;
+  renderReview();
+
+  try {
+    const snapshot = getWeeklyReviewSnapshot();
+    const queryResult = await queryWeeklyTasksWithGemini({
+      question,
+      snapshot,
+      signal: controller.signal,
+    });
+    if (reqSeq !== queryRequestSeq) return;
+    cachedQuery = queryResult;
+    pendingQueryQuestion = "";
+    saveCachedReviewQuery(queryResult);
+    callbacks.onSettingsChanged();
+    toast("Query answered");
+  } catch (err) {
+    if (err?.name === "AbortError" || reqSeq !== queryRequestSeq) return;
+    lastQueryError = err?.message || "Could not answer query";
+  } finally {
+    if (reqSeq === queryRequestSeq) {
+      queryAbortController = null;
+      isRunningQuery = false;
       renderReview();
     }
   }
@@ -324,22 +626,29 @@ export function initReviewView({
   onBackHome = () => {},
   onEditAndAddIdea = () => {},
   onDataChanged = () => {},
+  onSettingsChanged = () => {},
 } = {}) {
   if (initialized) return;
   initialized = true;
-  callbacks = { onBackHome, onEditAndAddIdea, onDataChanged };
+  callbacks = { onBackHome, onEditAndAddIdea, onDataChanged, onSettingsChanged };
 
   $("reviewBackBtn")?.addEventListener("click", () => {
     cancelReviewRequest();
+    cancelQueryRequest();
     callbacks.onBackHome();
   });
 
   $("reviewKeyBtn")?.addEventListener("click", () => {
     openGeminiApiKeySheet({
       onSaved: () => {
+        callbacks.onSettingsChanged();
         renderReview();
       },
     });
+  });
+
+  $("reviewQueryBtn")?.addEventListener("click", () => {
+    openQueryPrompt();
   });
 
   $("reviewRunBtn")?.addEventListener("click", () => {
@@ -352,9 +661,19 @@ export function initReviewView({
       const action = uiTrigger.getAttribute("data-review-ui");
       if (action === "run") {
         void triggerReviewRun();
+      } else if (action === "query") {
+        openQueryPrompt();
+      } else if (action === "clear-query") {
+        cancelQueryRequest();
+        cachedQuery = null;
+        lastQueryError = "";
+        pendingQueryQuestion = "";
+        saveCachedReviewQuery(null);
+        renderReview();
       } else if (action === "key") {
         openGeminiApiKeySheet({
           onSaved: () => {
+            callbacks.onSettingsChanged();
             renderReview();
           },
         });
@@ -406,23 +725,27 @@ export function initReviewView({
   });
 }
 
-/** Activate `#reviewView` and display live 7-day counts plus any cached review. */
+/** Activate `#reviewView` and display live 7-day counts plus any cached query & review. */
 export function activateReviewView() {
   isActive = true;
-  lastError = "";
+  lastReviewError = "";
+  lastQueryError = "";
   cachedReview = loadCachedWeeklyReview();
+  cachedQuery = loadCachedReviewQuery();
   renderReview();
 }
 
-/** Deactivate `#reviewView` and abort any active Gemini call when navigating away. */
+/** Deactivate `#reviewView` and abort any active Gemini calls when navigating away. */
 export function deactivateReviewView() {
   isActive = false;
   cancelReviewRequest();
+  cancelQueryRequest();
 }
 
 /** Refresh `#reviewView` if currently visible (e.g., after adding a task or storage sync). */
 export function refreshReviewView() {
   if (!isActive) return;
   cachedReview = loadCachedWeeklyReview();
+  cachedQuery = loadCachedReviewQuery();
   renderReview();
 }
