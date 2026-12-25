@@ -58,6 +58,7 @@ import {
 } from "./stats.js";
 import {
   initCategoryManager,
+  openCategoryManager,
   refreshCategoryManager,
 } from "./sheets/categorySheet.js";
 import {
@@ -1893,6 +1894,12 @@ function bindArchivedCategoryEvents() {
   const listEl = $("archivedCategoriesList");
 
   $("archivedCategoriesBackBtn")?.addEventListener("click", () => navigate(""));
+
+  $("archivedCategoriesManageBtn")?.addEventListener("click", () => {
+    openCategoryManager({
+      onChanged: () => renderApp(),
+    });
+  });
 
   listEl?.addEventListener("click", async (e) => {
     const unarchiveBtn = e.target.closest("[data-cat-unarchive]");

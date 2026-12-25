@@ -1108,4 +1108,18 @@ test("archived categories and archived workspaces render separately and hide arc
   renderArchivedWorkspaceList(archivedWsListEl);
   assert.match(archivedWsListEl.innerHTML, /No archived workspaces\./);
   assert.ok(wsActive.id);
+
+  // #archivedCategoriesView header replaces the title text with a button opening the Category Manager tray.
+  const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
+  const archivedCatStart = html.indexOf('id="archivedCategoriesView"');
+  const archivedCatListStart = html.indexOf('id="archivedCategoriesList"', archivedCatStart);
+  const archivedCatHeaderHtml = html.slice(archivedCatStart, archivedCatListStart);
+  assert.doesNotMatch(archivedCatHeaderHtml, /Archived categories/i);
+  assert.ok(archivedCatHeaderHtml.includes('id="archivedCategoriesManageBtn"'));
+
+  const appSource = fs.readFileSync(path.join(rootDir, "js", "app.js"), "utf8");
+  assert.match(
+    appSource,
+    /\$\("archivedCategoriesManageBtn"\)\?\.addEventListener\("click"[\s\S]*?openCategoryManager\(\{\s*onChanged:\s*\(\)\s*=>\s*renderApp\(\),?\s*\}\)/,
+  );
 });
