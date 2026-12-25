@@ -1,4 +1,4 @@
-# Delta-V Version 3.0
+# Delta-V Version 3.5
 
 **delta-v** is a zero-dependency, offline-capable Progressive Web App (PWA) for managing categorized tasks and subtasks alongside segregated workspaces, habit chains, bidirectional countdowns, completion analytics, and a Memento mori life timeline.
 
