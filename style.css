@@ -3837,11 +3837,15 @@ body.is-dragging {
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
-  padding: 8px 22px 36px;
+  align-items: stretch;
+  text-align: left;
+  padding: 4px 22px 36px;
 }
 
 .cards-stage.is-focus {
   justify-content: center;
+  align-items: center;
+  text-align: center;
   padding: 24px 22px;
 }
 
@@ -3949,12 +3953,18 @@ body.is-dragging {
 
 /* Focus Mode Center & Bottom Controls */
 .cards-focus-center {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   text-align: center;
   padding: 36px 0;
 }
 
 .cards-focus-title {
   margin: 0;
+  width: 100%;
+  text-align: center;
   font-size: clamp(28px, 7.5vw, 36px);
   line-height: 1.18;
   font-weight: var(--weight-semibold);
@@ -3965,7 +3975,9 @@ body.is-dragging {
 
 .cards-focus-desc {
   margin: 16px auto 0;
+  width: 100%;
   max-width: 28rem;
+  text-align: center;
   font-size: 16px;
   line-height: 1.625;
   color: #a1a1aa;

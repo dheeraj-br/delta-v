@@ -253,12 +253,21 @@ test("index.html wires Cards menu option, overview/focus/history sections, and f
       cardsHeaderHtml.indexOf('id="cardsAddBtn"'),
   );
 
-  // Overview cards start from the top while Focus Mode stays vertically centered.
+  // Overview cards start from the top (left-aligned) while Focus Mode centers text vertically & horizontally.
   const css = fs.readFileSync(path.join(rootDir, "style.css"), "utf8");
   const stageBlock = css.match(/\.cards-stage\s*\{[\s\S]*?\}/)?.[0] || "";
   const focusStageBlock = css.match(/\.cards-stage\.is-focus\s*\{[\s\S]*?\}/)?.[0] || "";
+  const focusCenterBlock = css.match(/\.cards-focus-center\s*\{[\s\S]*?\}/)?.[0] || "";
+  const focusTitleBlock = css.match(/\.cards-focus-title\s*\{[\s\S]*?\}/)?.[0] || "";
+  const focusDescBlock = css.match(/\.cards-focus-desc\s*\{[\s\S]*?\}/)?.[0] || "";
   assert.match(stageBlock, /justify-content:\s*flex-start/);
+  assert.match(stageBlock, /align-items:\s*stretch/);
+  assert.match(stageBlock, /text-align:\s*left/);
   assert.match(focusStageBlock, /justify-content:\s*center/);
+  assert.match(focusStageBlock, /align-items:\s*center/);
+  assert.match(focusCenterBlock, /text-align:\s*center/);
+  assert.match(focusTitleBlock, /text-align:\s*center/);
+  assert.match(focusDescBlock, /text-align:\s*center/);
 });
 
 test("cardsView lifecycle handles overview progress, focus mode navigation/toggles, history, and card edit sheet", () => {
