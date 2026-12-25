@@ -4,10 +4,12 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  buildGoogleSearchUrl,
   draftTaskWithGemini,
   extractGroundingMetadata,
   extractInteractionOutputText,
   fetchAvailableGeminiModels,
+  formatPromptWithTasksForCopy,
   generateWeeklyReviewWithGemini,
   getAiUsageStats,
   getDailyRequestLimit,
@@ -389,13 +391,13 @@ test("single model selection, Pacific-day usage tracking, RPD remaining calculat
   resetAiUsageStats();
   assert.equal(getAiUsageStats(day1).totalRequests, 0);
 
-  // Single chosen model is used across Describe, Review, AND Query
+  // Single chosen model is used across Describe, Review, AND Query (no paid google_search tool)
   const requests = [];
   const fakeFetch = async (url, opts) => {
     const parsedBody = JSON.parse(opts.body);
     requests.push({ url, opts, body: parsedBody });
 
-    if (parsedBody.tools) {
+    if (parsedBody.response_format?.schema?.properties?.answer) {
       return {
         ok: true,
         status: 200,
@@ -410,27 +412,19 @@ test("single model selection, Pacific-day usage tracking, RPD remaining calculat
           },
           steps: [
             {
-              type: "google_search_call",
-              arguments: { queries: ["OAuth PKCE best practices 2026"] },
-            },
-            {
               type: "model_output",
               content: [
                 {
                   type: "text",
-                  text: "## Recommendation\n\nFocus on **Auth refactor** first.\n- Enable PKCE\n- Rotate tokens",
-                  annotations: [
-                    {
-                      type: "url_citation",
-                      url: "https://oauth.net/2/pkce/",
-                      title: "oauth.net",
-                    },
-                    {
-                      type: "url_citation",
-                      url: "javascript:alert(1)",
-                      title: "bad link",
-                    },
-                  ],
+                  text: JSON.stringify({
+                    answer:
+                      "## Recommendation\n\nFocus on **Auth refactor** first.\n- Enable PKCE\n- Rotate tokens",
+                    suggestedSearches: [
+                      "OAuth PKCE best practices 2026",
+                      "oauth pkce best practices 2026",
+                      "refresh token rotation security guide",
+                    ],
+                  }),
                 },
               ],
             },
@@ -547,12 +541,23 @@ test("single model selection, Pacific-day usage tracking, RPD remaining calculat
     fetchImpl: fakeFetch,
   });
   assert.equal(requests[2].body.model, "gemini-4-neon");
-  assert.deepEqual(requests[2].body.tools, [{ type: "google_search" }]);
-  assert.equal(requests[2].body.response_format, undefined);
-  assert.deepEqual(queryRes.searchQueries, ["OAuth PKCE best practices 2026"]);
-  assert.deepEqual(queryRes.citations, [
-    { url: "https://oauth.net/2/pkce/", title: "oauth.net" },
+  assert.equal(requests[2].body.tools, undefined);
+  assert.equal(requests[2].body.response_format.mime_type, "application/json");
+  assert.match(queryRes.answer, /Auth refactor/);
+  assert.deepEqual(queryRes.suggestedSearches, [
+    "OAuth PKCE best practices 2026",
+    "refresh token rotation security guide",
   ]);
+  assert.equal(
+    buildGoogleSearchUrl("OAuth PKCE best practices 2026"),
+    "https://www.google.com/search?q=OAuth%20PKCE%20best%20practices%202026",
+  );
+  const copiedText = formatPromptWithTasksForCopy({
+    question: "How should I approach my auth refactor?",
+    snapshot,
+  });
+  assert.match(copiedText, /Question: How should I approach my auth refactor\?/);
+  assert.match(copiedText, /Last 7 days \(2026-12-19 to 2026-12-25\)/);
 
   saveCachedReviewQuery(queryRes);
   assert.equal(loadCachedReviewQuery().question, "How should I approach my auth refactor?");
@@ -599,10 +604,12 @@ test("single model selection, Pacific-day usage tracking, RPD remaining calculat
         fetchImpl: async () => ({
           ok: false,
           status: 429,
-          json: async () => ({ error: { message: "Quota exceeded" } }),
+          json: async () => ({
+            error: { message: "You exceeded your current quota", code: "too_many_requests" },
+          }),
         }),
       }),
-    /rate limit/i,
+    /You exceeded your current quota/,
   );
   assert.ok(getAiUsageStats().lastRateLimitAt != null);
 });
@@ -612,6 +619,7 @@ test("index.html and review HTML builders expose Describe button, Review view, A
   for (const id of [
     "reviewView",
     "reviewBackBtn",
+    "reviewInfoBtn",
     "reviewKeyBtn",
     "reviewQueryBtn",
     "reviewRunBtn",
@@ -662,12 +670,17 @@ test("index.html and review HTML builders expose Describe button, Review view, A
     model: "gemini-4-neon",
     askedAt: Date.now(),
     answer: "Use **PKCE**.",
-    searchQueries: ["pkce guide"],
-    citations: [{ url: "https://oauth.net/2/pkce/", title: "oauth.net" }],
+    suggestedSearches: ["pkce guide <script>"],
   });
   assert.match(queryHtml, /Query result/);
   assert.match(queryHtml, /How to optimize\?/);
-  assert.match(queryHtml, /https:\/\/oauth\.net\/2\/pkce\//);
+  assert.match(queryHtml, /Search in browser/);
+  assert.match(
+    queryHtml,
+    /https:\/\/www\.google\.com\/search\?q=pkce%20guide%20%3Cscript%3E/,
+  );
+  assert.match(queryHtml, /Copy with tasks/);
+  assert.match(queryHtml, /https:\/\/gemini\.google\.com\/app/);
 
   const formStart = html.indexOf('id="itemFormSheet"');
   const formBodyStart = html.indexOf('class="sheet-body"', formStart);
@@ -1015,10 +1028,12 @@ test("reviewView supports Query (with web search + full context), repeated Revie
 
   const reviewRunBtn = makeEl();
   const reviewQueryBtn = makeEl();
+  const reviewInfoBtn = makeEl();
   const reviewKeyBtn = makeEl();
   const reviewBackBtn = makeEl();
   const reviewBody = makeEl();
   const reviewSnapshotCard = makeEl();
+  reviewSnapshotCard.classList.add("hidden");
   const reviewQueryCard = makeEl();
   const reviewFeedbackCard = makeEl();
   const reviewPlanSection = makeEl();
@@ -1028,6 +1043,7 @@ test("reviewView supports Query (with web search + full context), repeated Revie
 
   const elements = new Map([
     ["reviewBackBtn", reviewBackBtn],
+    ["reviewInfoBtn", reviewInfoBtn],
     ["reviewKeyBtn", reviewKeyBtn],
     ["reviewQueryBtn", reviewQueryBtn],
     ["reviewRunBtn", reviewRunBtn],
@@ -1062,7 +1078,7 @@ test("reviewView supports Query (with web search + full context), repeated Revie
   };
   globalThis.fetch = async (_url, opts) => {
     const body = JSON.parse(opts.body);
-    if (body.tools) {
+    if (body.response_format?.schema?.properties?.answer) {
       queryCounter += 1;
       return {
         ok: true,
@@ -1072,22 +1088,14 @@ test("reviewView supports Query (with web search + full context), repeated Revie
           status: "completed",
           steps: [
             {
-              type: "google_search_call",
-              arguments: { queries: ["task prioritization methods"] },
-            },
-            {
               type: "model_output",
               content: [
                 {
                   type: "text",
-                  text: "Here is a detailed analysis of **Main weekly task**.",
-                  annotations: [
-                    {
-                      type: "url_citation",
-                      url: "https://example.org/guide",
-                      title: "example.org",
-                    },
-                  ],
+                  text: JSON.stringify({
+                    answer: "Here is a detailed analysis of **Main weekly task**.",
+                    suggestedSearches: ["task prioritization methods"],
+                  }),
                 },
               ],
             },
@@ -1152,7 +1160,18 @@ test("reviewView supports Query (with web search + full context), repeated Revie
     assert.equal(reviewRunBtn.textContent, "Run review");
     assert.equal(reviewQueryCard.classList.contains("hidden"), true);
 
-    // Query flow renders descriptive result + citations above Review feedback
+    // Last 7 days snapshot is tucked behind the header info icon and toggles on click
+    assert.equal(reviewSnapshotCard.classList.contains("hidden"), true);
+    assert.equal(reviewInfoBtn.getAttribute("aria-expanded"), "false");
+    reviewInfoBtn.dispatchClick();
+    assert.equal(reviewSnapshotCard.classList.contains("hidden"), false);
+    assert.equal(reviewInfoBtn.getAttribute("aria-expanded"), "true");
+    assert.match(reviewSnapshotCard.innerHTML, /Last 7 days/);
+    reviewInfoBtn.dispatchClick();
+    assert.equal(reviewSnapshotCard.classList.contains("hidden"), true);
+    assert.equal(reviewInfoBtn.getAttribute("aria-expanded"), "false");
+
+    // Query flow renders descriptive result + browser search links above Review feedback
     reviewQueryBtn.dispatchClick();
     assert.equal(textPopoutSheet.classList.contains("hidden"), false);
     elements.get("textPopoutInput").value = "What should I tackle first?";
@@ -1163,7 +1182,10 @@ test("reviewView supports Query (with web search + full context), repeated Revie
     assert.equal(reviewQueryCard.classList.contains("hidden"), false);
     assert.match(reviewQueryCard.innerHTML, /What should I tackle first\?/);
     assert.match(reviewQueryCard.innerHTML, /<strong>Main weekly task<\/strong>/);
-    assert.match(reviewQueryCard.innerHTML, /https:\/\/example\.org\/guide/);
+    assert.match(
+      reviewQueryCard.innerHTML,
+      /https:\/\/www\.google\.com\/search\?q=task%20prioritization%20methods/,
+    );
     assert.equal(loadCachedReviewQuery().question, "What should I tackle first?");
 
     // First review run

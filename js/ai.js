@@ -85,6 +85,24 @@ const WEEKLY_REVIEW_SCHEMA = {
   required: ["summary", "highlights", "nextPlanIdeas"],
 };
 
+const QUERY_RESULT_SCHEMA = {
+  type: "object",
+  properties: {
+    answer: {
+      type: "string",
+      description:
+        "Thorough, descriptive answer using the user's 7-day tasks, descriptions, statuses, timelines, and general knowledge.",
+    },
+    suggestedSearches: {
+      type: "array",
+      items: { type: "string" },
+      description:
+        "1 to 3 concise keyword-focused Google Search queries (<= 120 chars each) so the user can check live web info in their browser.",
+    },
+  },
+  required: ["answer", "suggestedSearches"],
+};
+
 /* ── API Key & Single Model Configuration ────────────────────────────────── */
 
 /** Read the locally stored Gemini API key, or return `""` when unset. */
@@ -510,7 +528,7 @@ function buildApiErrorMessage(status, payload) {
     return serverMsg || "Gemini API key was rejected — check your key in Menu";
   }
   if (status === 429) {
-    return "Gemini rate limit reached — check usage or wait a moment";
+    return serverMsg || "Gemini rate limit or quota reached — check usage or wait a moment";
   }
   return serverMsg || `Gemini request failed (HTTP ${status})`;
 }
@@ -771,9 +789,43 @@ export async function generateWeeklyReviewWithGemini({
   };
 }
 
+/** Build a Google Search URL for opening externally in the user's browser. */
+export function buildGoogleSearchUrl(rawQuery) {
+  const clean = normalizeSingleLine(rawQuery, 200);
+  if (!clean) return "https://www.google.com/";
+  return `https://www.google.com/search?q=${encodeURIComponent(clean)}`;
+}
+
+/** Format a question + compact 7-day task context for pasting into Gemini Web. */
+export function formatPromptWithTasksForCopy({ question, snapshot }) {
+  const cleanQ = normalizeMultiline(question, 1000);
+  const compact = buildCompactWeeklyPayload(snapshot || {});
+  const lines = [
+    `Question: ${cleanQ}`,
+    "",
+    `Last 7 days (${compact.window.startDay} to ${compact.window.endDay}):`,
+  ];
+  if (compact.items.length === 0) {
+    lines.push("- (No matching tasks or subtasks in the last 7 days)");
+  } else {
+    for (const item of compact.items) {
+      const descPart = item.description ? ` — ${item.description}` : "";
+      lines.push(
+        `- [${item.status}] ${item.title} (${item.scope} / ${item.category})${descPart}`,
+      );
+      for (const sub of item.subtasks || []) {
+        const subDesc = sub.description ? ` — ${sub.description}` : "";
+        lines.push(`  * [${sub.status}] ${sub.title}${subDesc}`);
+      }
+    }
+  }
+  return lines.join("\n");
+}
+
 /**
- * Ask a free-form natural-language question with full 7-day Tasks & Subtasks context,
- * enabling Google Search grounding + model knowledge for a descriptive answer.
+ * Ask a free-form natural-language question with full 7-day Tasks & Subtasks context
+ * (Free-tier compatible — no paid `google_search` tool). Returns a descriptive answer
+ * plus focused Google Search queries to open in the user's browser.
  */
 export async function queryWeeklyTasksWithGemini({
   question,
@@ -791,26 +843,48 @@ export async function queryWeeklyTasksWithGemini({
     last7DaysTasks: buildCompactWeeklyPayload(snapshot),
   };
 
-  const result = await callGeminiInteraction({
+  const activeModel = getSelectedGeminiModel();
+  const parsed = await callGeminiStructured({
+    model: activeModel,
     systemInstruction:
       "You are the user's knowledgeable assistant with full context of their Tasks and Subtasks from the last 7 days " +
       "(across main list, workspaces, active/doing/done/won't-do, and archived items). " +
-      "Answer the user's question thoroughly and descriptively, referencing their specific tasks, descriptions, statuses, " +
-      "and timelines where relevant. Freely use Google Search for up-to-date external information as well as your own knowledge—do not artificially restrict your answer.",
+      "Return JSON with: " +
+      "1) 'answer': a thorough, descriptive answer referencing their specific tasks, descriptions, statuses, and timelines where relevant, " +
+      "using lightweight formatting (paragraphs, ## headings, - bullets, **bold**) without arbitrary brevity. " +
+      "2) 'suggestedSearches': 1 to 3 concise, keyword-focused Google Search queries (<= 120 chars each) tailored to this question and relevant tasks " +
+      "so the user can open live web results in their browser if needed.",
     input: JSON.stringify(payload),
-    tools: [{ type: "google_search" }],
+    schema: QUERY_RESULT_SCHEMA,
     signal,
     fetchImpl,
   });
+
+  const answer = normalizeMultiline(parsed?.answer, 12000);
+  if (!answer) {
+    throw new Error("Gemini returned an empty answer");
+  }
+
+  const seen = new Set();
+  const suggestedSearches = [];
+  for (const rawQ of Array.isArray(parsed?.suggestedSearches)
+    ? parsed.suggestedSearches
+    : []) {
+    const cleanQ = normalizeSingleLine(rawQ, 120);
+    if (cleanQ && !seen.has(cleanQ.toLowerCase())) {
+      seen.add(cleanQ.toLowerCase());
+      suggestedSearches.push(cleanQ);
+      if (suggestedSearches.length >= 4) break;
+    }
+  }
 
   return {
     id: generateId(),
     askedAt: Date.now(),
     question: cleanQuestion,
-    model: result.model,
-    answer: result.rawText.trim(),
-    searchQueries: result.searchQueries,
-    citations: result.citations,
+    model: activeModel,
+    answer,
+    suggestedSearches,
   };
 }
 

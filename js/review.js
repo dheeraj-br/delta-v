@@ -7,6 +7,8 @@
  */
 
 import {
+  buildGoogleSearchUrl,
+  formatPromptWithTasksForCopy,
   generateWeeklyReviewWithGemini,
   getSelectedGeminiModel,
   hasGeminiApiKey,
@@ -28,6 +30,7 @@ import { $, esc } from "./utils.js";
 
 let initialized = false;
 let isActive = false;
+let isSnapshotOpen = false;
 let isGeneratingReview = false;
 let isRunningQuery = false;
 let reviewAbortController = null;
@@ -238,7 +241,7 @@ export function buildReviewQueryHTML(
     <div class="review-state-box">
       ${questionHtml}
       <p class="review-state-title">Answering your query…</p>
-      <p class="review-state-sub">Searching web &amp; reviewing your full 7-day task list.</p>
+      <p class="review-state-sub">Reviewing your full 7-day task list with Gemini.</p>
     </div>`;
   }
 
@@ -263,35 +266,40 @@ export function buildReviewQueryHTML(
   if (queryResult.model) metaParts.push(queryResult.model);
   if (queryResult.askedAt) metaParts.push(formatGeneratedTime(queryResult.askedAt));
 
-  const searchQueriesHtml =
-    Array.isArray(queryResult.searchQueries) &&
-    queryResult.searchQueries.length > 0
-      ? `<p class="review-meta-time">Web searches: ${esc(
-          queryResult.searchQueries.join(" · "),
-        )}</p>`
-      : "";
+  const searches =
+    Array.isArray(queryResult.suggestedSearches) &&
+    queryResult.suggestedSearches.length > 0
+      ? queryResult.suggestedSearches
+      : queryResult.question
+        ? [queryResult.question]
+        : [];
 
-  const citationsHtml =
-    Array.isArray(queryResult.citations) && queryResult.citations.length > 0
+  const searchLinksHtml =
+    searches.length > 0
       ? `<div class="review-citations">
-          <span class="review-citations-label">Sources</span>
+          <span class="review-citations-label">Search in browser</span>
           <div class="review-citation-list">
-            ${queryResult.citations
+            ${searches
               .map(
-                (c) =>
-                  `<a class="review-citation-link" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.title || c.url)}</a>`,
+                (q) =>
+                  `<a class="review-citation-link" href="${esc(buildGoogleSearchUrl(q))}" target="_blank" rel="noopener noreferrer">🔍 ${esc(q)} ↗</a>`,
               )
               .join("")}
           </div>
         </div>`
       : "";
 
+  const externalToolsHtml = `<div class="review-query-footer-actions">
+    <button class="btn sm" type="button" data-review-ui="copy-query">Copy with tasks</button>
+    <a class="btn sm ghost" href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">Open Gemini Web ↗</a>
+  </div>`;
+
   return `${head}
   <div class="review-query-body">
     ${questionHtml}
     <div class="review-query-answer">${formatDescriptiveAnswerHTML(queryResult.answer)}</div>
-    ${searchQueriesHtml}
-    ${citationsHtml}
+    ${searchLinksHtml}
+    ${externalToolsHtml}
     ${
       metaParts.length > 0
         ? `<span class="review-meta-time">${esc(metaParts.join(" · "))}</span>`
@@ -447,13 +455,18 @@ function renderReview() {
     keyBtn.textContent = hasKey ? "AI key" : "Set key";
   }
 
+  const infoBtn = $("reviewInfoBtn");
+  if (infoBtn) {
+    infoBtn.classList.toggle("is-active", isSnapshotOpen);
+    infoBtn.setAttribute("aria-expanded", String(isSnapshotOpen));
+  }
+
   const snapshotEl = $("reviewSnapshotCard");
   if (snapshotEl) {
-    snapshotEl.innerHTML = buildReviewSnapshotHTML(
-      snapshot,
-      cachedReview,
-      selectedModel,
-    );
+    snapshotEl.classList.toggle("hidden", !isSnapshotOpen);
+    snapshotEl.innerHTML = isSnapshotOpen
+      ? buildReviewSnapshotHTML(snapshot, cachedReview, selectedModel)
+      : "";
   }
 
   const queryCardEl = $("reviewQueryCard");
@@ -570,10 +583,10 @@ function openQueryPrompt() {
 
   openTextPopoutSheet({
     title: "Query last 7 days",
-    label: "Ask anything about your tasks (with web search)",
+    label: "Ask anything about your tasks",
     value: lastQueryError ? pendingQueryQuestion : "",
     placeholder:
-      "e.g. Which in-progress task is riskiest, or how should I tackle task X using current best practices?",
+      "e.g. Which in-progress task is riskiest, or how should I break down task X?",
     max: DESC_MAX,
     multiline: true,
     required: true,
@@ -638,6 +651,11 @@ export function initReviewView({
     callbacks.onBackHome();
   });
 
+  $("reviewInfoBtn")?.addEventListener("click", () => {
+    isSnapshotOpen = !isSnapshotOpen;
+    renderReview();
+  });
+
   $("reviewKeyBtn")?.addEventListener("click", () => {
     openGeminiApiKeySheet({
       onSaved: () => {
@@ -663,6 +681,21 @@ export function initReviewView({
         void triggerReviewRun();
       } else if (action === "query") {
         openQueryPrompt();
+      } else if (action === "copy-query") {
+        if (!cachedQuery) return;
+        const snapshot = getWeeklyReviewSnapshot();
+        const textToCopy = formatPromptWithTasksForCopy({
+          question: cachedQuery.question,
+          snapshot,
+        });
+        if (navigator?.clipboard?.writeText) {
+          navigator.clipboard
+            .writeText(textToCopy)
+            .then(() => toast("Copied question + 7-day tasks"))
+            .catch(() => toast("Could not access clipboard"));
+        } else {
+          toast("Clipboard unavailable in this browser");
+        }
       } else if (action === "clear-query") {
         cancelQueryRequest();
         cachedQuery = null;
@@ -725,9 +758,10 @@ export function initReviewView({
   });
 }
 
-/** Activate `#reviewView` and display live 7-day counts plus any cached query & review. */
+/** Activate `#reviewView` and display cached query/review (keeping Last 7 days tucked under `ⓘ`). */
 export function activateReviewView() {
   isActive = true;
+  isSnapshotOpen = false;
   lastReviewError = "";
   lastQueryError = "";
   cachedReview = loadCachedWeeklyReview();
@@ -738,6 +772,7 @@ export function activateReviewView() {
 /** Deactivate `#reviewView` and abort any active Gemini calls when navigating away. */
 export function deactivateReviewView() {
   isActive = false;
+  isSnapshotOpen = false;
   cancelReviewRequest();
   cancelQueryRequest();
 }

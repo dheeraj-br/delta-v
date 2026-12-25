@@ -4345,6 +4345,16 @@ body.is-dragging {
   }
 }
 
+.review-query-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.review-query-footer-actions a.btn {
+  text-decoration: none;
+}
+
 .review-view {
   display: flex;
   flex-direction: column;

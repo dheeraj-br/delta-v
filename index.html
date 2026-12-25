@@ -650,6 +650,30 @@
         <div class="top detail-top">
           <div class="detail-top-left">
             <button class="btn" type="button" id="reviewBackBtn">← Back</button>
+            <button
+              class="icon-btn"
+              type="button"
+              id="reviewInfoBtn"
+              aria-label="Last 7 days summary"
+              title="Last 7 days summary"
+              aria-expanded="false"
+            >
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <path d="M12 16v-4" />
+                <path d="M12 8h.01" />
+              </svg>
+            </button>
           </div>
           <div class="detail-top-actions">
             <button class="btn sm ghost" type="button" id="reviewKeyBtn">
@@ -665,7 +689,7 @@
         </div>
         <div class="review-body" id="reviewBody">
           <section
-            class="stats-card"
+            class="stats-card hidden"
             id="reviewSnapshotCard"
             aria-label="Last 7 days snapshot"
           ></section>
