@@ -13,19 +13,21 @@ export const COUNTDOWNS_STORAGE_KEY = "delta-v-countdowns";
 export const CARDS_STORAGE_KEY = "delta-v-cards";
 export const MENU_ORDER_STORAGE_KEY = "delta-v-menu-order";
 
-/** Default order of items inside `#appMenuSheet`. */
+/** Default order of tiles on `#homeView` (persisted via `MENU_ORDER_STORAGE_KEY`). */
 export const DEFAULT_MENU_ITEM_ORDER = Object.freeze([
+  "todo",
+  "workspaces",
   "cards",
   "habits",
+  "review",
   "countdowns",
   "stats",
-  "review",
-  "workspaces",
   "memento",
-  "archived-categories",
   "ai-key",
-  "export",
+  "archived-categories",
   "import",
+  "export",
+  "storage",
 ]);
 
 /** Local-only AI settings, usage, and cache keys (intentionally excluded from backups). */

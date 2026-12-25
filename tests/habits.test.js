@@ -169,27 +169,27 @@ test("renderHabitTrackerHTML disables future dates and suppresses month row-wrap
   assert.doesNotMatch(monCellMatch[1], /habit-link is-left/);
 });
 
-test("index.html places 'Habit chains' inside main menu with leading icon and omits title from tracker header", () => {
+test("index.html places 'Habit chains' inside home tile grid with leading icon and omits title from tracker header", () => {
   const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
-  const appMenuStart = html.indexOf('id="appMenuSheet"');
-  const detailMenuStart = html.indexOf('id="detailMenuSheet"');
+  const homeStart = html.indexOf('id="homeView"');
+  const listStart = html.indexOf('id="listView"');
   const habitsBtnIdx = html.indexOf('id="menuHabitChainsBtn"');
   const statsBtnIdx = html.indexOf('id="menuStatsBtn"');
 
   assert.ok(
-    appMenuStart !== -1 &&
-      detailMenuStart !== -1 &&
+    homeStart !== -1 &&
+      listStart !== -1 &&
       habitsBtnIdx !== -1 &&
       statsBtnIdx !== -1,
   );
   assert.ok(
-    appMenuStart < habitsBtnIdx &&
+    homeStart < habitsBtnIdx &&
       habitsBtnIdx < statsBtnIdx &&
-      statsBtnIdx < detailMenuStart,
+      statsBtnIdx < listStart,
   );
   assert.match(
     html,
-    /id="menuHabitChainsBtn"[\s\S]*?>\s*<svg\b[\s\S]*?<\/svg>\s*<span>Habit chains<\/span>\s*<\/button>/,
+    /id="menuHabitChainsBtn"[\s\S]*?<svg\b[\s\S]*?<\/svg>[\s\S]*?<span class="home-tile-label">Habit chains<\/span>/,
   );
 
   for (const removedId of [

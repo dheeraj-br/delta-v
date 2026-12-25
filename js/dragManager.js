@@ -34,10 +34,38 @@ function computeInsertIndex(siblings, clientY) {
   return siblings.length;
 }
 
-/** Position a single floating drop indicator line above `refEl` or at the end of `container`. */
+/** Compute the insertion index for `(clientX, clientY)` inside a 2D tile grid. */
+function computeGridInsertIndex(siblings, clientX, clientY) {
+  for (let i = 0; i < siblings.length; i++) {
+    const rect = siblings[i].getBoundingClientRect();
+    if (clientY < rect.top) return i;
+    if (clientY <= rect.bottom && clientX < rect.left + rect.width / 2) {
+      return i;
+    }
+  }
+  return siblings.length;
+}
+
+/** Position a single floating drop indicator line above/beside `refEl` or at the end of `container`. */
 function placeIndicator(indicatorEl, container, siblings, index) {
   if (!container) {
     indicatorEl.classList.remove("visible");
+    return;
+  }
+
+  if (container.id === "homeTilesGrid") {
+    if (siblings.length === 0) {
+      indicatorEl.classList.remove("visible");
+      return;
+    }
+    const isAfterLast = index >= siblings.length;
+    const targetEl = isAfterLast ? siblings[siblings.length - 1] : siblings[index];
+    const rect = targetEl.getBoundingClientRect();
+    indicatorEl.style.left = `${isAfterLast ? rect.right + 3 : rect.left - 6}px`;
+    indicatorEl.style.top = `${rect.top + 6}px`;
+    indicatorEl.style.width = "3px";
+    indicatorEl.style.height = `${Math.max(16, rect.height - 12)}px`;
+    indicatorEl.classList.add("visible");
     return;
   }
 
@@ -57,7 +85,6 @@ function placeIndicator(indicatorEl, container, siblings, index) {
   const isCardList =
     container.id === "countdownsList" ||
     container.classList.contains("workspace-list");
-  const isMenuList = container.id === "appMenuItems";
   const taskRect = isEmptyAddSub
     ? anchorEl.closest(".task")?.getBoundingClientRect()
     : null;
@@ -81,17 +108,13 @@ function placeIndicator(indicatorEl, container, siblings, index) {
       const nextTop = siblings[index].getBoundingClientRect().top;
       top = (prevBottom + nextTop) / 2 - 1;
     }
-  } else if (isMenuList) {
-    top =
-      index >= siblings.length
-        ? siblings[siblings.length - 1].getBoundingClientRect().bottom - 1
-        : siblings[index].getBoundingClientRect().top - 1;
   } else if (index >= siblings.length) {
     top = siblings[siblings.length - 1].getBoundingClientRect().bottom + 2;
   } else {
     top = siblings[index].getBoundingClientRect().top - 2;
   }
 
+  indicatorEl.style.height = "";
   indicatorEl.style.left = `${firstCardRect ? firstCardRect.left : containerRect.left}px`;
   indicatorEl.style.width = `${
     taskRect
@@ -284,6 +307,7 @@ function commitDrop(drag, drop) {
 function createDragController({
   listEl,
   canDrag,
+  resolveDragTrigger = null,
   extractDrag,
   resolveDrop,
   commitDrop,
@@ -457,7 +481,9 @@ function createDragController({
     if (e.pointerType === "mouse" && e.button !== 0) return;
     if (!(e.target instanceof Element)) return;
 
-    const handle = e.target.closest(".drag-handle");
+    const handle = resolveDragTrigger
+      ? resolveDragTrigger(e)
+      : e.target.closest(".drag-handle");
     if (!handle) return;
 
     const spec = extractDrag(handle);
@@ -647,14 +673,20 @@ function createCardListDragManager(
     dataAttr,
     onReorder,
     canDrag = () => true,
+    isGrid = false,
   },
 ) {
   const cardSelector = `.${cardClass}`;
   const { cancelActiveDrag } = createDragController({
     listEl,
     canDrag,
+    resolveDragTrigger: isGrid
+      ? (e) =>
+          e.target.closest(`.${handleClass}`) ||
+          (e.pointerType === "mouse" ? e.target.closest(cardSelector) : null)
+      : null,
     extractDrag: (handle) => {
-      if (!handle.classList.contains(handleClass)) return null;
+      if (!isGrid && !handle.classList.contains(handleClass)) return null;
       const cardEl = handle.closest(cardSelector);
       const itemId = cardEl?.dataset[datasetKey];
       if (!cardEl || !itemId) return null;
@@ -664,14 +696,16 @@ function createCardListDragManager(
         itemId,
       };
     },
-    resolveDrop: (drag, _clientX, clientY, container) => {
+    resolveDrop: (drag, clientX, clientY, container) => {
       const siblings = [
         ...container.querySelectorAll(`:scope > ${cardSelector}`),
       ].filter((node) => node !== drag.itemEl);
       return {
         container,
         siblings,
-        index: computeInsertIndex(siblings, clientY),
+        index: isGrid
+          ? computeGridInsertIndex(siblings, clientX, clientY)
+          : computeInsertIndex(siblings, clientY),
       };
     },
     commitDrop: (drag, drop) => {
@@ -749,15 +783,16 @@ export function initHabitDragManager(listEl, onRender) {
   });
 }
 
-/** Initialize pointer drag-and-drop and keyboard reordering for `#appMenuItems`. */
-export function initMenuDragManager(listEl, onRender, canDrag = () => true) {
-  return createCardListDragManager(listEl, onRender, {
-    kind: "menu",
-    cardClass: "sheet-menu-row",
-    handleClass: "menu-drag-handle",
+/** Initialize pointer drag-and-drop and keyboard reordering for `#homeTilesGrid`. */
+export function initHomeTilesDragManager(gridEl, onRender, canDrag = () => true) {
+  return createCardListDragManager(gridEl, onRender, {
+    kind: "home-tile",
+    cardClass: "home-tile",
+    handleClass: "tile-drag-handle",
     datasetKey: "menuId",
     dataAttr: "data-menu-id",
     onReorder: reorderMenuItems,
     canDrag,
+    isGrid: true,
   });
 }

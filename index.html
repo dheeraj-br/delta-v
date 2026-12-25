@@ -36,13 +36,382 @@
   </head>
   <body>
     <main class="app">
-      <!-- Primary Task List View (Main & Open Workspace) -->
+      <!-- Home Tile Launcher View (Root `#`) -->
+      <section id="homeView" class="home-view hidden">
+        <div class="top home-top">
+          <div class="home-brand">
+            <svg
+              class="home-brand-icon"
+              viewBox="0 0 220 155"
+              fill="none"
+              aria-hidden="true"
+            >
+              <defs>
+                <linearGradient
+                  id="dvHomeDeltaGrad"
+                  x1="25"
+                  y1="130"
+                  x2="155"
+                  y2="20"
+                  gradientUnits="userSpaceOnUse"
+                >
+                  <stop offset="0%" stop-color="#ff5f7e" />
+                  <stop offset="40%" stop-color="#d45cff" />
+                  <stop offset="72%" stop-color="#558bff" />
+                  <stop offset="100%" stop-color="#47e5b8" />
+                </linearGradient>
+              </defs>
+              <path
+                d="M98 18 L28 132 H166 Z"
+                stroke="url(#dvHomeDeltaGrad)"
+                stroke-width="14"
+                stroke-linejoin="round"
+              />
+              <path
+                d="M84 88 L112 118 L156 60"
+                stroke="#47e5b8"
+                stroke-width="13"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+            <h1 class="app-brand" id="homeBrand">Delta-V</h1>
+          </div>
+          <button
+            class="icon-btn reorder-toggle-btn"
+            id="homeReorderBtn"
+            type="button"
+            aria-label="Rearrange tiles"
+            title="Rearrange tiles"
+            aria-pressed="false"
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4 6h16" />
+              <path d="M7 6v10a2 2 0 0 0 2 2h11" />
+              <path d="M7 12h13" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="home-tiles-grid" id="homeTilesGrid">
+          <div class="home-tile" data-menu-id="todo" style="--tile-accent: #6b8cff">
+            <button class="home-tile-btn" type="button" id="menuTodoBtn">
+              <div class="home-tile-top">
+                <span class="home-tile-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M9 11l3 3L22 4" />
+                    <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                  </svg>
+                </span>
+              </div>
+              <span class="home-tile-label">To-do list</span>
+            </button>
+            <button class="drag-handle card-drag-handle tile-drag-handle hidden" type="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" aria-label="Reorder To-do list">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <circle cx="5.5" cy="3" r="1.45" /><circle cx="10.5" cy="3" r="1.45" />
+                <circle cx="5.5" cy="8" r="1.45" /><circle cx="10.5" cy="8" r="1.45" />
+                <circle cx="5.5" cy="13" r="1.45" /><circle cx="10.5" cy="13" r="1.45" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="home-tile" data-menu-id="workspaces" style="--tile-accent: #f472b6">
+            <button class="home-tile-btn" type="button" id="menuWorkspacesBtn">
+              <div class="home-tile-top">
+                <span class="home-tile-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect width="7" height="7" x="3" y="3" rx="1" />
+                    <rect width="7" height="7" x="14" y="3" rx="1" />
+                    <rect width="7" height="7" x="14" y="14" rx="1" />
+                    <rect width="7" height="7" x="3" y="14" rx="1" />
+                  </svg>
+                </span>
+              </div>
+              <span class="home-tile-label">Workspaces</span>
+            </button>
+            <button class="drag-handle card-drag-handle tile-drag-handle hidden" type="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" aria-label="Reorder Workspaces">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <circle cx="5.5" cy="3" r="1.45" /><circle cx="10.5" cy="3" r="1.45" />
+                <circle cx="5.5" cy="8" r="1.45" /><circle cx="10.5" cy="8" r="1.45" />
+                <circle cx="5.5" cy="13" r="1.45" /><circle cx="10.5" cy="13" r="1.45" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="home-tile" data-menu-id="cards" style="--tile-accent: #e6a45b">
+            <button class="home-tile-btn" type="button" id="menuCardsBtn">
+              <div class="home-tile-top">
+                <span class="home-tile-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect width="18" height="14" x="3" y="7" rx="2" />
+                    <path d="M7 3h10" />
+                  </svg>
+                </span>
+              </div>
+              <span class="home-tile-label">Cards</span>
+            </button>
+            <button class="drag-handle card-drag-handle tile-drag-handle hidden" type="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" aria-label="Reorder Cards">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <circle cx="5.5" cy="3" r="1.45" /><circle cx="10.5" cy="3" r="1.45" />
+                <circle cx="5.5" cy="8" r="1.45" /><circle cx="10.5" cy="8" r="1.45" />
+                <circle cx="5.5" cy="13" r="1.45" /><circle cx="10.5" cy="13" r="1.45" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="home-tile" data-menu-id="habits" style="--tile-accent: #e7ee4a">
+            <button class="home-tile-btn" type="button" id="menuHabitChainsBtn">
+              <div class="home-tile-top">
+                <span class="home-tile-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                  </svg>
+                </span>
+              </div>
+              <span class="home-tile-label">Habit chains</span>
+            </button>
+            <button class="drag-handle card-drag-handle tile-drag-handle hidden" type="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" aria-label="Reorder Habit chains">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <circle cx="5.5" cy="3" r="1.45" /><circle cx="10.5" cy="3" r="1.45" />
+                <circle cx="5.5" cy="8" r="1.45" /><circle cx="10.5" cy="8" r="1.45" />
+                <circle cx="5.5" cy="13" r="1.45" /><circle cx="10.5" cy="13" r="1.45" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="home-tile" data-menu-id="review" style="--tile-accent: #558bff">
+            <button class="home-tile-btn" type="button" id="menuReviewBtn">
+              <div class="home-tile-top">
+                <span class="home-tile-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z" />
+                  </svg>
+                </span>
+              </div>
+              <span class="home-tile-label">Review</span>
+            </button>
+            <button class="drag-handle card-drag-handle tile-drag-handle hidden" type="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" aria-label="Reorder Review">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <circle cx="5.5" cy="3" r="1.45" /><circle cx="10.5" cy="3" r="1.45" />
+                <circle cx="5.5" cy="8" r="1.45" /><circle cx="10.5" cy="8" r="1.45" />
+                <circle cx="5.5" cy="13" r="1.45" /><circle cx="10.5" cy="13" r="1.45" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="home-tile" data-menu-id="countdowns" style="--tile-accent: #58b9dc">
+            <button class="home-tile-btn" type="button" id="menuCountdownsBtn">
+              <div class="home-tile-top">
+                <span class="home-tile-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M5 22h14" /><path d="M5 2h14" />
+                    <path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22" />
+                    <path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2" />
+                  </svg>
+                </span>
+              </div>
+              <span class="home-tile-label">Countdowns</span>
+            </button>
+            <button class="drag-handle card-drag-handle tile-drag-handle hidden" type="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" aria-label="Reorder Countdowns">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <circle cx="5.5" cy="3" r="1.45" /><circle cx="10.5" cy="3" r="1.45" />
+                <circle cx="5.5" cy="8" r="1.45" /><circle cx="10.5" cy="8" r="1.45" />
+                <circle cx="5.5" cy="13" r="1.45" /><circle cx="10.5" cy="13" r="1.45" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="home-tile" data-menu-id="stats" style="--tile-accent: #5ed394">
+            <button class="home-tile-btn" type="button" id="menuStatsBtn">
+              <div class="home-tile-top">
+                <span class="home-tile-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 3v18h18" /><path d="M18 17V9" /><path d="M13 17V5" /><path d="M8 17v-3" />
+                  </svg>
+                </span>
+              </div>
+              <span class="home-tile-label">Todo list stats</span>
+            </button>
+            <button class="drag-handle card-drag-handle tile-drag-handle hidden" type="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" aria-label="Reorder Todo list stats">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <circle cx="5.5" cy="3" r="1.45" /><circle cx="10.5" cy="3" r="1.45" />
+                <circle cx="5.5" cy="8" r="1.45" /><circle cx="10.5" cy="8" r="1.45" />
+                <circle cx="5.5" cy="13" r="1.45" /><circle cx="10.5" cy="13" r="1.45" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="home-tile" data-menu-id="memento" style="--tile-accent: #d45cff">
+            <button class="home-tile-btn" type="button" id="menuMementoBtn">
+              <div class="home-tile-top">
+                <span class="home-tile-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 3a8 8 0 0 0-8 8c0 2.9 1.5 5.4 3.8 6.8V20a1 1 0 0 0 1 1h6.4a1 1 0 0 0 1-1v-2.2A8 8 0 0 0 20 11a8 8 0 0 0-8-8Z" />
+                    <circle cx="9.2" cy="11.5" r="1.4" fill="currentColor" />
+                    <circle cx="14.8" cy="11.5" r="1.4" fill="currentColor" />
+                    <path d="M10 17v4M14 17v4" />
+                  </svg>
+                </span>
+              </div>
+              <span class="home-tile-label">Memento mori</span>
+            </button>
+            <button class="drag-handle card-drag-handle tile-drag-handle hidden" type="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" aria-label="Reorder Memento mori">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <circle cx="5.5" cy="3" r="1.45" /><circle cx="10.5" cy="3" r="1.45" />
+                <circle cx="5.5" cy="8" r="1.45" /><circle cx="10.5" cy="8" r="1.45" />
+                <circle cx="5.5" cy="13" r="1.45" /><circle cx="10.5" cy="13" r="1.45" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="home-tile" data-menu-id="ai-key" style="--tile-accent: #47e5b8">
+            <button class="home-tile-btn" type="button" id="menuAiKeyBtn">
+              <div class="home-tile-top">
+                <span class="home-tile-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="7.5" cy="15.5" r="5.5" />
+                    <path d="m21 2-9.6 9.6" />
+                    <path d="m15.5 7.5 3 3L22 7l-3-3" />
+                  </svg>
+                </span>
+              </div>
+              <div class="home-tile-meta">
+                <span class="sheet-menu-badge home-tile-badge" id="menuAiKeyStatus">Not set</span>
+                <span class="home-tile-label">Gemini API key</span>
+              </div>
+            </button>
+            <button class="drag-handle card-drag-handle tile-drag-handle hidden" type="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" aria-label="Reorder Gemini API key">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <circle cx="5.5" cy="3" r="1.45" /><circle cx="10.5" cy="3" r="1.45" />
+                <circle cx="5.5" cy="8" r="1.45" /><circle cx="10.5" cy="8" r="1.45" />
+                <circle cx="5.5" cy="13" r="1.45" /><circle cx="10.5" cy="13" r="1.45" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="home-tile" data-menu-id="archived-categories" style="--tile-accent: #7765ff">
+            <button class="home-tile-btn" type="button" id="menuArchivedCategoriesBtn">
+              <div class="home-tile-top">
+                <span class="home-tile-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect width="20" height="5" x="2" y="3" rx="1" />
+                    <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
+                    <path d="M10 12h4" />
+                  </svg>
+                </span>
+              </div>
+              <span class="home-tile-label">Archived categories</span>
+            </button>
+            <button class="drag-handle card-drag-handle tile-drag-handle hidden" type="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" aria-label="Reorder Archived categories">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <circle cx="5.5" cy="3" r="1.45" /><circle cx="10.5" cy="3" r="1.45" />
+                <circle cx="5.5" cy="8" r="1.45" /><circle cx="10.5" cy="8" r="1.45" />
+                <circle cx="5.5" cy="13" r="1.45" /><circle cx="10.5" cy="13" r="1.45" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="home-tile" data-menu-id="import" style="--tile-accent: #2dd4bf">
+            <button class="home-tile-btn" type="button" id="menuImportBtn">
+              <div class="home-tile-top">
+                <span class="home-tile-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
+                </span>
+              </div>
+              <span class="home-tile-label">Import backup</span>
+            </button>
+            <button class="drag-handle card-drag-handle tile-drag-handle hidden" type="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" aria-label="Reorder Import backup">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <circle cx="5.5" cy="3" r="1.45" /><circle cx="10.5" cy="3" r="1.45" />
+                <circle cx="5.5" cy="8" r="1.45" /><circle cx="10.5" cy="8" r="1.45" />
+                <circle cx="5.5" cy="13" r="1.45" /><circle cx="10.5" cy="13" r="1.45" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="home-tile" data-menu-id="export" style="--tile-accent: #fb7185">
+            <button class="home-tile-btn" type="button" id="menuExportBtn">
+              <div class="home-tile-top">
+                <span class="home-tile-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" y1="3" x2="12" y2="15" />
+                  </svg>
+                </span>
+              </div>
+              <span class="home-tile-label">Export app data</span>
+            </button>
+            <button class="drag-handle card-drag-handle tile-drag-handle hidden" type="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" aria-label="Reorder Export app data">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <circle cx="5.5" cy="3" r="1.45" /><circle cx="10.5" cy="3" r="1.45" />
+                <circle cx="5.5" cy="8" r="1.45" /><circle cx="10.5" cy="8" r="1.45" />
+                <circle cx="5.5" cy="13" r="1.45" /><circle cx="10.5" cy="13" r="1.45" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="home-tile" data-menu-id="storage" style="--tile-accent: #58b9dc">
+            <button class="home-tile-btn" type="button" id="menuStorageBtn">
+              <div class="home-tile-top">
+                <span class="home-tile-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <ellipse cx="12" cy="5" rx="9" ry="3" />
+                    <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
+                    <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
+                  </svg>
+                </span>
+              </div>
+              <div class="home-tile-meter" id="dataUsage" role="status">
+                <span class="home-tile-meter-val" id="dataUsageValue">— / ~5 MB</span>
+                <div class="data-usage-track home-tile-meter-track" aria-hidden="true">
+                  <div class="data-usage-fill" id="dataUsageFill"></div>
+                </div>
+                <span class="home-tile-label">App data</span>
+              </div>
+            </button>
+            <button class="drag-handle card-drag-handle tile-drag-handle hidden" type="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" aria-label="Reorder App data">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <circle cx="5.5" cy="3" r="1.45" /><circle cx="10.5" cy="3" r="1.45" />
+                <circle cx="5.5" cy="8" r="1.45" /><circle cx="10.5" cy="8" r="1.45" />
+                <circle cx="5.5" cy="13" r="1.45" /><circle cx="10.5" cy="13" r="1.45" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <input
+          class="hidden"
+          id="backupFileInput"
+          type="file"
+          accept=".json,application/json"
+        />
+      </section>
+
+      <!-- Dedicated To-do List View (`#todo` & Open Workspace `#ws=...`) -->
       <section id="listView" class="hidden">
         <div class="top list-top">
-          <h1 class="app-brand" id="listBrand">Delta-V</h1>
-          <button class="btn hidden" type="button" id="listBackBtn">
-            ← Back
-          </button>
+          <div class="detail-top-left list-top-left">
+            <button class="btn" type="button" id="listBackBtn">
+              ← Back
+            </button>
+            <h1 class="view-top-title" id="listTitle">To-do list</h1>
+          </div>
           <div class="detail-top-actions list-top-actions">
             <button
               class="icon-btn"
@@ -159,16 +528,6 @@
                 <line x1="10" y1="11" x2="10" y2="17" />
                 <line x1="14" y1="11" x2="14" y2="17" />
               </svg>
-            </button>
-            <button
-              class="icon-btn"
-              id="menuBtn"
-              type="button"
-              aria-label="Menu"
-              aria-haspopup="dialog"
-              aria-expanded="false"
-            >
-              ⋮
             </button>
           </div>
         </div>
@@ -1094,575 +1453,6 @@
         <div class="habit-tracker-body" id="cardHistoryContainer"></div>
       </section>
     </main>
-
-    <!-- Main List Top-Down Menu Tray -->
-    <div class="sheet-backdrop hidden" id="appMenuSheet">
-      <div class="sheet" role="dialog" aria-modal="true" aria-label="Menu">
-        <div class="sheet-head">
-          <button
-            class="icon-btn reorder-toggle-btn"
-            id="appMenuReorderBtn"
-            type="button"
-            aria-label="Rearrange menu items"
-            title="Rearrange menu items"
-            aria-pressed="false"
-          >
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M4 6h16" />
-              <path d="M7 6v10a2 2 0 0 0 2 2h11" />
-              <path d="M7 12h13" />
-            </svg>
-          </button>
-          <button class="btn sm ghost" type="button" id="closeAppMenuSheet">
-            Close
-          </button>
-        </div>
-        <div class="sheet-body">
-          <div class="sheet-menu-group">
-            <div class="sheet-menu-items" id="appMenuItems">
-              <div class="sheet-menu-row" data-menu-id="cards">
-                <button class="sheet-menu-item" type="button" id="menuCardsBtn">
-                  <svg
-                    class="sheet-menu-item-icon"
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <rect width="18" height="14" x="3" y="7" rx="2" />
-                    <path d="M7 3h10" />
-                  </svg>
-                  <span>Cards</span>
-                </button>
-                <button
-                  class="drag-handle card-drag-handle menu-drag-handle hidden"
-                  type="button"
-                  aria-keyshortcuts="ArrowUp ArrowDown"
-                  aria-label="Reorder Cards"
-                >
-                  <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 16 16"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <circle cx="5.5" cy="3" r="1.45" />
-                    <circle cx="10.5" cy="3" r="1.45" />
-                    <circle cx="5.5" cy="8" r="1.45" />
-                    <circle cx="10.5" cy="8" r="1.45" />
-                    <circle cx="5.5" cy="13" r="1.45" />
-                    <circle cx="10.5" cy="13" r="1.45" />
-                  </svg>
-                </button>
-              </div>
-              <div class="sheet-menu-row" data-menu-id="habits">
-                <button
-                  class="sheet-menu-item"
-                  type="button"
-                  id="menuHabitChainsBtn"
-                >
-                  <svg
-                    class="sheet-menu-item-icon"
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"
-                    />
-                    <path
-                      d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
-                    />
-                  </svg>
-                  <span>Habit chains</span>
-                </button>
-                <button
-                  class="drag-handle card-drag-handle menu-drag-handle hidden"
-                  type="button"
-                  aria-keyshortcuts="ArrowUp ArrowDown"
-                  aria-label="Reorder Habit chains"
-                >
-                  <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 16 16"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <circle cx="5.5" cy="3" r="1.45" />
-                    <circle cx="10.5" cy="3" r="1.45" />
-                    <circle cx="5.5" cy="8" r="1.45" />
-                    <circle cx="10.5" cy="8" r="1.45" />
-                    <circle cx="5.5" cy="13" r="1.45" />
-                    <circle cx="10.5" cy="13" r="1.45" />
-                  </svg>
-                </button>
-              </div>
-              <div class="sheet-menu-row" data-menu-id="countdowns">
-                <button
-                  class="sheet-menu-item"
-                  type="button"
-                  id="menuCountdownsBtn"
-                >
-                  <svg
-                    class="sheet-menu-item-icon"
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M5 22h14" />
-                    <path d="M5 2h14" />
-                    <path
-                      d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"
-                    />
-                    <path
-                      d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"
-                    />
-                  </svg>
-                  <span>Countdowns</span>
-                </button>
-                <button
-                  class="drag-handle card-drag-handle menu-drag-handle hidden"
-                  type="button"
-                  aria-keyshortcuts="ArrowUp ArrowDown"
-                  aria-label="Reorder Countdowns"
-                >
-                  <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 16 16"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <circle cx="5.5" cy="3" r="1.45" />
-                    <circle cx="10.5" cy="3" r="1.45" />
-                    <circle cx="5.5" cy="8" r="1.45" />
-                    <circle cx="10.5" cy="8" r="1.45" />
-                    <circle cx="5.5" cy="13" r="1.45" />
-                    <circle cx="10.5" cy="13" r="1.45" />
-                  </svg>
-                </button>
-              </div>
-              <div class="sheet-menu-row" data-menu-id="stats">
-                <button class="sheet-menu-item" type="button" id="menuStatsBtn">
-                  <svg
-                    class="sheet-menu-item-icon"
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M3 3v18h18" />
-                    <path d="M18 17V9" />
-                    <path d="M13 17V5" />
-                    <path d="M8 17v-3" />
-                  </svg>
-                  <span>Todo list stats</span>
-                </button>
-                <button
-                  class="drag-handle card-drag-handle menu-drag-handle hidden"
-                  type="button"
-                  aria-keyshortcuts="ArrowUp ArrowDown"
-                  aria-label="Reorder Todo list stats"
-                >
-                  <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 16 16"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <circle cx="5.5" cy="3" r="1.45" />
-                    <circle cx="10.5" cy="3" r="1.45" />
-                    <circle cx="5.5" cy="8" r="1.45" />
-                    <circle cx="10.5" cy="8" r="1.45" />
-                    <circle cx="5.5" cy="13" r="1.45" />
-                    <circle cx="10.5" cy="13" r="1.45" />
-                  </svg>
-                </button>
-              </div>
-              <div class="sheet-menu-row" data-menu-id="review">
-                <button
-                  class="sheet-menu-item"
-                  type="button"
-                  id="menuReviewBtn"
-                >
-                  <svg
-                    class="sheet-menu-item-icon"
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"
-                    />
-                  </svg>
-                  <span>Review</span>
-                </button>
-                <button
-                  class="drag-handle card-drag-handle menu-drag-handle hidden"
-                  type="button"
-                  aria-keyshortcuts="ArrowUp ArrowDown"
-                  aria-label="Reorder Review"
-                >
-                  <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 16 16"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <circle cx="5.5" cy="3" r="1.45" />
-                    <circle cx="10.5" cy="3" r="1.45" />
-                    <circle cx="5.5" cy="8" r="1.45" />
-                    <circle cx="10.5" cy="8" r="1.45" />
-                    <circle cx="5.5" cy="13" r="1.45" />
-                    <circle cx="10.5" cy="13" r="1.45" />
-                  </svg>
-                </button>
-              </div>
-              <div class="sheet-menu-row" data-menu-id="workspaces">
-                <button
-                  class="sheet-menu-item"
-                  type="button"
-                  id="menuWorkspacesBtn"
-                >
-                  <svg
-                    class="sheet-menu-item-icon"
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <rect width="7" height="7" x="3" y="3" rx="1" />
-                    <rect width="7" height="7" x="14" y="3" rx="1" />
-                    <rect width="7" height="7" x="14" y="14" rx="1" />
-                    <rect width="7" height="7" x="3" y="14" rx="1" />
-                  </svg>
-                  <span>Workspaces</span>
-                </button>
-                <button
-                  class="drag-handle card-drag-handle menu-drag-handle hidden"
-                  type="button"
-                  aria-keyshortcuts="ArrowUp ArrowDown"
-                  aria-label="Reorder Workspaces"
-                >
-                  <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 16 16"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <circle cx="5.5" cy="3" r="1.45" />
-                    <circle cx="10.5" cy="3" r="1.45" />
-                    <circle cx="5.5" cy="8" r="1.45" />
-                    <circle cx="10.5" cy="8" r="1.45" />
-                    <circle cx="5.5" cy="13" r="1.45" />
-                    <circle cx="10.5" cy="13" r="1.45" />
-                  </svg>
-                </button>
-              </div>
-              <div class="sheet-menu-row" data-menu-id="memento">
-                <button
-                  class="sheet-menu-item"
-                  type="button"
-                  id="menuMementoBtn"
-                >
-                  <svg
-                    class="sheet-menu-item-icon"
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M12 3a8 8 0 0 0-8 8c0 2.9 1.5 5.4 3.8 6.8V20a1 1 0 0 0 1 1h6.4a1 1 0 0 0 1-1v-2.2A8 8 0 0 0 20 11a8 8 0 0 0-8-8Z"
-                    />
-                    <circle cx="9.2" cy="11.5" r="1.4" fill="currentColor" />
-                    <circle cx="14.8" cy="11.5" r="1.4" fill="currentColor" />
-                    <path d="M10 17v4M14 17v4" />
-                  </svg>
-                  <span>Memento mori</span>
-                </button>
-                <button
-                  class="drag-handle card-drag-handle menu-drag-handle hidden"
-                  type="button"
-                  aria-keyshortcuts="ArrowUp ArrowDown"
-                  aria-label="Reorder Memento mori"
-                >
-                  <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 16 16"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <circle cx="5.5" cy="3" r="1.45" />
-                    <circle cx="10.5" cy="3" r="1.45" />
-                    <circle cx="5.5" cy="8" r="1.45" />
-                    <circle cx="10.5" cy="8" r="1.45" />
-                    <circle cx="5.5" cy="13" r="1.45" />
-                    <circle cx="10.5" cy="13" r="1.45" />
-                  </svg>
-                </button>
-              </div>
-              <div class="sheet-menu-row" data-menu-id="archived-categories">
-                <button
-                  class="sheet-menu-item"
-                  type="button"
-                  id="menuArchivedCategoriesBtn"
-                >
-                  <svg
-                    class="sheet-menu-item-icon"
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <rect width="20" height="5" x="2" y="3" rx="1" />
-                    <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
-                    <path d="M10 12h4" />
-                  </svg>
-                  <span>Archived categories</span>
-                </button>
-                <button
-                  class="drag-handle card-drag-handle menu-drag-handle hidden"
-                  type="button"
-                  aria-keyshortcuts="ArrowUp ArrowDown"
-                  aria-label="Reorder Archived categories"
-                >
-                  <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 16 16"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <circle cx="5.5" cy="3" r="1.45" />
-                    <circle cx="10.5" cy="3" r="1.45" />
-                    <circle cx="5.5" cy="8" r="1.45" />
-                    <circle cx="10.5" cy="8" r="1.45" />
-                    <circle cx="5.5" cy="13" r="1.45" />
-                    <circle cx="10.5" cy="13" r="1.45" />
-                  </svg>
-                </button>
-              </div>
-              <div class="sheet-menu-row" data-menu-id="ai-key">
-                <button
-                  class="sheet-menu-item"
-                  type="button"
-                  id="menuAiKeyBtn"
-                >
-                  <svg
-                    class="sheet-menu-item-icon"
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <circle cx="7.5" cy="15.5" r="5.5" />
-                    <path d="m21 2-9.6 9.6" />
-                    <path d="m15.5 7.5 3 3L22 7l-3-3" />
-                  </svg>
-                  <span>Gemini API key</span>
-                  <span class="sheet-menu-badge" id="menuAiKeyStatus"
-                    >Not set</span
-                  >
-                </button>
-                <button
-                  class="drag-handle card-drag-handle menu-drag-handle hidden"
-                  type="button"
-                  aria-keyshortcuts="ArrowUp ArrowDown"
-                  aria-label="Reorder Gemini API key"
-                >
-                  <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 16 16"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <circle cx="5.5" cy="3" r="1.45" />
-                    <circle cx="10.5" cy="3" r="1.45" />
-                    <circle cx="5.5" cy="8" r="1.45" />
-                    <circle cx="10.5" cy="8" r="1.45" />
-                    <circle cx="5.5" cy="13" r="1.45" />
-                    <circle cx="10.5" cy="13" r="1.45" />
-                  </svg>
-                </button>
-              </div>
-              <div class="sheet-menu-row" data-menu-id="export">
-                <button
-                  class="sheet-menu-item"
-                  type="button"
-                  id="menuExportBtn"
-                >
-                  <svg
-                    class="sheet-menu-item-icon"
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                    <polyline points="17 8 12 3 7 8" />
-                    <line x1="12" y1="3" x2="12" y2="15" />
-                  </svg>
-                  <span>Export app data</span>
-                </button>
-                <button
-                  class="drag-handle card-drag-handle menu-drag-handle hidden"
-                  type="button"
-                  aria-keyshortcuts="ArrowUp ArrowDown"
-                  aria-label="Reorder Export app data"
-                >
-                  <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 16 16"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <circle cx="5.5" cy="3" r="1.45" />
-                    <circle cx="10.5" cy="3" r="1.45" />
-                    <circle cx="5.5" cy="8" r="1.45" />
-                    <circle cx="10.5" cy="8" r="1.45" />
-                    <circle cx="5.5" cy="13" r="1.45" />
-                    <circle cx="10.5" cy="13" r="1.45" />
-                  </svg>
-                </button>
-              </div>
-              <div class="sheet-menu-row" data-menu-id="import">
-                <button
-                  class="sheet-menu-item"
-                  type="button"
-                  id="menuImportBtn"
-                >
-                  <svg
-                    class="sheet-menu-item-icon"
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                    <polyline points="7 10 12 15 17 10" />
-                    <line x1="12" y1="15" x2="12" y2="3" />
-                  </svg>
-                  <span>Import backup</span>
-                </button>
-                <button
-                  class="drag-handle card-drag-handle menu-drag-handle hidden"
-                  type="button"
-                  aria-keyshortcuts="ArrowUp ArrowDown"
-                  aria-label="Reorder Import backup"
-                >
-                  <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 16 16"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <circle cx="5.5" cy="3" r="1.45" />
-                    <circle cx="10.5" cy="3" r="1.45" />
-                    <circle cx="5.5" cy="8" r="1.45" />
-                    <circle cx="10.5" cy="8" r="1.45" />
-                    <circle cx="5.5" cy="13" r="1.45" />
-                    <circle cx="10.5" cy="13" r="1.45" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-            <input
-              class="hidden"
-              id="backupFileInput"
-              type="file"
-              accept=".json,application/json"
-            />
-            <div class="data-usage" id="dataUsage" role="status">
-              <div class="data-usage-label">
-                <span>App data</span><span id="dataUsageValue">— / ~5 MB</span>
-              </div>
-              <div class="data-usage-track" aria-hidden="true">
-                <div class="data-usage-fill" id="dataUsageFill"></div>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div class="sheet-handle"></div>
-      </div>
-    </div>
 
     <!-- Inner Detail Top-Down Menu Tray (Edit & Delete actions) -->
     <div class="sheet-backdrop hidden" id="detailMenuSheet">

@@ -13,7 +13,7 @@ import {
   DEFAULT_MENU_ITEM_ORDER,
   UNCATEGORIZED_ID,
 } from "../js/constants.js";
-import { initMenuDragManager } from "../js/dragManager.js";
+import { initHomeTilesDragManager } from "../js/dragManager.js";
 import { dateLabel, parseLocalInput } from "../js/utils.js";
 import {
   renderArchivedCategoriesList,
@@ -112,22 +112,26 @@ test("index.html puts Add/Reorder/Workspace actions in header, flattens utilitie
   const listHeaderHtml = html.slice(listViewStart, listBodyStart);
 
   for (const id of [
-    "listBrand",
     "listBackBtn",
+    "listTitle",
     "listAddBtn",
     "listReorderBtn",
     "wsRenameBtn",
     "wsArchiveBtn",
     "wsDeleteBtn",
-    "menuBtn",
   ]) {
     assert.ok(listHeaderHtml.includes(`id="${id}"`), `Missing #${id} in list header`);
   }
+  assert.match(listHeaderHtml, /id="listTitle">\s*To-do list\s*<\/h1>/);
   assert.match(listHeaderHtml, /id="listReorderBtn"[\s\S]*?aria-pressed="false"/);
   assert.match(listHeaderHtml, /id="wsArchiveBtn"[\s\S]*?<svg\b[\s\S]*?<\/svg>/);
 
-  // Old menu buttons, utilities/add submenu sheets, and intermediate workspace detail view removed
+  // Old menu button/sheet, utilities/add submenu sheets, and intermediate workspace detail view removed
   for (const removedId of [
+    "menuBtn",
+    "appMenuSheet",
+    "closeAppMenuSheet",
+    "appMenuReorderBtn",
     "menuAddBtn",
     "menuReorderBtn",
     "menuUtilitiesBtn",
@@ -181,37 +185,44 @@ test("index.html puts Add/Reorder/Workspace actions in header, flattens utilitie
   assert.ok(html.includes('id="archivedWorkspacesBackBtn"'));
   assert.ok(html.includes('id="archivedWorkspacesList"'));
 
-  // #appMenuSheet directly holds utility views + Archived categories + Export/Import, each with a prepended icon
-  const appMenuStart = html.indexOf('id="appMenuSheet"');
-  const detailMenuStart = html.indexOf('id="detailMenuSheet"');
-  assert.ok(appMenuStart !== -1 && detailMenuStart !== -1);
-  assert.ok(appMenuStart < detailMenuStart);
+  // #homeView directly holds all launcher tiles (including To-do list and App data), each with an icon & label
+  const homeStart = html.indexOf('id="homeView"');
+  const homeEndListStart = html.indexOf('id="listView"');
+  assert.ok(homeStart !== -1 && homeEndListStart !== -1 && homeStart < homeEndListStart);
 
-  const appMenuHtml = html.slice(appMenuStart, detailMenuStart);
-  const expectedItems = [
+  const homeHtml = html.slice(homeStart, homeEndListStart);
+  assert.ok(homeHtml.includes('id="homeBrand"'));
+  assert.ok(homeHtml.includes('id="homeReorderBtn"'));
+  assert.ok(homeHtml.includes('id="homeTilesGrid"'));
+
+  const expectedTiles = [
+    ["menuTodoBtn", "To-do list"],
+    ["menuWorkspacesBtn", "Workspaces"],
     ["menuCardsBtn", "Cards"],
     ["menuHabitChainsBtn", "Habit chains"],
+    ["menuReviewBtn", "Review"],
     ["menuCountdownsBtn", "Countdowns"],
     ["menuStatsBtn", "Todo list stats"],
-    ["menuWorkspacesBtn", "Workspaces"],
     ["menuMementoBtn", "Memento mori"],
+    ["menuAiKeyBtn", "Gemini API key"],
     ["menuArchivedCategoriesBtn", "Archived categories"],
-    ["menuExportBtn", "Export app data"],
     ["menuImportBtn", "Import backup"],
+    ["menuExportBtn", "Export app data"],
+    ["menuStorageBtn", "App data"],
   ];
 
   let prevIdx = -1;
-  for (const [id, label] of expectedItems) {
-    const idx = appMenuHtml.indexOf(`id="${id}"`);
-    assert.ok(idx !== -1, `Missing #${id} in #appMenuSheet`);
-    assert.ok(idx > prevIdx, `Expected #${id} after previous menu item`);
+  for (const [id, label] of expectedTiles) {
+    const idx = homeHtml.indexOf(`id="${id}"`);
+    assert.ok(idx !== -1, `Missing #${id} in #homeView`);
+    assert.ok(idx > prevIdx, `Expected #${id} after previous home tile`);
     prevIdx = idx;
     assert.match(
-      appMenuHtml,
+      homeHtml,
       new RegExp(
-        `id="${id}"[\\s\\S]*?>\\s*<svg\\b[^>]*class="sheet-menu-item-icon"[\\s\\S]*?<\\/svg>\\s*<span>${label}<\\/span>\\s*<\\/button>`,
+        `id="${id}"[\\s\\S]*?<svg\\b[\\s\\S]*?<\\/svg>[\\s\\S]*?<span class="home-tile-label">${label}<\\/span>`,
       ),
-      `Expected prepended icon before label for #${id}`,
+      `Expected icon before label for #${id}`,
     );
   }
 });
@@ -258,7 +269,7 @@ test("trayManager manages occlusion, inert/aria-hidden, returnFocusEl transition
   sheetB.contains = (node) => node === sheetB;
 
   const byId = new Map([
-    ["menuBtn", menuBtn],
+    ["detailMenuBtn", menuBtn],
     ["itemFormSheet", trayA],
     ["textPopoutSheet", trayB],
   ]);
@@ -306,7 +317,7 @@ test("trayManager manages occlusion, inert/aria-hidden, returnFocusEl transition
     assert.equal(appEl.getAttribute("aria-hidden"), null);
     assert.equal(globalThis.document.activeElement, menuBtn);
 
-    // 4. Transitioning from outgoing tray using returnFocusEl restores focus to #menuBtn
+    // 4. Transitioning from outgoing tray using returnFocusEl restores focus to #detailMenuBtn
     openTray("itemFormSheet", { onClose: () => (aClosed = true) });
     closeTray("itemFormSheet");
     openTray("textPopoutSheet", {
@@ -401,6 +412,7 @@ test("all top-level view sections start hidden and .app avoids redundant bottom 
   const css = fs.readFileSync(path.join(rootDir, "style.css"), "utf8");
 
   for (const viewId of [
+    "homeView",
     "listView",
     "detailView",
     "archivedCategoriesView",
@@ -1130,77 +1142,122 @@ test("archived categories and archived workspaces render separately and hide arc
   );
 });
 
-test("main menu replaces Menu title with rearrange icon toggle and gates menu reordering", () => {
+test("home tile launcher provides rearrange toggle and gates 2D tile reordering", () => {
   const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
-  const appMenuStart = html.indexOf('id="appMenuSheet"');
-  const detailMenuStart = html.indexOf('id="detailMenuSheet"');
-  const appMenuHtml = html.slice(appMenuStart, detailMenuStart);
+  const homeStart = html.indexOf('id="homeView"');
+  const listStart = html.indexOf('id="listView"');
+  const homeHtml = html.slice(homeStart, listStart);
 
-  // Header shows rearrange toggle icon button instead of static "Menu" text
-  const sheetHeadEnd = appMenuHtml.indexOf('class="sheet-body"');
-  const sheetHeadHtml = appMenuHtml.slice(0, sheetHeadEnd);
-  assert.equal(sheetHeadHtml.includes('class="sheet-title">Menu<'), false);
+  // Header shows Delta-V brand + rearrange toggle button
+  assert.ok(homeHtml.includes('id="homeBrand"'));
   assert.match(
-    sheetHeadHtml,
-    /id="appMenuReorderBtn"[\s\S]*?aria-pressed="false"[\s\S]*?<svg\b[\s\S]*?<\/svg>/,
+    homeHtml,
+    /id="homeReorderBtn"[\s\S]*?aria-pressed="false"[\s\S]*?<svg\b[\s\S]*?<\/svg>/,
   );
 
-  // Every menu item lives in a .sheet-menu-row with a hidden .menu-drag-handle
-  assert.ok(appMenuHtml.includes('id="appMenuItems"'));
+  // Every tile lives inside #homeTilesGrid with a hidden .tile-drag-handle
+  assert.ok(homeHtml.includes('id="homeTilesGrid"'));
   for (const menuId of DEFAULT_MENU_ITEM_ORDER) {
     assert.match(
-      appMenuHtml,
+      homeHtml,
       new RegExp(
-        `class="sheet-menu-row"\\s+data-menu-id="${menuId}"[\\s\\S]*?class="drag-handle card-drag-handle menu-drag-handle hidden"`,
+        `class="home-tile"\\s+data-menu-id="${menuId}"[\\s\\S]*?class="drag-handle card-drag-handle tile-drag-handle hidden"`,
       ),
-      `Expected rearrangeable row and handle for ${menuId}`,
+      `Expected rearrangeable home tile and handle for ${menuId}`,
     );
   }
 
-  // initMenuDragManager only reorders when rearrange toggle is on
+  // initHomeTilesDragManager only reorders when rearrange toggle is on (keyboard + pointer 2D grid)
   globalThis.localStorage = createMemoryStorage();
   setActiveWorkspace(null);
   loadState();
 
   const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
   const prevCSS = globalThis.CSS;
   const prevElement = globalThis.Element;
-  const rows = DEFAULT_MENU_ITEM_ORDER.map((id) => {
-    const handleClasses = new Set(["drag-handle", "card-drag-handle", "menu-drag-handle"]);
-    let rowEl;
+  const gridListeners = new Map();
+  const winListeners = new Map();
+
+  const tiles = DEFAULT_MENU_ITEM_ORDER.map((id, idx) => {
+    const col = idx % 2;
+    const row = Math.floor(idx / 2);
+    const rect = {
+      left: col * 180 + 12,
+      right: col * 180 + 178,
+      top: row * 120 + 60,
+      bottom: row * 120 + 170,
+      width: 166,
+      height: 110,
+    };
+    const handleClasses = new Set(["drag-handle", "card-drag-handle", "tile-drag-handle"]);
+    const tileClasses = new Set(["home-tile"]);
+    let tileEl;
     const handleEl = {
       focused: false,
       classList: {
         contains: (name) => handleClasses.has(name),
       },
-      closest: (sel) => (sel === ".sheet-menu-row" ? rowEl : null),
+      closest: (sel) => {
+        if (sel === ".tile-drag-handle" || sel === ".drag-handle") return handleEl;
+        if (sel === ".home-tile") return tileEl;
+        return null;
+      },
       focus: () => {
         handleEl.focused = true;
       },
     };
-    rowEl = {
+    tileEl = {
       dataset: { menuId: id },
+      style: {},
+      classList: {
+        add: (name) => tileClasses.add(name),
+        remove: (name) => tileClasses.delete(name),
+        contains: (name) => tileClasses.has(name),
+      },
+      closest: (sel) => (sel === ".home-tile" ? tileEl : null),
+      getBoundingClientRect: () => rect,
       handleEl,
     };
-    return rowEl;
+    return tileEl;
   });
 
-  const menuListEl = {
-    addEventListener: () => {},
+  const gridClasses = new Set(["home-tiles-grid"]);
+  const homeGridEl = {
+    id: "homeTilesGrid",
+    classList: {
+      add: (n) => gridClasses.add(n),
+      remove: (n) => gridClasses.delete(n),
+    },
+    addEventListener: (ev, fn) => gridListeners.set(ev, fn),
     querySelectorAll: (sel) =>
-      sel === ":scope > .sheet-menu-row" ? rows : [],
+      sel === ":scope > .home-tile" ? tiles : [],
     querySelector: (sel) => {
       const match = sel.match(/data-menu-id="([^"]+)"/);
       if (!match) return null;
-      return rows.find((r) => r.dataset.menuId === match[1])?.handleEl || null;
+      return tiles.find((t) => t.dataset.menuId === match[1])?.handleEl || null;
     },
   };
 
-  globalThis.Element = class {};
+  class FakeElement {}
+  Object.setPrototypeOf(tiles[0].handleEl, FakeElement.prototype);
+  for (const t of tiles) {
+    Object.setPrototypeOf(t, FakeElement.prototype);
+    Object.setPrototypeOf(t.handleEl, FakeElement.prototype);
+  }
+
+  globalThis.Element = FakeElement;
   globalThis.CSS = { escape: (s) => s };
+  globalThis.window = {
+    scrollY: 0,
+    innerHeight: 900,
+    addEventListener: (ev, fn) => winListeners.set(ev, fn),
+    removeEventListener: (ev) => winListeners.delete(ev),
+  };
   globalThis.document = {
     createElement: () => ({
       className: "",
+      style: {},
       setAttribute: () => {},
       classList: { add: () => {}, remove: () => {} },
     }),
@@ -1213,8 +1270,8 @@ test("main menu replaces Menu title with rearrange icon toggle and gates menu re
   try {
     let canRearrange = false;
     let renderCount = 0;
-    const dragManager = initMenuDragManager(
-      menuListEl,
+    const dragManager = initHomeTilesDragManager(
+      homeGridEl,
       () => {
         renderCount += 1;
       },
@@ -1222,20 +1279,43 @@ test("main menu replaces Menu title with rearrange icon toggle and gates menu re
     );
 
     // Rearrange off -> keyboard reorder is ignored
-    dragManager.handleKeyboardReorder(rows[0].handleEl, 1);
+    dragManager.handleKeyboardReorder(tiles[0].handleEl, 1);
     assert.deepEqual(getMenuOrder(), [...DEFAULT_MENU_ITEM_ORDER]);
     assert.equal(renderCount, 0);
 
-    // Rearrange on -> keyboard reorder moves first item down and persists
+    // Rearrange on -> keyboard reorder swaps first tile right and persists
     canRearrange = true;
-    dragManager.handleKeyboardReorder(rows[0].handleEl, 1);
+    dragManager.handleKeyboardReorder(tiles[0].handleEl, 1);
     const updatedOrder = getMenuOrder();
     assert.equal(updatedOrder[0], DEFAULT_MENU_ITEM_ORDER[1]);
     assert.equal(updatedOrder[1], DEFAULT_MENU_ITEM_ORDER[0]);
     assert.equal(renderCount, 1);
-    assert.equal(rows[0].handleEl.focused, true);
+    assert.equal(tiles[0].handleEl.focused, true);
+
+    // Pointer 2D drag on second row right-column tile moves it into row 0 left slot
+    const pointerDown = gridListeners.get("pointerdown");
+    const draggedTile = tiles[3]; // index 3 -> move to index 0
+    pointerDown({
+      pointerId: 1,
+      pointerType: "mouse",
+      button: 0,
+      target: draggedTile,
+      clientX: 250,
+      clientY: 220,
+      preventDefault: () => {},
+      stopPropagation: () => {},
+    });
+    winListeners.get("pointermove")?.({
+      pointerId: 1,
+      clientX: 30, // left half of column 0
+      clientY: 80, // row 0
+      preventDefault: () => {},
+    });
+    winListeners.get("pointerup")?.({ pointerId: 1 });
+    assert.equal(getMenuOrder()[0], draggedTile.dataset.menuId);
   } finally {
     globalThis.document = prevDoc;
+    globalThis.window = prevWin;
     globalThis.CSS = prevCSS;
     globalThis.Element = prevElement;
   }

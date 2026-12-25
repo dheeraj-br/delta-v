@@ -100,27 +100,27 @@ test("formatCountdownDateTime and renderCountdownCardHTML format date+time and e
   assert.match(html, /Days[\s\S]*Hours[\s\S]*Min[\s\S]*Sec/);
 });
 
-test("index.html places 'Countdowns' inside main menu with leading icon and defines countdowns view and trays", () => {
+test("index.html places 'Countdowns' inside home tile grid with leading icon and defines countdowns view and trays", () => {
   const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
-  const appMenuStart = html.indexOf('id="appMenuSheet"');
-  const detailMenuStart = html.indexOf('id="detailMenuSheet"');
+  const homeStart = html.indexOf('id="homeView"');
+  const listStart = html.indexOf('id="listView"');
   const countdownsBtnIdx = html.indexOf('id="menuCountdownsBtn"');
   const statsBtnIdx = html.indexOf('id="menuStatsBtn"');
 
   assert.ok(
-    appMenuStart !== -1 &&
-      detailMenuStart !== -1 &&
+    homeStart !== -1 &&
+      listStart !== -1 &&
       countdownsBtnIdx !== -1 &&
       statsBtnIdx !== -1,
   );
   assert.ok(
-    appMenuStart < countdownsBtnIdx &&
+    homeStart < countdownsBtnIdx &&
       countdownsBtnIdx < statsBtnIdx &&
-      statsBtnIdx < detailMenuStart,
+      statsBtnIdx < listStart,
   );
   assert.match(
     html,
-    /id="menuCountdownsBtn"[\s\S]*?>\s*<svg\b[\s\S]*?<\/svg>\s*<span>Countdowns<\/span>\s*<\/button>/,
+    /id="menuCountdownsBtn"[\s\S]*?<svg\b[\s\S]*?<\/svg>[\s\S]*?<span class="home-tile-label">Countdowns<\/span>/,
   );
 
   for (const removedId of [

@@ -615,7 +615,7 @@ function restoreCardsSnapshot(jsonStr) {
   cards = normalizeCardsList(jsonStr);
 }
 
-/** Normalize a stored or imported main-menu item ID sequence. */
+/** Normalize a stored or imported Home tile ID sequence. */
 function normalizeMenuOrder(raw) {
   let parsed = raw;
   if (typeof raw === "string") {
@@ -2804,14 +2804,14 @@ export function toggleCardDone(cardId, completed = undefined, nowMs = Date.now()
   });
 }
 
-/* ── Main Menu Order ─────────────────────────────────────────────────────── */
+/* ── Home Tile Order ─────────────────────────────────────────────────────── */
 
-/** Return the ordered list of item IDs for `#appMenuSheet`. */
+/** Return the ordered list of tile IDs for `#homeTilesGrid`. */
 export function getMenuOrder() {
   return [...menuOrder];
 }
 
-/** Reorder main menu items and persist the updated sequence atomically. */
+/** Reorder Home tiles and persist the updated sequence atomically. */
 export function reorderMenuItems(orderedIds) {
   return commitSnapshotMutation({
     snapshot: () => JSON.stringify(menuOrder),

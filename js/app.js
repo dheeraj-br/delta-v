@@ -22,7 +22,7 @@ import {
   initCountdownDragManager,
   initDragManager,
   initHabitDragManager,
-  initMenuDragManager,
+  initHomeTilesDragManager,
   initWorkspaceDragManager,
 } from "./dragManager.js";
 import {
@@ -193,11 +193,10 @@ function makeRoute({
   return { type, taskId, subId, workspaceId, habitId, cardId };
 }
 
-/** Current active route descriptor (`list` | `task` | `sub` | `stats` | `workspaces` | `ws` | `ws-task` | `ws-sub` | `habits` | `habit` | `countdowns` | `memento` | `cards` | `cards-focus` | `card-history`). */
-let activeRoute = makeRoute();
+/** Current active route descriptor (`home` | `list` | `task` | `sub` | `stats` | `workspaces` | `ws` | `ws-task` | `ws-sub` | `habits` | `habit` | `countdowns` | `memento` | `cards` | `cards-focus` | `card-history`). */
+let activeRoute = makeRoute({ type: "home" });
 
 const MENU_TRIGGER_IDS = [
-  "menuBtn",
   "detailMenuBtn",
   "habitDetailMenuBtn",
   "mementoMenuBtn",
@@ -235,18 +234,18 @@ function bindMenuTrayButton(
 let selectedCountdownId = null;
 let deletingItem = false;
 let importingBackup = false;
-let menuReorderMode = false;
+let homeReorderMode = false;
 let cancelTaskDrag = () => {};
 let cancelWorkspaceDrag = () => {};
 let cancelHabitDrag = () => {};
 let cancelCountdownDrag = () => {};
-let cancelMenuDrag = () => {};
+let cancelHomeTileDrag = () => {};
 const cancelActiveDrag = () => {
   cancelTaskDrag();
   cancelWorkspaceDrag();
   cancelHabitDrag();
   cancelCountdownDrag();
-  cancelMenuDrag();
+  cancelHomeTileDrag();
 };
 let replyToCommentId = null;
 let animateCommentId = null;
@@ -283,43 +282,43 @@ function syncReorderUI() {
   btn.setAttribute("aria-pressed", String(active));
 }
 
-/** Sync the `#appMenuSheet` rearrange icon toggle and drag handles visibility. */
-function syncMenuReorderUI() {
-  const btn = $("appMenuReorderBtn");
+/** Sync `#homeReorderBtn` toggle and `.tile-drag-handle` visibility on `#homeView`. */
+function syncHomeReorderUI() {
+  const btn = $("homeReorderBtn");
   if (btn) {
-    btn.classList.toggle("is-active", menuReorderMode);
-    btn.setAttribute("aria-pressed", String(menuReorderMode));
+    btn.classList.toggle("is-active", homeReorderMode);
+    btn.setAttribute("aria-pressed", String(homeReorderMode));
   }
-  const itemsEl = $("appMenuItems");
-  if (!itemsEl) return;
-  itemsEl.classList.toggle("is-reordering", menuReorderMode);
-  for (const handle of itemsEl.querySelectorAll(".menu-drag-handle")) {
-    handle.classList.toggle("hidden", !menuReorderMode);
+  const gridEl = $("homeTilesGrid");
+  if (!gridEl) return;
+  gridEl.classList.toggle("is-reordering", homeReorderMode);
+  for (const handle of gridEl.querySelectorAll(".tile-drag-handle")) {
+    handle.classList.toggle("hidden", !homeReorderMode);
   }
 }
 
-/** Apply the persisted menu item order to `#appMenuItems` and sync drag handle state. */
-function renderAppMenuOrder() {
-  const itemsEl = $("appMenuItems");
-  if (!itemsEl) return;
-  const rows = [...itemsEl.querySelectorAll(":scope > .sheet-menu-row[data-menu-id]")];
-  const byId = new Map(rows.map((row) => [row.dataset.menuId, row]));
+/** Apply the persisted tile order to `#homeTilesGrid` and sync drag handle state. */
+function renderHomeTileOrder() {
+  const gridEl = $("homeTilesGrid");
+  if (!gridEl) return;
+  const tiles = [...gridEl.querySelectorAll(":scope > .home-tile[data-menu-id]")];
+  const byId = new Map(tiles.map((tile) => [tile.dataset.menuId, tile]));
   const ordered = [];
   for (const id of getMenuOrder()) {
-    const row = byId.get(id);
-    if (row) {
-      ordered.push(row);
+    const tile = byId.get(id);
+    if (tile) {
+      ordered.push(tile);
       byId.delete(id);
     }
   }
-  for (const row of byId.values()) {
-    ordered.push(row);
+  for (const tile of byId.values()) {
+    ordered.push(tile);
   }
-  itemsEl.append(...ordered);
-  syncMenuReorderUI();
+  gridEl.append(...ordered);
+  syncHomeReorderUI();
 }
 
-/** Update the Gemini API key status badge in `#appMenuSheet`. */
+/** Update the Gemini API key status badge on `#homeView`. */
 function syncAiKeyMenuBadge() {
   const badge = $("menuAiKeyStatus");
   if (!badge) return;
@@ -433,7 +432,7 @@ function isSubDetailRoute() {
   return activeRoute.type === "sub" || activeRoute.type === "ws-sub";
 }
 
-/** Return the list-view hash matching the active scope (main list, archived categories, or open workspace). */
+/** Return the list-view hash matching the active scope (`#todo`, `#archived-categories`, or `#ws=...`). */
 function getListRouteHash() {
   if (activeRoute.workspaceId) {
     return `#ws=${encodeURIComponent(activeRoute.workspaceId)}`;
@@ -443,7 +442,7 @@ function getListRouteHash() {
     const cat = task ? getCategoryById(task.categoryId) : null;
     if (cat?.archived) return "#archived-categories";
   }
-  return "";
+  return "#todo";
 }
 
 /** Build the detail-view hash for a task in the active scope. */
@@ -900,6 +899,7 @@ function renderDetailContent(
 /** Show only the requested top-level view section. */
 function showView(viewId) {
   for (const id of [
+    "homeView",
     "listView",
     "detailView",
     "archivedCategoriesView",
@@ -923,7 +923,7 @@ function showView(viewId) {
   }
 }
 
-/** Sync main-vs-workspace list header controls (brand/menu vs Back/rename/archive/delete). */
+/** Sync list header title and workspace action buttons (`To-do list` vs open workspace). */
 function syncListScopeUI() {
   const inWorkspace = activeRoute.type === "ws";
   const ws =
@@ -932,12 +932,13 @@ function syncListScopeUI() {
       : null;
   const isArchivedWs = Boolean(ws?.archived);
 
-  $("listBrand")?.classList.toggle("hidden", inWorkspace);
-  $("listBackBtn")?.classList.toggle("hidden", !inWorkspace);
+  const titleEl = $("listTitle");
+  if (titleEl) {
+    titleEl.textContent = inWorkspace ? ws?.name || "Workspace" : "To-do list";
+  }
   $("wsRenameBtn")?.classList.toggle("hidden", !inWorkspace);
   $("wsArchiveBtn")?.classList.toggle("hidden", !inWorkspace);
   $("wsDeleteBtn")?.classList.toggle("hidden", !inWorkspace);
-  $("menuBtn")?.classList.toggle("hidden", inWorkspace);
 
   const archiveBtn = $("wsArchiveBtn");
   if (archiveBtn && inWorkspace) {
@@ -954,12 +955,13 @@ function syncListScopeUI() {
   }
 }
 
-/** Render the active list/workspace/habit/countdown views and validate/refresh any open detail route. */
+/** Render all views and validate/refresh the active route in place. */
 function renderApp() {
   syncListScopeUI();
   syncReorderUI();
-  renderAppMenuOrder();
+  renderHomeTileOrder();
   syncAiKeyMenuBadge();
+  syncDataUsageUI();
   renderTaskList($("list"));
   renderArchivedCategoriesList($("archivedCategoriesList"));
   renderWorkspaceList($("workspacesList"));
@@ -1055,6 +1057,30 @@ function openCardsOverviewView() {
   activateCardsOverviewView();
 }
 
+/** Activate `#homeView` tile launcher at the root route. */
+function openHomeView() {
+  setActiveWorkspace(null);
+  activeRoute = makeRoute({ type: "home" });
+  renderDetailContent(null, { resetCollapse: true, resetComposer: true });
+  renderHomeTileOrder();
+  syncAiKeyMenuBadge();
+  syncDataUsageUI();
+  showView("homeView");
+  window.scrollTo(0, 0);
+}
+
+/** Activate `#listView` for the main To-do list (`#todo`). */
+function openTodoListView() {
+  setActiveWorkspace(null);
+  activeRoute = makeRoute({ type: "list" });
+  renderDetailContent(null, { resetCollapse: true, resetComposer: true });
+  syncListScopeUI();
+  syncReorderUI();
+  renderTaskList($("list"));
+  showView("listView");
+  window.scrollTo(0, 0);
+}
+
 /** Synchronize DOM views with `location.hash`. */
 function syncRoute() {
   cancelActiveDrag();
@@ -1074,6 +1100,13 @@ function syncRoute() {
   }
   if (hash !== "#stats") {
     deactivateStatsView();
+  }
+  if (hash !== "" && hash !== "#") {
+    if (homeReorderMode) {
+      homeReorderMode = false;
+      cancelHomeTileDrag();
+      syncHomeReorderUI();
+    }
   }
   if (hash !== "#review") {
     deactivateReviewView();
@@ -1259,6 +1292,11 @@ function syncRoute() {
 
   setActiveWorkspace(null);
 
+  if (hash === "#todo") {
+    openTodoListView();
+    return;
+  }
+
   if (hash.startsWith("#sub=")) {
     const parts = hash.slice(5).split("/");
     if (parts.length === 2) {
@@ -1273,6 +1311,9 @@ function syncRoute() {
         }
       }
     }
+    history.replaceState(null, "", "#todo");
+    openTodoListView();
+    return;
   } else if (hash.startsWith("#task=")) {
     const taskId = safeDecodeURIComponent(hash.slice(6));
     const task = taskId != null ? getTaskById(taskId) : null;
@@ -1281,31 +1322,30 @@ function syncRoute() {
       openDetailView(task, { isSub: false });
       return;
     }
+    history.replaceState(null, "", "#todo");
+    openTodoListView();
+    return;
   }
 
-  // Fallback for root hash or stale/missing task/subtask references.
+  // Fallback for root or unknown hashes renders `#homeView`.
   if (hash && hash !== "#") {
     history.replaceState(null, "", "#");
   }
-  activeRoute = makeRoute();
-  renderDetailContent(null, { resetCollapse: true, resetComposer: true });
-  syncListScopeUI();
-  syncReorderUI();
-  renderTaskList($("list"));
-  showView("listView");
-  window.scrollTo(0, 0);
+  openHomeView();
 }
 
-/* ── Menu & Event Bindings ───────────────────────────────────────────────── */
+/* ── Home Tiles & View Navigation Bindings ───────────────────────────────── */
 
-/** Bind header actions, main menu, and inner-page menu handlers. */
+/** Bind Home tile launcher, tile rearrange mode, list header actions, and view Back handlers. */
 function bindMenus() {
-  // List header Back button returns to either active or archived workspaces list.
+  // List header Back button returns to Home from `#todo` or Workspaces from `#ws=...`.
   $("listBackBtn").addEventListener("click", () => {
-    const ws = activeRoute.workspaceId
-      ? getWorkspaceById(activeRoute.workspaceId)
-      : null;
-    navigate(ws?.archived ? "#archived-workspaces" : "#workspaces");
+    if (activeRoute.workspaceId) {
+      const ws = getWorkspaceById(activeRoute.workspaceId);
+      navigate(ws?.archived ? "#archived-workspaces" : "#workspaces");
+      return;
+    }
+    navigate("");
   });
 
   $("listAddBtn").addEventListener("click", () => {
@@ -1327,63 +1367,55 @@ function bindMenus() {
     renderTaskList($("list"));
   });
 
-  // Home ellipsis menu.
-  bindMenuTrayButton("menuBtn", "appMenuSheet", {
-    guard: () => activeRoute.type !== "ws",
-    beforeOpen: () => {
-      syncListScopeUI();
-      syncDataUsageUI();
-      syncAiKeyMenuBadge();
-      renderAppMenuOrder();
-    },
-    afterClose: () => cancelMenuDrag(),
-  });
-
-  bindTrayClose("appMenuSheet", "closeAppMenuSheet");
-
-  $("appMenuReorderBtn")?.addEventListener("click", () => {
-    menuReorderMode = !menuReorderMode;
-    if (!menuReorderMode) {
-      cancelMenuDrag();
+  $("homeReorderBtn")?.addEventListener("click", () => {
+    homeReorderMode = !homeReorderMode;
+    if (!homeReorderMode) {
+      cancelHomeTileDrag();
     }
-    syncMenuReorderUI();
+    syncHomeReorderUI();
   });
 
-  const appMenuItemsEl = $("appMenuItems");
-  if (appMenuItemsEl) {
-    const menuDragManager = initMenuDragManager(
-      appMenuItemsEl,
-      renderAppMenuOrder,
-      () => menuReorderMode,
+  const homeTilesGridEl = $("homeTilesGrid");
+  if (homeTilesGridEl) {
+    const homeDragManager = initHomeTilesDragManager(
+      homeTilesGridEl,
+      renderHomeTileOrder,
+      () => homeReorderMode,
     );
-    cancelMenuDrag = menuDragManager.cancelActiveDrag;
+    cancelHomeTileDrag = homeDragManager.cancelActiveDrag;
     bindCardListKeyboardReorder(
-      appMenuItemsEl,
-      ".menu-drag-handle",
-      menuDragManager,
+      homeTilesGridEl,
+      ".tile-drag-handle",
+      homeDragManager,
     );
   }
 
-  $("menuCardsBtn").addEventListener("click", () => {
-    closeAllTrays();
+  $("menuTodoBtn")?.addEventListener("click", () => {
+    if (homeReorderMode) return;
+    navigate("#todo");
+  });
+
+  $("menuCardsBtn")?.addEventListener("click", () => {
+    if (homeReorderMode) return;
     navigate("#cards");
   });
 
-  $("menuStatsBtn").addEventListener("click", () => {
-    closeAllTrays();
+  $("menuStatsBtn")?.addEventListener("click", () => {
+    if (homeReorderMode) return;
     navigate("#stats");
   });
 
-  $("menuReviewBtn").addEventListener("click", () => {
-    closeAllTrays();
+  $("menuReviewBtn")?.addEventListener("click", () => {
+    if (homeReorderMode) return;
     navigate("#review");
   });
 
-  $("menuAiKeyBtn").addEventListener("click", () => {
-    closeAllTrays();
+  $("menuAiKeyBtn")?.addEventListener("click", () => {
+    if (homeReorderMode) return;
     openGeminiApiKeySheet({
       onSaved: () => {
         syncAiKeyMenuBadge();
+        syncDataUsageUI();
         refreshReviewView();
       },
     });
@@ -1393,43 +1425,55 @@ function bindMenus() {
     navigate("");
   });
 
-  $("menuWorkspacesBtn").addEventListener("click", () => {
-    closeAllTrays();
+  $("menuWorkspacesBtn")?.addEventListener("click", () => {
+    if (homeReorderMode) return;
     navigate("#workspaces");
   });
 
-  $("menuHabitChainsBtn").addEventListener("click", () => {
-    closeAllTrays();
+  $("menuHabitChainsBtn")?.addEventListener("click", () => {
+    if (homeReorderMode) return;
     navigate("#habits");
   });
 
-  $("menuCountdownsBtn").addEventListener("click", () => {
-    closeAllTrays();
+  $("menuCountdownsBtn")?.addEventListener("click", () => {
+    if (homeReorderMode) return;
     navigate("#countdowns");
   });
 
-  $("menuMementoBtn").addEventListener("click", () => {
-    closeAllTrays();
+  $("menuMementoBtn")?.addEventListener("click", () => {
+    if (homeReorderMode) return;
     navigate("#memento-mori");
   });
 
-  $("menuArchivedCategoriesBtn").addEventListener("click", () => {
-    closeAllTrays();
+  $("menuArchivedCategoriesBtn")?.addEventListener("click", () => {
+    if (homeReorderMode) return;
     navigate("#archived-categories");
   });
 
-  $("menuExportBtn").addEventListener("click", () => {
+  $("menuExportBtn")?.addEventListener("click", () => {
+    if (homeReorderMode) return;
     downloadBackup();
     toast("Backup exported");
   });
 
   const backupInput = $("backupFileInput");
-  $("menuImportBtn").addEventListener("click", () => backupInput.click());
-  backupInput.addEventListener("change", async () => {
+  $("menuImportBtn")?.addEventListener("click", () => {
+    if (homeReorderMode) return;
+    backupInput?.click();
+  });
+
+  $("menuStorageBtn")?.addEventListener("click", () => {
+    if (homeReorderMode) return;
+    const val = $("dataUsageValue")?.textContent || "";
+    if (val && val !== "Unavailable") {
+      toast(`App data: ${val}`);
+    }
+  });
+
+  backupInput?.addEventListener("change", async () => {
     const file = backupInput.files?.[0];
     backupInput.value = "";
     if (!file || importingBackup) return;
-    closeTray("appMenuSheet");
     importingBackup = true;
     try {
       let backup;
@@ -1586,15 +1630,21 @@ function bindMenus() {
   });
 }
 
-/** Bind ArrowUp/ArrowDown keyboard reordering on a card list container. */
+/** Bind ArrowUp/ArrowDown/ArrowLeft/ArrowRight keyboard reordering on a card/tile container. */
 function bindCardListKeyboardReorder(listEl, handleSelector, dragManager) {
   listEl?.addEventListener("keydown", (e) => {
     const dragHandle = e.target.closest(handleSelector);
-    if (dragHandle && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+    if (
+      dragHandle &&
+      (e.key === "ArrowUp" ||
+        e.key === "ArrowDown" ||
+        e.key === "ArrowLeft" ||
+        e.key === "ArrowRight")
+    ) {
       e.preventDefault();
       dragManager.handleKeyboardReorder(
         dragHandle,
-        e.key === "ArrowUp" ? -1 : 1,
+        e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 1,
       );
     }
   });
@@ -2229,7 +2279,7 @@ function bindDetailComments() {
 export function startApp() {
   loadState();
   syncReorderUI();
-  renderAppMenuOrder();
+  renderHomeTileOrder();
   initViewportKeyboardHandler();
   initModalSheets();
   initAiKeySheet();
