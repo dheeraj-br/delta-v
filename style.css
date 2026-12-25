@@ -3836,11 +3836,12 @@ body.is-dragging {
   flex: 1;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  padding: 20px 22px 36px;
+  justify-content: flex-start;
+  padding: 8px 22px 36px;
 }
 
 .cards-stage.is-focus {
+  justify-content: center;
   padding: 24px 22px;
 }
 

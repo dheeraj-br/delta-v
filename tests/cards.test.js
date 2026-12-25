@@ -252,6 +252,13 @@ test("index.html wires Cards menu option, overview/focus/history sections, and f
     cardsHeaderHtml.indexOf('id="cardsHistoryBtn"') <
       cardsHeaderHtml.indexOf('id="cardsAddBtn"'),
   );
+
+  // Overview cards start from the top while Focus Mode stays vertically centered.
+  const css = fs.readFileSync(path.join(rootDir, "style.css"), "utf8");
+  const stageBlock = css.match(/\.cards-stage\s*\{[\s\S]*?\}/)?.[0] || "";
+  const focusStageBlock = css.match(/\.cards-stage\.is-focus\s*\{[\s\S]*?\}/)?.[0] || "";
+  assert.match(stageBlock, /justify-content:\s*flex-start/);
+  assert.match(focusStageBlock, /justify-content:\s*center/);
 });
 
 test("cardsView lifecycle handles overview progress, focus mode navigation/toggles, history, and card edit sheet", () => {
