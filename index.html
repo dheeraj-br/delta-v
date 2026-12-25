@@ -675,15 +675,40 @@
               </svg>
             </button>
           </div>
-          <div class="detail-top-actions">
-            <button class="btn sm ghost" type="button" id="reviewKeyBtn">
-              AI key
+          <div
+            class="detail-top-actions review-tabs"
+            role="tablist"
+            aria-label="Review sections"
+          >
+            <button
+              class="review-tab-btn"
+              type="button"
+              id="reviewAskTabBtn"
+              role="tab"
+              aria-selected="false"
+              aria-controls="reviewAskPanel"
+            >
+              Ask
             </button>
-            <button class="btn sm" type="button" id="reviewQueryBtn">
-              Query
+            <button
+              class="review-tab-btn is-active"
+              type="button"
+              id="reviewTabBtn"
+              role="tab"
+              aria-selected="true"
+              aria-controls="reviewReviewPanel"
+            >
+              Review
             </button>
-            <button class="btn sm primary" type="button" id="reviewRunBtn">
-              Run review
+            <button
+              class="review-tab-btn"
+              type="button"
+              id="reviewModelTabBtn"
+              role="tab"
+              aria-selected="false"
+              aria-controls="reviewModelPanel"
+            >
+              Model
             </button>
           </div>
         </div>
@@ -693,21 +718,249 @@
             id="reviewSnapshotCard"
             aria-label="Last 7 days snapshot"
           ></section>
-          <section
-            class="stats-card hidden"
-            id="reviewQueryCard"
-            aria-label="Query result"
-          ></section>
-          <section
-            class="stats-card"
-            id="reviewFeedbackCard"
-            aria-label="Weekly review feedback"
-          ></section>
-          <section
-            class="review-plan-section hidden"
-            id="reviewPlanSection"
-            aria-label="Next plan ideas"
-          ></section>
+
+          <!-- Ask screen: Google-search-style bar + paragraph reply below -->
+          <div
+            class="review-panel review-ask-panel is-empty hidden"
+            id="reviewAskPanel"
+            role="tabpanel"
+            aria-labelledby="reviewAskTabBtn"
+          >
+            <form class="review-ask-form" id="reviewAskForm" novalidate>
+              <div class="review-ask-bar">
+                <svg
+                  class="review-ask-icon"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="11" cy="11" r="8" />
+                  <path d="m21 21-4.3-4.3" />
+                </svg>
+                <input
+                  class="review-ask-input"
+                  id="reviewAskInput"
+                  type="text"
+                  inputmode="search"
+                  enterkeyhint="search"
+                  autocomplete="off"
+                  maxlength="1000"
+                  placeholder="ask about your tasks"
+                  aria-label="Ask about your tasks"
+                />
+                <button
+                  class="review-ask-clear-btn hidden"
+                  id="reviewAskClearBtn"
+                  type="button"
+                  aria-label="Clear search"
+                  title="Clear"
+                >
+                  <svg
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M18 6 6 18" />
+                    <path d="m6 6 12 12" />
+                  </svg>
+                </button>
+                <button
+                  class="review-ask-submit-btn"
+                  id="reviewAskSubmitBtn"
+                  type="button"
+                  aria-label="Ask"
+                  title="Ask"
+                >
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.4"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M5 12h14" />
+                    <path d="m12 5 7 7-7 7" />
+                  </svg>
+                </button>
+              </div>
+            </form>
+            <div
+              class="review-ask-result hidden"
+              id="reviewAskResult"
+              aria-live="polite"
+            ></div>
+          </div>
+
+          <!-- Review screen: Weekly review feedback + Next plan ideas -->
+          <div
+            class="review-panel review-review-panel"
+            id="reviewReviewPanel"
+            role="tabpanel"
+            aria-labelledby="reviewTabBtn"
+          >
+            <section
+              class="stats-card"
+              id="reviewFeedbackCard"
+              aria-label="Weekly review feedback"
+            ></section>
+            <section
+              class="review-plan-section hidden"
+              id="reviewPlanSection"
+              aria-label="Next plan ideas"
+            ></section>
+          </div>
+
+          <!-- Model screen: inline Gemini API key, model & usage section -->
+          <div
+            class="review-panel review-model-panel hidden"
+            id="reviewModelPanel"
+            role="tabpanel"
+            aria-labelledby="reviewModelTabBtn"
+          >
+            <div class="review-model-head">
+              <h2 class="stats-card-title">Gemini API key</h2>
+              <button
+                class="btn sm primary"
+                type="button"
+                id="reviewAiSaveBtn"
+              >
+                Save
+              </button>
+            </div>
+            <div class="card-group">
+              <div class="field-row col">
+                <label class="field-label" for="reviewAiKeyInput"
+                  >API key</label
+                >
+                <div class="ai-key-input-row">
+                  <input
+                    class="title-input ai-key-input"
+                    id="reviewAiKeyInput"
+                    type="password"
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder="Paste your Google AI Studio key…"
+                  />
+                  <button
+                    class="btn sm"
+                    type="button"
+                    id="reviewAiKeyToggleBtn"
+                    aria-pressed="false"
+                  >
+                    Show
+                  </button>
+                </div>
+                <p class="ai-key-hint">
+                  Stored only in this browser&apos;s localStorage and excluded
+                  from backup exports.
+                </p>
+              </div>
+              <div class="field-row col">
+                <div class="field-head-row">
+                  <label class="field-label" for="reviewAiModelSelect"
+                    >Model</label
+                  >
+                  <button
+                    class="btn sm ghost"
+                    type="button"
+                    id="reviewAiModelRefreshBtn"
+                  >
+                    Refresh
+                  </button>
+                </div>
+                <select
+                  class="ai-model-select"
+                  id="reviewAiModelSelect"
+                  aria-label="Gemini model"
+                ></select>
+                <div
+                  class="ai-custom-model-row hidden"
+                  id="reviewAiCustomModelRow"
+                >
+                  <input
+                    class="title-input ai-key-input"
+                    id="reviewAiCustomModelInput"
+                    type="text"
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder="Enter model ID (e.g. gemini-helium)"
+                    aria-label="Custom Gemini model ID"
+                  />
+                </div>
+                <p class="ai-key-hint">
+                  Used for Describe task/subtask, Review, and Ask.
+                </p>
+              </div>
+            </div>
+
+            <div class="card-group">
+              <div class="field-row col">
+                <span class="field-label">Usage &amp; quota</span>
+                <div class="ai-usage-summary" id="reviewAiUsageSummary"></div>
+                <div class="ai-rpd-row">
+                  <label class="field-label" for="reviewAiRpdLimitInput"
+                    >Daily limit (RPD)</label
+                  >
+                  <input
+                    class="mori-param-input cat-limit-input"
+                    id="reviewAiRpdLimitInput"
+                    type="number"
+                    inputmode="numeric"
+                    min="1"
+                    step="1"
+                    placeholder="Optional"
+                    aria-label="Optional daily request limit from AI Studio"
+                  />
+                </div>
+                <div class="ai-usage-actions">
+                  <a
+                    class="btn sm"
+                    href="https://aistudio.google.com/rate-limit"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    AI Studio quota ↗
+                  </a>
+                  <button
+                    class="btn sm ghost"
+                    type="button"
+                    id="reviewResetAiUsageBtn"
+                  >
+                    Reset usage
+                  </button>
+                </div>
+                <p class="ai-key-hint">
+                  Gemini API keys do not expose live account quota remaining.
+                  Token and request counts below are tracked from responses in
+                  this browser (daily counts reset at midnight PT).
+                </p>
+              </div>
+            </div>
+
+            <button
+              class="btn danger sheet-danger-btn hidden"
+              type="button"
+              id="reviewAiRemoveBtn"
+            >
+              Remove saved key
+            </button>
+          </div>
         </div>
       </section>
 
@@ -874,251 +1127,551 @@
     <div class="sheet-backdrop hidden" id="appMenuSheet">
       <div class="sheet" role="dialog" aria-modal="true" aria-label="Menu">
         <div class="sheet-head">
-          <span class="sheet-title">Menu</span>
+          <button
+            class="icon-btn reorder-toggle-btn"
+            id="appMenuReorderBtn"
+            type="button"
+            aria-label="Rearrange menu items"
+            title="Rearrange menu items"
+            aria-pressed="false"
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4 6h16" />
+              <path d="M7 6v10a2 2 0 0 0 2 2h11" />
+              <path d="M7 12h13" />
+            </svg>
+          </button>
           <button class="btn sm ghost" type="button" id="closeAppMenuSheet">
             Close
           </button>
         </div>
         <div class="sheet-body">
           <div class="sheet-menu-group">
-            <button class="sheet-menu-item" type="button" id="menuCardsBtn">
-              <svg
-                class="sheet-menu-item-icon"
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <rect width="18" height="14" x="3" y="7" rx="2" />
-                <path d="M7 3h10" />
-              </svg>
-              <span>Cards</span>
-            </button>
-            <button
-              class="sheet-menu-item"
-              type="button"
-              id="menuHabitChainsBtn"
-            >
-              <svg
-                class="sheet-menu-item-icon"
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path
-                  d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"
-                />
-                <path
-                  d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
-                />
-              </svg>
-              <span>Habit chains</span>
-            </button>
-            <button
-              class="sheet-menu-item"
-              type="button"
-              id="menuCountdownsBtn"
-            >
-              <svg
-                class="sheet-menu-item-icon"
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M5 22h14" />
-                <path d="M5 2h14" />
-                <path
-                  d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"
-                />
-                <path
-                  d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"
-                />
-              </svg>
-              <span>Countdowns</span>
-            </button>
-            <button class="sheet-menu-item" type="button" id="menuStatsBtn">
-              <svg
-                class="sheet-menu-item-icon"
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M3 3v18h18" />
-                <path d="M18 17V9" />
-                <path d="M13 17V5" />
-                <path d="M8 17v-3" />
-              </svg>
-              <span>Todo list stats</span>
-            </button>
-            <button class="sheet-menu-item" type="button" id="menuReviewBtn">
-              <svg
-                class="sheet-menu-item-icon"
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path
-                  d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"
-                />
-              </svg>
-              <span>Review</span>
-            </button>
-            <button
-              class="sheet-menu-item"
-              type="button"
-              id="menuWorkspacesBtn"
-            >
-              <svg
-                class="sheet-menu-item-icon"
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <rect width="7" height="7" x="3" y="3" rx="1" />
-                <rect width="7" height="7" x="14" y="3" rx="1" />
-                <rect width="7" height="7" x="14" y="14" rx="1" />
-                <rect width="7" height="7" x="3" y="14" rx="1" />
-              </svg>
-              <span>Workspaces</span>
-            </button>
-            <button class="sheet-menu-item" type="button" id="menuMementoBtn">
-              <svg
-                class="sheet-menu-item-icon"
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path
-                  d="M12 3a8 8 0 0 0-8 8c0 2.9 1.5 5.4 3.8 6.8V20a1 1 0 0 0 1 1h6.4a1 1 0 0 0 1-1v-2.2A8 8 0 0 0 20 11a8 8 0 0 0-8-8Z"
-                />
-                <circle cx="9.2" cy="11.5" r="1.4" fill="currentColor" />
-                <circle cx="14.8" cy="11.5" r="1.4" fill="currentColor" />
-                <path d="M10 17v4M14 17v4" />
-              </svg>
-              <span>Memento mori</span>
-            </button>
-            <button
-              class="sheet-menu-item"
-              type="button"
-              id="menuArchivedCategoriesBtn"
-            >
-              <svg
-                class="sheet-menu-item-icon"
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <rect width="20" height="5" x="2" y="3" rx="1" />
-                <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
-                <path d="M10 12h4" />
-              </svg>
-              <span>Archived categories</span>
-            </button>
-            <button class="sheet-menu-item" type="button" id="menuAiKeyBtn">
-              <svg
-                class="sheet-menu-item-icon"
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="7.5" cy="15.5" r="5.5" />
-                <path d="m21 2-9.6 9.6" />
-                <path d="m15.5 7.5 3 3L22 7l-3-3" />
-              </svg>
-              <span>Gemini API key</span>
-              <span class="sheet-menu-badge" id="menuAiKeyStatus">Not set</span>
-            </button>
-            <button class="sheet-menu-item" type="button" id="menuExportBtn">
-              <svg
-                class="sheet-menu-item-icon"
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="17 8 12 3 7 8" />
-                <line x1="12" y1="3" x2="12" y2="15" />
-              </svg>
-              <span>Export app data</span>
-            </button>
-            <button class="sheet-menu-item" type="button" id="menuImportBtn">
-              <svg
-                class="sheet-menu-item-icon"
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="7 10 12 15 17 10" />
-                <line x1="12" y1="15" x2="12" y2="3" />
-              </svg>
-              <span>Import backup</span>
-            </button>
+            <div class="sheet-menu-items" id="appMenuItems">
+              <div class="sheet-menu-row" data-menu-id="cards">
+                <button class="sheet-menu-item" type="button" id="menuCardsBtn">
+                  <svg
+                    class="sheet-menu-item-icon"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect width="18" height="14" x="3" y="7" rx="2" />
+                    <path d="M7 3h10" />
+                  </svg>
+                  <span>Cards</span>
+                </button>
+                <button
+                  class="drag-handle card-drag-handle menu-drag-handle hidden"
+                  type="button"
+                  aria-keyshortcuts="ArrowUp ArrowDown"
+                  aria-label="Reorder Cards"
+                >
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 16 16"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <circle cx="5.5" cy="3" r="1.45" />
+                    <circle cx="10.5" cy="3" r="1.45" />
+                    <circle cx="5.5" cy="8" r="1.45" />
+                    <circle cx="10.5" cy="8" r="1.45" />
+                    <circle cx="5.5" cy="13" r="1.45" />
+                    <circle cx="10.5" cy="13" r="1.45" />
+                  </svg>
+                </button>
+              </div>
+              <div class="sheet-menu-row" data-menu-id="habits">
+                <button
+                  class="sheet-menu-item"
+                  type="button"
+                  id="menuHabitChainsBtn"
+                >
+                  <svg
+                    class="sheet-menu-item-icon"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"
+                    />
+                    <path
+                      d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
+                    />
+                  </svg>
+                  <span>Habit chains</span>
+                </button>
+                <button
+                  class="drag-handle card-drag-handle menu-drag-handle hidden"
+                  type="button"
+                  aria-keyshortcuts="ArrowUp ArrowDown"
+                  aria-label="Reorder Habit chains"
+                >
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 16 16"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <circle cx="5.5" cy="3" r="1.45" />
+                    <circle cx="10.5" cy="3" r="1.45" />
+                    <circle cx="5.5" cy="8" r="1.45" />
+                    <circle cx="10.5" cy="8" r="1.45" />
+                    <circle cx="5.5" cy="13" r="1.45" />
+                    <circle cx="10.5" cy="13" r="1.45" />
+                  </svg>
+                </button>
+              </div>
+              <div class="sheet-menu-row" data-menu-id="countdowns">
+                <button
+                  class="sheet-menu-item"
+                  type="button"
+                  id="menuCountdownsBtn"
+                >
+                  <svg
+                    class="sheet-menu-item-icon"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M5 22h14" />
+                    <path d="M5 2h14" />
+                    <path
+                      d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"
+                    />
+                    <path
+                      d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"
+                    />
+                  </svg>
+                  <span>Countdowns</span>
+                </button>
+                <button
+                  class="drag-handle card-drag-handle menu-drag-handle hidden"
+                  type="button"
+                  aria-keyshortcuts="ArrowUp ArrowDown"
+                  aria-label="Reorder Countdowns"
+                >
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 16 16"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <circle cx="5.5" cy="3" r="1.45" />
+                    <circle cx="10.5" cy="3" r="1.45" />
+                    <circle cx="5.5" cy="8" r="1.45" />
+                    <circle cx="10.5" cy="8" r="1.45" />
+                    <circle cx="5.5" cy="13" r="1.45" />
+                    <circle cx="10.5" cy="13" r="1.45" />
+                  </svg>
+                </button>
+              </div>
+              <div class="sheet-menu-row" data-menu-id="stats">
+                <button class="sheet-menu-item" type="button" id="menuStatsBtn">
+                  <svg
+                    class="sheet-menu-item-icon"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 3v18h18" />
+                    <path d="M18 17V9" />
+                    <path d="M13 17V5" />
+                    <path d="M8 17v-3" />
+                  </svg>
+                  <span>Todo list stats</span>
+                </button>
+                <button
+                  class="drag-handle card-drag-handle menu-drag-handle hidden"
+                  type="button"
+                  aria-keyshortcuts="ArrowUp ArrowDown"
+                  aria-label="Reorder Todo list stats"
+                >
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 16 16"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <circle cx="5.5" cy="3" r="1.45" />
+                    <circle cx="10.5" cy="3" r="1.45" />
+                    <circle cx="5.5" cy="8" r="1.45" />
+                    <circle cx="10.5" cy="8" r="1.45" />
+                    <circle cx="5.5" cy="13" r="1.45" />
+                    <circle cx="10.5" cy="13" r="1.45" />
+                  </svg>
+                </button>
+              </div>
+              <div class="sheet-menu-row" data-menu-id="review">
+                <button
+                  class="sheet-menu-item"
+                  type="button"
+                  id="menuReviewBtn"
+                >
+                  <svg
+                    class="sheet-menu-item-icon"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"
+                    />
+                  </svg>
+                  <span>Review</span>
+                </button>
+                <button
+                  class="drag-handle card-drag-handle menu-drag-handle hidden"
+                  type="button"
+                  aria-keyshortcuts="ArrowUp ArrowDown"
+                  aria-label="Reorder Review"
+                >
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 16 16"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <circle cx="5.5" cy="3" r="1.45" />
+                    <circle cx="10.5" cy="3" r="1.45" />
+                    <circle cx="5.5" cy="8" r="1.45" />
+                    <circle cx="10.5" cy="8" r="1.45" />
+                    <circle cx="5.5" cy="13" r="1.45" />
+                    <circle cx="10.5" cy="13" r="1.45" />
+                  </svg>
+                </button>
+              </div>
+              <div class="sheet-menu-row" data-menu-id="workspaces">
+                <button
+                  class="sheet-menu-item"
+                  type="button"
+                  id="menuWorkspacesBtn"
+                >
+                  <svg
+                    class="sheet-menu-item-icon"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect width="7" height="7" x="3" y="3" rx="1" />
+                    <rect width="7" height="7" x="14" y="3" rx="1" />
+                    <rect width="7" height="7" x="14" y="14" rx="1" />
+                    <rect width="7" height="7" x="3" y="14" rx="1" />
+                  </svg>
+                  <span>Workspaces</span>
+                </button>
+                <button
+                  class="drag-handle card-drag-handle menu-drag-handle hidden"
+                  type="button"
+                  aria-keyshortcuts="ArrowUp ArrowDown"
+                  aria-label="Reorder Workspaces"
+                >
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 16 16"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <circle cx="5.5" cy="3" r="1.45" />
+                    <circle cx="10.5" cy="3" r="1.45" />
+                    <circle cx="5.5" cy="8" r="1.45" />
+                    <circle cx="10.5" cy="8" r="1.45" />
+                    <circle cx="5.5" cy="13" r="1.45" />
+                    <circle cx="10.5" cy="13" r="1.45" />
+                  </svg>
+                </button>
+              </div>
+              <div class="sheet-menu-row" data-menu-id="memento">
+                <button
+                  class="sheet-menu-item"
+                  type="button"
+                  id="menuMementoBtn"
+                >
+                  <svg
+                    class="sheet-menu-item-icon"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M12 3a8 8 0 0 0-8 8c0 2.9 1.5 5.4 3.8 6.8V20a1 1 0 0 0 1 1h6.4a1 1 0 0 0 1-1v-2.2A8 8 0 0 0 20 11a8 8 0 0 0-8-8Z"
+                    />
+                    <circle cx="9.2" cy="11.5" r="1.4" fill="currentColor" />
+                    <circle cx="14.8" cy="11.5" r="1.4" fill="currentColor" />
+                    <path d="M10 17v4M14 17v4" />
+                  </svg>
+                  <span>Memento mori</span>
+                </button>
+                <button
+                  class="drag-handle card-drag-handle menu-drag-handle hidden"
+                  type="button"
+                  aria-keyshortcuts="ArrowUp ArrowDown"
+                  aria-label="Reorder Memento mori"
+                >
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 16 16"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <circle cx="5.5" cy="3" r="1.45" />
+                    <circle cx="10.5" cy="3" r="1.45" />
+                    <circle cx="5.5" cy="8" r="1.45" />
+                    <circle cx="10.5" cy="8" r="1.45" />
+                    <circle cx="5.5" cy="13" r="1.45" />
+                    <circle cx="10.5" cy="13" r="1.45" />
+                  </svg>
+                </button>
+              </div>
+              <div class="sheet-menu-row" data-menu-id="archived-categories">
+                <button
+                  class="sheet-menu-item"
+                  type="button"
+                  id="menuArchivedCategoriesBtn"
+                >
+                  <svg
+                    class="sheet-menu-item-icon"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect width="20" height="5" x="2" y="3" rx="1" />
+                    <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
+                    <path d="M10 12h4" />
+                  </svg>
+                  <span>Archived categories</span>
+                </button>
+                <button
+                  class="drag-handle card-drag-handle menu-drag-handle hidden"
+                  type="button"
+                  aria-keyshortcuts="ArrowUp ArrowDown"
+                  aria-label="Reorder Archived categories"
+                >
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 16 16"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <circle cx="5.5" cy="3" r="1.45" />
+                    <circle cx="10.5" cy="3" r="1.45" />
+                    <circle cx="5.5" cy="8" r="1.45" />
+                    <circle cx="10.5" cy="8" r="1.45" />
+                    <circle cx="5.5" cy="13" r="1.45" />
+                    <circle cx="10.5" cy="13" r="1.45" />
+                  </svg>
+                </button>
+              </div>
+              <div class="sheet-menu-row" data-menu-id="ai-key">
+                <button
+                  class="sheet-menu-item"
+                  type="button"
+                  id="menuAiKeyBtn"
+                >
+                  <svg
+                    class="sheet-menu-item-icon"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <circle cx="7.5" cy="15.5" r="5.5" />
+                    <path d="m21 2-9.6 9.6" />
+                    <path d="m15.5 7.5 3 3L22 7l-3-3" />
+                  </svg>
+                  <span>Gemini API key</span>
+                  <span class="sheet-menu-badge" id="menuAiKeyStatus"
+                    >Not set</span
+                  >
+                </button>
+                <button
+                  class="drag-handle card-drag-handle menu-drag-handle hidden"
+                  type="button"
+                  aria-keyshortcuts="ArrowUp ArrowDown"
+                  aria-label="Reorder Gemini API key"
+                >
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 16 16"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <circle cx="5.5" cy="3" r="1.45" />
+                    <circle cx="10.5" cy="3" r="1.45" />
+                    <circle cx="5.5" cy="8" r="1.45" />
+                    <circle cx="10.5" cy="8" r="1.45" />
+                    <circle cx="5.5" cy="13" r="1.45" />
+                    <circle cx="10.5" cy="13" r="1.45" />
+                  </svg>
+                </button>
+              </div>
+              <div class="sheet-menu-row" data-menu-id="export">
+                <button
+                  class="sheet-menu-item"
+                  type="button"
+                  id="menuExportBtn"
+                >
+                  <svg
+                    class="sheet-menu-item-icon"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" y1="3" x2="12" y2="15" />
+                  </svg>
+                  <span>Export app data</span>
+                </button>
+                <button
+                  class="drag-handle card-drag-handle menu-drag-handle hidden"
+                  type="button"
+                  aria-keyshortcuts="ArrowUp ArrowDown"
+                  aria-label="Reorder Export app data"
+                >
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 16 16"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <circle cx="5.5" cy="3" r="1.45" />
+                    <circle cx="10.5" cy="3" r="1.45" />
+                    <circle cx="5.5" cy="8" r="1.45" />
+                    <circle cx="10.5" cy="8" r="1.45" />
+                    <circle cx="5.5" cy="13" r="1.45" />
+                    <circle cx="10.5" cy="13" r="1.45" />
+                  </svg>
+                </button>
+              </div>
+              <div class="sheet-menu-row" data-menu-id="import">
+                <button
+                  class="sheet-menu-item"
+                  type="button"
+                  id="menuImportBtn"
+                >
+                  <svg
+                    class="sheet-menu-item-icon"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
+                  <span>Import backup</span>
+                </button>
+                <button
+                  class="drag-handle card-drag-handle menu-drag-handle hidden"
+                  type="button"
+                  aria-keyshortcuts="ArrowUp ArrowDown"
+                  aria-label="Reorder Import backup"
+                >
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 16 16"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <circle cx="5.5" cy="3" r="1.45" />
+                    <circle cx="10.5" cy="3" r="1.45" />
+                    <circle cx="5.5" cy="8" r="1.45" />
+                    <circle cx="10.5" cy="8" r="1.45" />
+                    <circle cx="5.5" cy="13" r="1.45" />
+                    <circle cx="10.5" cy="13" r="1.45" />
+                  </svg>
+                </button>
+              </div>
+            </div>
             <input
               class="hidden"
               id="backupFileInput"

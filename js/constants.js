@@ -11,6 +11,22 @@ export const MEMENTO_CONFIG_STORAGE_KEY = "delta-v-memento-config";
 export const HABITS_STORAGE_KEY = "delta-v-habits";
 export const COUNTDOWNS_STORAGE_KEY = "delta-v-countdowns";
 export const CARDS_STORAGE_KEY = "delta-v-cards";
+export const MENU_ORDER_STORAGE_KEY = "delta-v-menu-order";
+
+/** Default order of items inside `#appMenuSheet`. */
+export const DEFAULT_MENU_ITEM_ORDER = Object.freeze([
+  "cards",
+  "habits",
+  "countdowns",
+  "stats",
+  "review",
+  "workspaces",
+  "memento",
+  "archived-categories",
+  "ai-key",
+  "export",
+  "import",
+]);
 
 /** Local-only AI settings, usage, and cache keys (intentionally excluded from backups). */
 export const AI_API_KEY_STORAGE_KEY = "delta-v-gemini-api-key";
@@ -63,6 +79,7 @@ export const STORAGE_KEYS = [
   HABITS_STORAGE_KEY,
   COUNTDOWNS_STORAGE_KEY,
   CARDS_STORAGE_KEY,
+  MENU_ORDER_STORAGE_KEY,
 ];
 
 /** Window around target timestamp where a countdown displays "Happening Now". */

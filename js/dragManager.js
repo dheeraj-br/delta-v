@@ -19,6 +19,7 @@ import {
   reorderCategories,
   reorderCountdowns,
   reorderHabits,
+  reorderMenuItems,
   reorderSubtasks,
   reorderTasksInCategory,
   reorderWorkspaces,
@@ -56,6 +57,7 @@ function placeIndicator(indicatorEl, container, siblings, index) {
   const isCardList =
     container.id === "countdownsList" ||
     container.classList.contains("workspace-list");
+  const isMenuList = container.id === "appMenuItems";
   const taskRect = isEmptyAddSub
     ? anchorEl.closest(".task")?.getBoundingClientRect()
     : null;
@@ -79,6 +81,11 @@ function placeIndicator(indicatorEl, container, siblings, index) {
       const nextTop = siblings[index].getBoundingClientRect().top;
       top = (prevBottom + nextTop) / 2 - 1;
     }
+  } else if (isMenuList) {
+    top =
+      index >= siblings.length
+        ? siblings[siblings.length - 1].getBoundingClientRect().bottom - 1
+        : siblings[index].getBoundingClientRect().top - 1;
   } else if (index >= siblings.length) {
     top = siblings[siblings.length - 1].getBoundingClientRect().bottom + 2;
   } else {
@@ -305,7 +312,28 @@ function createDragController({
     }
   }
 
+  function getScrollContainer() {
+    const sheet = listEl.closest?.(".sheet");
+    if (sheet && sheet.scrollHeight > sheet.clientHeight) {
+      return sheet;
+    }
+    return null;
+  }
+
   function autoScrollDelta(clientY) {
+    const scrollEl = getScrollContainer();
+    if (scrollEl) {
+      const rect = scrollEl.getBoundingClientRect();
+      const margin = 48;
+      if (clientY < rect.top + margin) {
+        return -Math.ceil(((rect.top + margin - clientY) / margin) * 10);
+      }
+      if (clientY > rect.bottom - margin) {
+        return Math.ceil(((clientY - (rect.bottom - margin)) / margin) * 10);
+      }
+      return 0;
+    }
+
     const margin = 64;
     if (clientY < margin) {
       return -Math.ceil(((margin - clientY) / margin) * 10);
@@ -356,6 +384,18 @@ function createDragController({
     activeDrag.rafId = null;
     const delta = autoScrollDelta(activeDrag.lastClientY);
     if (delta === 0) return;
+
+    const scrollEl = getScrollContainer();
+    if (scrollEl) {
+      const prevScrollTop = scrollEl.scrollTop;
+      scrollEl.scrollTop += delta;
+      const scrolled = scrollEl.scrollTop - prevScrollTop;
+      if (scrolled !== 0) {
+        activeDrag.startY -= scrolled;
+        updateDrag(activeDrag.lastClientX, activeDrag.lastClientY);
+      }
+      return;
+    }
 
     const prevScrollY = window.scrollY;
     window.scrollBy(0, delta);
@@ -599,12 +639,20 @@ export function initDragManager(listEl, onRender) {
 function createCardListDragManager(
   listEl,
   onRender,
-  { kind, cardClass, handleClass, datasetKey, dataAttr, onReorder },
+  {
+    kind,
+    cardClass,
+    handleClass,
+    datasetKey,
+    dataAttr,
+    onReorder,
+    canDrag = () => true,
+  },
 ) {
   const cardSelector = `.${cardClass}`;
   const { cancelActiveDrag } = createDragController({
     listEl,
-    canDrag: () => true,
+    canDrag,
     extractDrag: (handle) => {
       if (!handle.classList.contains(handleClass)) return null;
       const cardEl = handle.closest(cardSelector);
@@ -638,7 +686,7 @@ function createCardListDragManager(
 
   /** Move a card up/down by one slot via keyboard arrow keys. */
   function handleKeyboardReorder(handle, dir) {
-    if (!handle.classList.contains(handleClass)) return;
+    if (!canDrag() || !handle.classList.contains(handleClass)) return;
     const cardEl = handle.closest(cardSelector);
     if (!cardEl) return;
 
@@ -698,5 +746,18 @@ export function initHabitDragManager(listEl, onRender) {
     datasetKey: "habitId",
     dataAttr: "data-habit-id",
     onReorder: reorderHabits,
+  });
+}
+
+/** Initialize pointer drag-and-drop and keyboard reordering for `#appMenuItems`. */
+export function initMenuDragManager(listEl, onRender, canDrag = () => true) {
+  return createCardListDragManager(listEl, onRender, {
+    kind: "menu",
+    cardClass: "sheet-menu-row",
+    handleClass: "menu-drag-handle",
+    datasetKey: "menuId",
+    dataAttr: "data-menu-id",
+    onReorder: reorderMenuItems,
+    canDrag,
   });
 }

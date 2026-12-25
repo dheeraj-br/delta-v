@@ -3,10 +3,12 @@ import test from "node:test";
 import {
   CATEGORIES_STORAGE_KEY,
   COUNTDOWNS_STORAGE_KEY,
+  DEFAULT_MENU_ITEM_ORDER,
   HABIT_DEFAULT_COLOR,
   HABITS_STORAGE_KEY,
   MEMENTO_CONFIG_STORAGE_KEY,
   MEMENTO_DEFAULTS,
+  MENU_ORDER_STORAGE_KEY,
   TASKS_STORAGE_KEY,
   UNCATEGORIZED_COLOR,
   UNCATEGORIZED_ID,
@@ -44,6 +46,7 @@ import {
   getHabitById,
   getHabits,
   getMementoConfig,
+  getMenuOrder,
   getStorageUsageBytes,
   getSubtaskById,
   getTaskById,
@@ -59,6 +62,7 @@ import {
   promoteSubtaskToTask,
   reorderCountdowns,
   reorderHabits,
+  reorderMenuItems,
   reorderWorkspaces,
   setActiveWorkspace,
   setCategoryArchived,
@@ -1214,4 +1218,61 @@ test("workspace archiving partitions active vs archived workspaces, preserves re
   assert.equal(setWorkspaceArchived(w2.id, false).ok, true);
   assert.equal(getArchivedWorkspaces().length, 0);
   assert.equal(getActiveWorkspaces().length, 3);
+});
+
+test("menu order normalizes, validates permutations, rolls back on write error, and round-trips backups", () => {
+  let storage = resetStore();
+
+  assert.deepEqual(getMenuOrder(), [...DEFAULT_MENU_ITEM_ORDER]);
+
+  // Rejects invalid permutations (missing items, duplicates, unknown IDs)
+  assert.equal(reorderMenuItems(["cards"]).ok, false);
+  assert.equal(
+    reorderMenuItems([DEFAULT_MENU_ITEM_ORDER[0], ...DEFAULT_MENU_ITEM_ORDER.slice(0, -1)]).ok,
+    false,
+  );
+  assert.equal(
+    reorderMenuItems(["unknown-item", ...DEFAULT_MENU_ITEM_ORDER.slice(1)]).ok,
+    false,
+  );
+
+  const reversed = [...DEFAULT_MENU_ITEM_ORDER].reverse();
+
+  // Write failure rolls back in-memory menu order
+  storage.setFailKey(MENU_ORDER_STORAGE_KEY);
+  assert.equal(reorderMenuItems(reversed).ok, false);
+  assert.deepEqual(getMenuOrder(), [...DEFAULT_MENU_ITEM_ORDER]);
+  storage.setFailKey(null);
+
+  // Valid reorder persists across loadState and exportState/importState
+  assert.equal(reorderMenuItems(reversed).ok, true);
+  assert.deepEqual(getMenuOrder(), reversed);
+  loadState();
+  assert.deepEqual(getMenuOrder(), reversed);
+
+  const backup = exportState();
+  assert.deepEqual(backup.menuOrder, reversed);
+
+  storage = resetStore();
+  assert.deepEqual(getMenuOrder(), [...DEFAULT_MENU_ITEM_ORDER]);
+  assert.equal(importState(backup).ok, true);
+  loadState();
+  assert.deepEqual(getMenuOrder(), reversed);
+
+  // Legacy backups without menuOrder fall back to default order cleanly
+  const legacyBackup = { ...backup };
+  delete legacyBackup.menuOrder;
+  assert.equal(importState(legacyBackup).ok, true);
+  assert.deepEqual(getMenuOrder(), [...DEFAULT_MENU_ITEM_ORDER]);
+
+  // Corrupt or partial storage values normalize safely by appending missing defaults
+  storage.setItem(MENU_ORDER_STORAGE_KEY, "{bad-json");
+  loadState();
+  assert.deepEqual(getMenuOrder(), [...DEFAULT_MENU_ITEM_ORDER]);
+
+  storage.setItem(MENU_ORDER_STORAGE_KEY, JSON.stringify(["review", "cards", "review", "bad"]));
+  loadState();
+  assert.equal(getMenuOrder()[0], "review");
+  assert.equal(getMenuOrder()[1], "cards");
+  assert.equal(getMenuOrder().length, DEFAULT_MENU_ITEM_ORDER.length);
 });

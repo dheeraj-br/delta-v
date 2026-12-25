@@ -9,7 +9,11 @@ import {
   renderDetailStatus,
   renderDetailTime,
 } from "../js/app.js";
-import { UNCATEGORIZED_ID } from "../js/constants.js";
+import {
+  DEFAULT_MENU_ITEM_ORDER,
+  UNCATEGORIZED_ID,
+} from "../js/constants.js";
+import { initMenuDragManager } from "../js/dragManager.js";
 import { dateLabel, parseLocalInput } from "../js/utils.js";
 import {
   renderArchivedCategoriesList,
@@ -35,6 +39,7 @@ import {
   createTask,
   createWorkspace,
   cycleTaskStatus,
+  getMenuOrder,
   getSubtaskById,
   getTaskById,
   loadState,
@@ -1123,4 +1128,115 @@ test("archived categories and archived workspaces render separately and hide arc
     appSource,
     /\$\("archivedCategoriesManageBtn"\)\?\.addEventListener\("click"[\s\S]*?openCategoryManager\(\{\s*onChanged:\s*\(\)\s*=>\s*renderApp\(\),?\s*\}\)/,
   );
+});
+
+test("main menu replaces Menu title with rearrange icon toggle and gates menu reordering", () => {
+  const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
+  const appMenuStart = html.indexOf('id="appMenuSheet"');
+  const detailMenuStart = html.indexOf('id="detailMenuSheet"');
+  const appMenuHtml = html.slice(appMenuStart, detailMenuStart);
+
+  // Header shows rearrange toggle icon button instead of static "Menu" text
+  const sheetHeadEnd = appMenuHtml.indexOf('class="sheet-body"');
+  const sheetHeadHtml = appMenuHtml.slice(0, sheetHeadEnd);
+  assert.equal(sheetHeadHtml.includes('class="sheet-title">Menu<'), false);
+  assert.match(
+    sheetHeadHtml,
+    /id="appMenuReorderBtn"[\s\S]*?aria-pressed="false"[\s\S]*?<svg\b[\s\S]*?<\/svg>/,
+  );
+
+  // Every menu item lives in a .sheet-menu-row with a hidden .menu-drag-handle
+  assert.ok(appMenuHtml.includes('id="appMenuItems"'));
+  for (const menuId of DEFAULT_MENU_ITEM_ORDER) {
+    assert.match(
+      appMenuHtml,
+      new RegExp(
+        `class="sheet-menu-row"\\s+data-menu-id="${menuId}"[\\s\\S]*?class="drag-handle card-drag-handle menu-drag-handle hidden"`,
+      ),
+      `Expected rearrangeable row and handle for ${menuId}`,
+    );
+  }
+
+  // initMenuDragManager only reorders when rearrange toggle is on
+  globalThis.localStorage = createMemoryStorage();
+  setActiveWorkspace(null);
+  loadState();
+
+  const prevDoc = globalThis.document;
+  const prevCSS = globalThis.CSS;
+  const prevElement = globalThis.Element;
+  const rows = DEFAULT_MENU_ITEM_ORDER.map((id) => {
+    const handleClasses = new Set(["drag-handle", "card-drag-handle", "menu-drag-handle"]);
+    let rowEl;
+    const handleEl = {
+      focused: false,
+      classList: {
+        contains: (name) => handleClasses.has(name),
+      },
+      closest: (sel) => (sel === ".sheet-menu-row" ? rowEl : null),
+      focus: () => {
+        handleEl.focused = true;
+      },
+    };
+    rowEl = {
+      dataset: { menuId: id },
+      handleEl,
+    };
+    return rowEl;
+  });
+
+  const menuListEl = {
+    addEventListener: () => {},
+    querySelectorAll: (sel) =>
+      sel === ":scope > .sheet-menu-row" ? rows : [],
+    querySelector: (sel) => {
+      const match = sel.match(/data-menu-id="([^"]+)"/);
+      if (!match) return null;
+      return rows.find((r) => r.dataset.menuId === match[1])?.handleEl || null;
+    },
+  };
+
+  globalThis.Element = class {};
+  globalThis.CSS = { escape: (s) => s };
+  globalThis.document = {
+    createElement: () => ({
+      className: "",
+      setAttribute: () => {},
+      classList: { add: () => {}, remove: () => {} },
+    }),
+    body: {
+      appendChild: () => {},
+      classList: { add: () => {}, remove: () => {} },
+    },
+  };
+
+  try {
+    let canRearrange = false;
+    let renderCount = 0;
+    const dragManager = initMenuDragManager(
+      menuListEl,
+      () => {
+        renderCount += 1;
+      },
+      () => canRearrange,
+    );
+
+    // Rearrange off -> keyboard reorder is ignored
+    dragManager.handleKeyboardReorder(rows[0].handleEl, 1);
+    assert.deepEqual(getMenuOrder(), [...DEFAULT_MENU_ITEM_ORDER]);
+    assert.equal(renderCount, 0);
+
+    // Rearrange on -> keyboard reorder moves first item down and persists
+    canRearrange = true;
+    dragManager.handleKeyboardReorder(rows[0].handleEl, 1);
+    const updatedOrder = getMenuOrder();
+    assert.equal(updatedOrder[0], DEFAULT_MENU_ITEM_ORDER[1]);
+    assert.equal(updatedOrder[1], DEFAULT_MENU_ITEM_ORDER[0]);
+    assert.equal(renderCount, 1);
+    assert.equal(rows[0].handleEl.focused, true);
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.CSS = prevCSS;
+    globalThis.Element = prevElement;
+  }
 });

@@ -43,9 +43,9 @@ import {
 } from "../js/constants.js";
 import {
   activateReviewView,
+  buildAskResultHTML,
   buildReviewFeedbackHTML,
   buildReviewPlanHTML,
-  buildReviewQueryHTML,
   buildReviewSnapshotHTML,
   deactivateReviewView,
   formatDescriptiveAnswerHTML,
@@ -614,19 +614,37 @@ test("single model selection, Pacific-day usage tracking, RPD remaining calculat
   assert.ok(getAiUsageStats().lastRateLimitAt != null);
 });
 
-test("index.html and review HTML builders expose Describe button, Review view, API key sheet, and XSS escaping", () => {
+test("index.html and review HTML builders expose 3-screen Review view (Ask/Review/Model), Describe button, API key sheet, and XSS escaping", () => {
   const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
   for (const id of [
     "reviewView",
     "reviewBackBtn",
     "reviewInfoBtn",
-    "reviewKeyBtn",
-    "reviewQueryBtn",
-    "reviewRunBtn",
+    "reviewAskTabBtn",
+    "reviewTabBtn",
+    "reviewModelTabBtn",
     "reviewSnapshotCard",
-    "reviewQueryCard",
+    "reviewAskPanel",
+    "reviewAskForm",
+    "reviewAskInput",
+    "reviewAskClearBtn",
+    "reviewAskSubmitBtn",
+    "reviewAskResult",
+    "reviewReviewPanel",
     "reviewFeedbackCard",
     "reviewPlanSection",
+    "reviewModelPanel",
+    "reviewAiSaveBtn",
+    "reviewAiKeyInput",
+    "reviewAiKeyToggleBtn",
+    "reviewAiModelSelect",
+    "reviewAiModelRefreshBtn",
+    "reviewAiCustomModelRow",
+    "reviewAiCustomModelInput",
+    "reviewAiUsageSummary",
+    "reviewAiRpdLimitInput",
+    "reviewResetAiUsageBtn",
+    "reviewAiRemoveBtn",
     "menuReviewBtn",
     "menuAiKeyBtn",
     "menuAiKeyStatus",
@@ -647,11 +665,21 @@ test("index.html and review HTML builders expose Describe button, Review view, A
     assert.ok(html.includes(`id="${id}"`), `Expected #${id} in index.html`);
   }
 
-  // Verify Query Result section sits above Review Feedback and Next Plan Ideas
-  const queryIdx = html.indexOf('id="reviewQueryCard"');
+  // Verify Ask, Review, and Model buttons appear in that order in #reviewView header
+  const askTabIdx = html.indexOf('id="reviewAskTabBtn"');
+  const reviewTabIdx = html.indexOf('id="reviewTabBtn"');
+  const modelTabIdx = html.indexOf('id="reviewModelTabBtn"');
+  assert.ok(askTabIdx > 0 && askTabIdx < reviewTabIdx && reviewTabIdx < modelTabIdx);
+
+  // Verify Ask search bar uses exact placeholder and lives in its own panel separate from Review & Model
+  assert.match(html, /id="reviewAskInput"[\s\S]*?placeholder="ask about your tasks"/);
+  const askPanelIdx = html.indexOf('id="reviewAskPanel"');
+  const reviewPanelIdx = html.indexOf('id="reviewReviewPanel"');
+  const modelPanelIdx = html.indexOf('id="reviewModelPanel"');
+  assert.ok(askPanelIdx > 0 && askPanelIdx < reviewPanelIdx && reviewPanelIdx < modelPanelIdx);
   const feedbackIdx = html.indexOf('id="reviewFeedbackCard"');
   const planIdx = html.indexOf('id="reviewPlanSection"');
-  assert.ok(queryIdx > 0 && queryIdx < feedbackIdx && feedbackIdx < planIdx);
+  assert.ok(feedbackIdx > reviewPanelIdx && feedbackIdx < planIdx && planIdx < modelPanelIdx);
 
   // Verify no stray closing </svg> before #statsMonthlySvg
   assert.equal(html.includes("</svg>\n            <svg\n              id=\"statsMonthlySvg\""), false);
@@ -665,22 +693,24 @@ test("index.html and review HTML builders expose Describe button, Review view, A
   assert.match(formattedAnswer, /<strong>step one<\/strong>/);
   assert.match(formattedAnswer, /<ul><li>Item A<\/li><li>Item B<\/li><\/ul>/);
 
-  const queryHtml = buildReviewQueryHTML({
+  const askHtml = buildAskResultHTML({
     question: "How to optimize?",
     model: "gemini-4-neon",
     askedAt: Date.now(),
-    answer: "Use **PKCE**.",
-    suggestedSearches: ["pkce guide <script>"],
+    answer: "First paragraph <script>alert(1)</script>.\n\nSecond paragraph with **PKCE**.",
   });
-  assert.match(queryHtml, /Query result/);
-  assert.match(queryHtml, /How to optimize\?/);
-  assert.match(queryHtml, /Search in browser/);
-  assert.match(
-    queryHtml,
-    /https:\/\/www\.google\.com\/search\?q=pkce%20guide%20%3Cscript%3E/,
-  );
-  assert.match(queryHtml, /Copy with tasks/);
-  assert.match(queryHtml, /https:\/\/gemini\.google\.com\/app/);
+  assert.doesNotMatch(askHtml, /<script>/);
+  assert.match(askHtml, /<p>First paragraph &lt;script&gt;alert\(1\)&lt;\/script&gt;\.<\/p>/);
+  assert.match(askHtml, /<p>Second paragraph with <strong>PKCE<\/strong>\.<\/p>/);
+  assert.match(askHtml, /gemini-4-neon/);
+  assert.match(askHtml, /data-review-ui="clear-query"/);
+
+  const askMissingKeyHtml = buildAskResultHTML(null, {
+    error: "Connect your Gemini API key in Model to ask about your tasks.",
+    hasKey: false,
+  });
+  assert.match(askMissingKeyHtml, /Open Model/);
+  assert.match(askMissingKeyHtml, /data-review-ui="model"/);
 
   const formStart = html.indexOf('id="itemFormSheet"');
   const formBodyStart = html.indexOf('class="sheet-body"', formStart);
@@ -964,7 +994,7 @@ test("taskSheet shows subtle Describe button in add modes, fills title & descrip
   }
 });
 
-test("reviewView supports Query (with web search + full context), repeated Review runs, and + Add / Edit & Add", async () => {
+test("reviewView separates Ask, Review, and Model screens, supports search replies in paragraphs, repeated Review runs, + Add / Edit & Add, and inline Model settings", async () => {
   globalThis.localStorage = createMemoryStorage();
   setActiveWorkspace(null);
   loadState();
@@ -983,6 +1013,7 @@ test("reviewView supports Query (with web search + full context), repeated Revie
     return {
       isConnected: true,
       disabled: false,
+      type: "text",
       value: "",
       textContent: "",
       innerHTML: "",
@@ -1018,6 +1049,11 @@ test("reviewView supports Query (with web search + full context), repeated Revie
       dispatchClick: (target = null) => {
         for (const fn of listeners.get("click") || []) fn({ target });
       },
+      dispatchEvent: (evName, payload = {}) => {
+        for (const fn of listeners.get(evName) || []) {
+          fn({ preventDefault: () => {}, target: null, ...payload });
+        }
+      },
       focus: () => {},
       setSelectionRange: () => {},
       closest: () => null,
@@ -1026,43 +1062,73 @@ test("reviewView supports Query (with web search + full context), repeated Revie
     };
   };
 
-  const reviewRunBtn = makeEl();
-  const reviewQueryBtn = makeEl();
-  const reviewInfoBtn = makeEl();
-  const reviewKeyBtn = makeEl();
   const reviewBackBtn = makeEl();
+  const reviewInfoBtn = makeEl();
+  const reviewAskTabBtn = makeEl();
+  const reviewTabBtn = makeEl();
+  const reviewModelTabBtn = makeEl();
   const reviewBody = makeEl();
   const reviewSnapshotCard = makeEl();
   reviewSnapshotCard.classList.add("hidden");
-  const reviewQueryCard = makeEl();
+
+  const reviewAskPanel = makeEl();
+  reviewAskPanel.classList.add("hidden", "is-empty");
+  const reviewAskForm = makeEl();
+  const reviewAskInput = makeEl();
+  const reviewAskClearBtn = makeEl();
+  reviewAskClearBtn.classList.add("hidden");
+  const reviewAskSubmitBtn = makeEl();
+  const reviewAskResult = makeEl();
+  reviewAskResult.classList.add("hidden");
+
+  const reviewReviewPanel = makeEl();
   const reviewFeedbackCard = makeEl();
   const reviewPlanSection = makeEl();
-  const textPopoutSheet = makeEl();
-  textPopoutSheet.classList.add("hidden");
+
+  const reviewModelPanel = makeEl();
+  reviewModelPanel.classList.add("hidden");
+  const reviewAiSaveBtn = makeEl();
+  const reviewAiKeyInput = makeEl();
+  const reviewAiKeyToggleBtn = makeEl();
+  const reviewAiModelSelect = makeEl();
+  const reviewAiModelRefreshBtn = makeEl();
+  const reviewAiCustomModelRow = makeEl();
+  const reviewAiCustomModelInput = makeEl();
+  const reviewAiUsageSummary = makeEl();
+  const reviewAiRpdLimitInput = makeEl();
+  const reviewResetAiUsageBtn = makeEl();
+  const reviewAiRemoveBtn = makeEl();
   const toastEl = makeEl();
 
   const elements = new Map([
     ["reviewBackBtn", reviewBackBtn],
     ["reviewInfoBtn", reviewInfoBtn],
-    ["reviewKeyBtn", reviewKeyBtn],
-    ["reviewQueryBtn", reviewQueryBtn],
-    ["reviewRunBtn", reviewRunBtn],
+    ["reviewAskTabBtn", reviewAskTabBtn],
+    ["reviewTabBtn", reviewTabBtn],
+    ["reviewModelTabBtn", reviewModelTabBtn],
     ["reviewBody", reviewBody],
     ["reviewSnapshotCard", reviewSnapshotCard],
-    ["reviewQueryCard", reviewQueryCard],
+    ["reviewAskPanel", reviewAskPanel],
+    ["reviewAskForm", reviewAskForm],
+    ["reviewAskInput", reviewAskInput],
+    ["reviewAskClearBtn", reviewAskClearBtn],
+    ["reviewAskSubmitBtn", reviewAskSubmitBtn],
+    ["reviewAskResult", reviewAskResult],
+    ["reviewReviewPanel", reviewReviewPanel],
     ["reviewFeedbackCard", reviewFeedbackCard],
     ["reviewPlanSection", reviewPlanSection],
-    ["textPopoutSheet", textPopoutSheet],
-    ["textPopoutCancelBtn", makeEl()],
-    ["textPopoutDoneBtn", makeEl()],
-    ["textPopoutTitle", makeEl()],
-    ["textPopoutLabel", makeEl()],
-    ["textPopoutInput", makeEl()],
-    ["textPopoutCount", makeEl()],
-    ["confirmSheet", makeEl()],
-    ["confirmOkBtn", makeEl()],
-    ["confirmCancelBtn", makeEl()],
-    ["confirmMsg", makeEl()],
+    ["reviewModelPanel", reviewModelPanel],
+    ["reviewAiSaveBtn", reviewAiSaveBtn],
+    ["reviewAiKeyInput", reviewAiKeyInput],
+    ["reviewAiKeyToggleBtn", reviewAiKeyToggleBtn],
+    ["reviewAiModelSelect", reviewAiModelSelect],
+    ["reviewAiModelRefreshBtn", reviewAiModelRefreshBtn],
+    ["reviewAiCustomModelRow", reviewAiCustomModelRow],
+    ["reviewAiCustomModelInput", reviewAiCustomModelInput],
+    ["reviewAiUsageSummary", reviewAiUsageSummary],
+    ["reviewAiRpdLimitInput", reviewAiRpdLimitInput],
+    ["reviewResetAiUsageBtn", reviewResetAiUsageBtn],
+    ["reviewAiRemoveBtn", reviewAiRemoveBtn],
     ["toast", toastEl],
   ]);
 
@@ -1086,6 +1152,7 @@ test("reviewView supports Query (with web search + full context), repeated Revie
         json: async () => ({
           id: `v1_q_${queryCounter}`,
           status: "completed",
+          usage: { total_input_tokens: 100, total_output_tokens: 50, total_tokens: 150 },
           steps: [
             {
               type: "model_output",
@@ -1093,7 +1160,8 @@ test("reviewView supports Query (with web search + full context), repeated Revie
                 {
                   type: "text",
                   text: JSON.stringify({
-                    answer: "Here is a detailed analysis of **Main weekly task**.",
+                    answer:
+                      "First paragraph about **Main weekly task**.\n\nSecond paragraph with follow-up advice.",
                     suggestedSearches: ["task prioritization methods"],
                   }),
                 },
@@ -1111,6 +1179,7 @@ test("reviewView supports Query (with web search + full context), repeated Revie
       json: async () => ({
         id: `v1_rev_${runCounter}`,
         status: "completed",
+        usage: { total_input_tokens: 80, total_output_tokens: 40, total_tokens: 120 },
         steps: [
           {
             type: "model_output",
@@ -1145,8 +1214,8 @@ test("reviewView supports Query (with web search + full context), repeated Revie
 
   let dataChangedCount = 0;
   let editPayload = null;
+  let settingsChangedCount = 0;
   try {
-    initModalSheets();
     initReviewView({
       onBackHome: () => {},
       onEditAndAddIdea: (payload) => {
@@ -1155,12 +1224,20 @@ test("reviewView supports Query (with web search + full context), repeated Revie
       onDataChanged: () => {
         dataChangedCount += 1;
       },
+      onSettingsChanged: () => {
+        settingsChangedCount += 1;
+      },
     });
     activateReviewView();
-    assert.equal(reviewRunBtn.textContent, "Run review");
-    assert.equal(reviewQueryCard.classList.contains("hidden"), true);
 
-    // Last 7 days snapshot is tucked behind the header info icon and toggles on click
+    // Default screen is Review; Ask and Model panels start hidden
+    assert.equal(reviewTabBtn.classList.contains("is-active"), true);
+    assert.equal(reviewReviewPanel.classList.contains("hidden"), false);
+    assert.equal(reviewAskPanel.classList.contains("hidden"), true);
+    assert.equal(reviewModelPanel.classList.contains("hidden"), true);
+    assert.match(reviewFeedbackCard.innerHTML, /Run review/);
+
+    // Last 7 days snapshot toggles via header info icon
     assert.equal(reviewSnapshotCard.classList.contains("hidden"), true);
     assert.equal(reviewInfoBtn.getAttribute("aria-expanded"), "false");
     reviewInfoBtn.dispatchClick();
@@ -1169,42 +1246,72 @@ test("reviewView supports Query (with web search + full context), repeated Revie
     assert.match(reviewSnapshotCard.innerHTML, /Last 7 days/);
     reviewInfoBtn.dispatchClick();
     assert.equal(reviewSnapshotCard.classList.contains("hidden"), true);
-    assert.equal(reviewInfoBtn.getAttribute("aria-expanded"), "false");
 
-    // Query flow renders descriptive result + browser search links above Review feedback
-    reviewQueryBtn.dispatchClick();
-    assert.equal(textPopoutSheet.classList.contains("hidden"), false);
-    elements.get("textPopoutInput").value = "What should I tackle first?";
-    elements.get("textPopoutDoneBtn").click();
+    // 1. Pressing Ask opens a screen with just the empty search bar; Review & Model are hidden
+    reviewAskTabBtn.dispatchClick();
+    assert.equal(reviewAskTabBtn.classList.contains("is-active"), true);
+    assert.equal(reviewTabBtn.classList.contains("is-active"), false);
+    assert.equal(reviewAskPanel.classList.contains("hidden"), false);
+    assert.equal(reviewAskPanel.classList.contains("is-empty"), true);
+    assert.equal(reviewAskResult.classList.contains("hidden"), true);
+    assert.equal(reviewReviewPanel.classList.contains("hidden"), true);
+    assert.equal(reviewModelPanel.classList.contains("hidden"), true);
+
+    // Typing shows clear button; submitting renders paragraph reply below search bar
+    reviewAskInput.value = "What should I tackle first?";
+    reviewAskInput.dispatchEvent("input");
+    assert.equal(reviewAskClearBtn.classList.contains("hidden"), false);
+    reviewAskForm.dispatchEvent("submit");
     await new Promise((resolve) => setTimeout(resolve, 15));
 
     assert.equal(queryCounter, 1);
-    assert.equal(reviewQueryCard.classList.contains("hidden"), false);
-    assert.match(reviewQueryCard.innerHTML, /What should I tackle first\?/);
-    assert.match(reviewQueryCard.innerHTML, /<strong>Main weekly task<\/strong>/);
+    assert.equal(reviewAskPanel.classList.contains("is-empty"), false);
+    assert.equal(reviewAskResult.classList.contains("hidden"), false);
     assert.match(
-      reviewQueryCard.innerHTML,
-      /https:\/\/www\.google\.com\/search\?q=task%20prioritization%20methods/,
+      reviewAskResult.innerHTML,
+      /<p>First paragraph about <strong>Main weekly task<\/strong>\.<\/p>/,
+    );
+    assert.match(
+      reviewAskResult.innerHTML,
+      /<p>Second paragraph with follow-up advice\.<\/p>/,
     );
     assert.equal(loadCachedReviewQuery().question, "What should I tackle first?");
 
-    // First review run
-    reviewRunBtn.dispatchClick();
+    // Clear button inside search bar clears text without dropping reply
+    reviewAskClearBtn.dispatchClick();
+    assert.equal(reviewAskInput.value, "");
+    assert.equal(reviewAskClearBtn.classList.contains("hidden"), true);
+    assert.equal(reviewAskResult.classList.contains("hidden"), false);
+
+    // 2. Pressing Review switches back to Review feedback & Next plan ideas
+    reviewTabBtn.dispatchClick();
+    assert.equal(reviewTabBtn.classList.contains("is-active"), true);
+    assert.equal(reviewReviewPanel.classList.contains("hidden"), false);
+    assert.equal(reviewAskPanel.classList.contains("hidden"), true);
+    assert.equal(reviewModelPanel.classList.contains("hidden"), true);
+
+    // Run review from card CTA
+    reviewBody.dispatchClick({
+      closest: (sel) =>
+        sel === "[data-review-ui]" ? { getAttribute: () => "run" } : null,
+    });
     await new Promise((resolve) => setTimeout(resolve, 15));
     assert.equal(runCounter, 1);
-    assert.equal(reviewRunBtn.textContent, "Re-run");
     assert.match(reviewFeedbackCard.innerHTML, /Review pass #1/);
+    assert.match(reviewFeedbackCard.innerHTML, /Re-run/);
     assert.match(reviewPlanSection.innerHTML, /Direct add idea #1/);
 
-    // Second review run (unlimited re-runs) while preserving Query result card
-    reviewRunBtn.dispatchClick();
+    // Re-run review from card header button
+    reviewBody.dispatchClick({
+      closest: (sel) =>
+        sel === "[data-review-ui]" ? { getAttribute: () => "run" } : null,
+    });
     await new Promise((resolve) => setTimeout(resolve, 15));
     assert.equal(runCounter, 2);
     assert.match(reviewFeedbackCard.innerHTML, /Review pass #2/);
     assert.match(reviewPlanSection.innerHTML, /Direct add idea #2/);
-    assert.equal(reviewQueryCard.classList.contains("hidden"), false);
 
-    // Simulate clicking "+ Add" on first idea
+    // "+ Add" on first idea
     const idea1 = loadCachedWeeklyReview().nextPlanIdeas[0];
     reviewBody.dispatchClick({
       closest: (sel) =>
@@ -1225,7 +1332,7 @@ test("reviewView supports Query (with web search + full context), repeated Revie
     assert.ok(getTasks().some((t) => t.title === "Direct add idea #2"));
     setActiveWorkspace(null);
 
-    // Simulate clicking "Edit & Add" on second idea
+    // "Edit & Add" on second idea
     const idea2 = loadCachedWeeklyReview().nextPlanIdeas[1];
     reviewBody.dispatchClick({
       closest: (sel) =>
@@ -1245,15 +1352,57 @@ test("reviewView supports Query (with web search + full context), repeated Revie
     editPayload.onIdeaAdded("main");
     assert.equal(loadCachedWeeklyReview().nextPlanIdeas[1].addedScopeId, "main");
 
-    // Clear Query result card
+    // 3. Pressing Model opens the inline Gemini API key section in the screen
+    reviewModelTabBtn.dispatchClick();
+    assert.equal(reviewModelTabBtn.classList.contains("is-active"), true);
+    assert.equal(reviewModelPanel.classList.contains("hidden"), false);
+    assert.equal(reviewAskPanel.classList.contains("hidden"), true);
+    assert.equal(reviewReviewPanel.classList.contains("hidden"), true);
+    assert.equal(reviewAiKeyInput.value, "AIza-review-key");
+    assert.equal(reviewAiKeyInput.type, "password");
+    assert.match(reviewAiUsageSummary.innerHTML, /3 req · 390 tok/);
+
+    reviewAiKeyToggleBtn.dispatchClick();
+    assert.equal(reviewAiKeyInput.type, "text");
+    reviewAiKeyInput.value = "AIza-updated-inline-key";
+    reviewAiModelSelect.value = "gemini-4-neon";
+    reviewAiRpdLimitInput.value = "80";
+    reviewAiSaveBtn.dispatchClick();
+    assert.equal(getGeminiApiKey(), "AIza-updated-inline-key");
+    assert.equal(getSelectedGeminiModel(), "gemini-4-neon");
+    assert.equal(getDailyRequestLimit(), 80);
+    assert.ok(settingsChangedCount >= 1);
+
+    // Remove key inline
+    reviewAiRemoveBtn.dispatchClick();
+    assert.equal(hasGeminiApiKey(), false);
+
+    // Switching back to Ask and clearing cached reply restores clean empty search bar
+    reviewAskTabBtn.dispatchClick();
     reviewBody.dispatchClick({
       closest: (sel) =>
         sel === "[data-review-ui]"
           ? { getAttribute: () => "clear-query" }
           : null,
     });
-    assert.equal(reviewQueryCard.classList.contains("hidden"), true);
+    assert.equal(reviewAskResult.classList.contains("hidden"), true);
+    assert.equal(reviewAskPanel.classList.contains("is-empty"), true);
     assert.equal(loadCachedReviewQuery(), null);
+
+    // Submitting on Ask without an API key prompts to open Model and switches on tap
+    reviewAskInput.value = "What should I do next?";
+    reviewAskSubmitBtn.dispatchClick();
+    assert.equal(reviewAskResult.classList.contains("hidden"), false);
+    assert.match(reviewAskResult.innerHTML, /Open Model/);
+    assert.equal(reviewAskInput.value, "What should I do next?");
+    reviewBody.dispatchClick({
+      closest: (sel) =>
+        sel === "[data-review-ui]"
+          ? { getAttribute: () => "model" }
+          : null,
+    });
+    assert.equal(reviewModelPanel.classList.contains("hidden"), false);
+    assert.equal(reviewModelTabBtn.classList.contains("is-active"), true);
   } finally {
     deactivateReviewView();
     globalThis.document = prevDoc;

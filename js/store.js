@@ -13,6 +13,7 @@ import {
   COMMENT_MAX,
   COUNTDOWNS_STORAGE_KEY,
   DEFAULT_AUTHOR,
+  DEFAULT_MENU_ITEM_ORDER,
   DESC_MAX,
   HABIT_DEFAULT_COLOR,
   HABIT_STATUS_CYCLE,
@@ -20,6 +21,7 @@ import {
   MEMENTO_BOUNDS,
   MEMENTO_CONFIG_STORAGE_KEY,
   MEMENTO_DEFAULTS,
+  MENU_ORDER_STORAGE_KEY,
   NAME_MAX,
   REORDER_LAYOUT_STORAGE_KEY,
   REVIEW_WINDOW_DAYS,
@@ -75,6 +77,7 @@ let mementoConfig = { ...MEMENTO_DEFAULTS };
 let habits = [];
 let countdowns = [];
 let cardsState = createDefaultCardsState();
+let menuOrder = [...DEFAULT_MENU_ITEM_ORDER];
 
 /** Return the active state scope (main list or currently open workspace). */
 function getActiveScope() {
@@ -643,6 +646,38 @@ function restoreCardsSnapshot(jsonStr) {
   cardsState = normalizeCardsState(jsonStr);
 }
 
+/** Normalize a stored or imported main-menu item ID sequence. */
+function normalizeMenuOrder(raw) {
+  let parsed = raw;
+  if (typeof raw === "string") {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      parsed = null;
+    }
+  }
+  if (!Array.isArray(parsed)) {
+    return [...DEFAULT_MENU_ITEM_ORDER];
+  }
+  const allowed = new Set(DEFAULT_MENU_ITEM_ORDER);
+  const seen = new Set();
+  const ordered = [];
+  for (const id of parsed) {
+    if (typeof id !== "string" || !allowed.has(id) || seen.has(id)) continue;
+    seen.add(id);
+    ordered.push(id);
+  }
+  for (const id of DEFAULT_MENU_ITEM_ORDER) {
+    if (!seen.has(id)) ordered.push(id);
+  }
+  return ordered;
+}
+
+/** Restore the in-memory menu order from a serialized JSON snapshot string. */
+function restoreMenuOrderSnapshot(jsonStr) {
+  menuOrder = normalizeMenuOrder(jsonStr);
+}
+
 /* ── Persistence & Atomic Commit Helpers ─────────────────────────────────── */
 
 /** Write a serialized entry to localStorage with quota/security error protection. */
@@ -776,6 +811,16 @@ function persistCardsState() {
     JSON.stringify(serializeCardsState(cardsState)),
     "cards",
     "Could not save cards to device storage",
+  );
+}
+
+/** Persist main menu item order to localStorage. */
+function persistMenuOrder() {
+  return persistItem(
+    MENU_ORDER_STORAGE_KEY,
+    JSON.stringify(menuOrder),
+    "menu order",
+    "Could not save menu order to device storage",
   );
 }
 
@@ -1106,6 +1151,7 @@ export function loadState() {
     .filter(Boolean);
 
   cardsState = normalizeCardsState(readStorageItem(CARDS_STORAGE_KEY, null));
+  menuOrder = normalizeMenuOrder(readStorageItem(MENU_ORDER_STORAGE_KEY, null));
 }
 
 /** Return the approximate UTF-16 storage footprint of all delta-v localStorage keys. */
@@ -1135,6 +1181,7 @@ export function exportState() {
     habits: habits.map(serializeHabit),
     countdowns: countdowns.map(serializeCountdown),
     cardsState: serializeCardsState(cardsState),
+    menuOrder: [...menuOrder],
     reorderMode: mainScope.reorderMode,
     collapsedCategories: [...mainScope.collapsedCategories],
     mementoConfig: { ...mementoConfig },
@@ -1165,6 +1212,7 @@ export function importState(raw) {
     habits: JSON.stringify(habits.map(serializeHabit)),
     countdowns: JSON.stringify(countdowns.map(serializeCountdown)),
     cardsState: JSON.stringify(serializeCardsState(cardsState)),
+    menuOrder: JSON.stringify(menuOrder),
     reorderMode: mainScope.reorderMode,
     collapsedCategories: [...mainScope.collapsedCategories],
     activeWorkspaceId,
@@ -1205,6 +1253,11 @@ export function importState(raw) {
       ? normalizeCardsState(raw.cardsState)
       : createDefaultCardsState();
 
+  menuOrder =
+    raw.menuOrder !== undefined
+      ? normalizeMenuOrder(raw.menuOrder)
+      : [...DEFAULT_MENU_ITEM_ORDER];
+
   if (raw.mementoConfig !== undefined) {
     mementoConfig = normalizeMementoConfig(raw.mementoConfig);
   }
@@ -1220,6 +1273,7 @@ export function importState(raw) {
     persistHabits(),
     persistCountdowns(),
     persistCardsState(),
+    persistMenuOrder(),
     persistMainReorderMode(),
     persistMainCollapsedCategories(),
     persistMementoConfig(),
@@ -1244,6 +1298,7 @@ export function importState(raw) {
     restoreHabitsSnapshot(previous.habits);
     restoreCountdownsSnapshot(previous.countdowns);
     restoreCardsSnapshot(previous.cardsState);
+    restoreMenuOrderSnapshot(previous.menuOrder);
     activeWorkspaceId = previous.activeWorkspaceId;
     mementoConfig = previous.mementoConfig;
     return failure;
@@ -2809,6 +2864,31 @@ export function toggleCardDone(cardId, completed = undefined, nowMs = Date.now()
       completed === undefined ? !card.completed : Boolean(completed);
     if (!cardsState.activeDate) cardsState.activeDate = todayKey;
     return { ok: true, completed: card.completed, card };
+  });
+}
+
+/* ── Main Menu Order ─────────────────────────────────────────────────────── */
+
+/** Return the ordered list of item IDs for `#appMenuSheet`. */
+export function getMenuOrder() {
+  return [...menuOrder];
+}
+
+/** Reorder main menu items and persist the updated sequence atomically. */
+export function reorderMenuItems(orderedIds) {
+  return commitSnapshotMutation({
+    snapshot: () => JSON.stringify(menuOrder),
+    restore: restoreMenuOrderSnapshot,
+    persist: persistMenuOrder,
+    mutate: () => {
+      const check = reorderByIds(
+        menuOrder.map((id) => ({ id })),
+        orderedIds,
+      );
+      if (!check.ok) return check;
+      menuOrder = check.reordered.map((item) => item.id);
+      return { ok: true };
+    },
   });
 }
 

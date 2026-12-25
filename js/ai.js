@@ -850,8 +850,8 @@ export async function queryWeeklyTasksWithGemini({
       "You are the user's knowledgeable assistant with full context of their Tasks and Subtasks from the last 7 days " +
       "(across main list, workspaces, active/doing/done/won't-do, and archived items). " +
       "Return JSON with: " +
-      "1) 'answer': a thorough, descriptive answer referencing their specific tasks, descriptions, statuses, and timelines where relevant, " +
-      "using lightweight formatting (paragraphs, ## headings, - bullets, **bold**) without arbitrary brevity. " +
+      "1) 'answer': a thorough, descriptive answer in clear, well-separated paragraphs referencing their specific tasks, descriptions, statuses, and timelines where relevant " +
+      "(use lightweight formatting such as paragraphs, **bold**, or brief lists only when genuinely helpful) without arbitrary brevity. " +
       "2) 'suggestedSearches': 1 to 3 concise, keyword-focused Google Search queries (<= 120 chars each) tailored to this question and relevant tasks " +
       "so the user can open live web results in their browser if needed.",
     input: JSON.stringify(payload),

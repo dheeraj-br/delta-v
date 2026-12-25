@@ -22,6 +22,7 @@ import {
   initCountdownDragManager,
   initDragManager,
   initHabitDragManager,
+  initMenuDragManager,
   initWorkspaceDragManager,
 } from "./dragManager.js";
 import {
@@ -130,6 +131,7 @@ import {
   getCategoryDetailNeighbors,
   getCountdownById,
   getHabitById,
+  getMenuOrder,
   getStorageUsageBytes,
   getSubtaskById,
   getTaskById,
@@ -211,7 +213,11 @@ function resetMenuExpanded() {
 }
 
 /** Bind a menu trigger button to open a tray while keeping `aria-expanded` synced. */
-function bindMenuTrayButton(btnId, trayId, { guard = null, beforeOpen = null, returnFocusEl = null } = {}) {
+function bindMenuTrayButton(
+  btnId,
+  trayId,
+  { guard = null, beforeOpen = null, afterClose = null, returnFocusEl = null } = {},
+) {
   const btn = $(btnId);
   if (!btn) return;
   btn.addEventListener("click", () => {
@@ -220,22 +226,28 @@ function bindMenuTrayButton(btnId, trayId, { guard = null, beforeOpen = null, re
     btn.setAttribute("aria-expanded", "true");
     openTray(trayId, {
       ...(returnFocusEl ? { returnFocusEl } : {}),
-      onClose: () => btn.setAttribute("aria-expanded", "false"),
+      onClose: () => {
+        btn.setAttribute("aria-expanded", "false");
+        afterClose?.();
+      },
     });
   });
 }
 let selectedCountdownId = null;
 let deletingItem = false;
 let importingBackup = false;
+let menuReorderMode = false;
 let cancelTaskDrag = () => {};
 let cancelWorkspaceDrag = () => {};
 let cancelHabitDrag = () => {};
 let cancelCountdownDrag = () => {};
+let cancelMenuDrag = () => {};
 const cancelActiveDrag = () => {
   cancelTaskDrag();
   cancelWorkspaceDrag();
   cancelHabitDrag();
   cancelCountdownDrag();
+  cancelMenuDrag();
 };
 let replyToCommentId = null;
 let animateCommentId = null;
@@ -270,6 +282,42 @@ function syncReorderUI() {
   const active = isReorderMode();
   btn.classList.toggle("is-active", active);
   btn.setAttribute("aria-pressed", String(active));
+}
+
+/** Sync the `#appMenuSheet` rearrange icon toggle and drag handles visibility. */
+function syncMenuReorderUI() {
+  const btn = $("appMenuReorderBtn");
+  if (btn) {
+    btn.classList.toggle("is-active", menuReorderMode);
+    btn.setAttribute("aria-pressed", String(menuReorderMode));
+  }
+  const itemsEl = $("appMenuItems");
+  if (!itemsEl) return;
+  itemsEl.classList.toggle("is-reordering", menuReorderMode);
+  for (const handle of itemsEl.querySelectorAll(".menu-drag-handle")) {
+    handle.classList.toggle("hidden", !menuReorderMode);
+  }
+}
+
+/** Apply the persisted menu item order to `#appMenuItems` and sync drag handle state. */
+function renderAppMenuOrder() {
+  const itemsEl = $("appMenuItems");
+  if (!itemsEl) return;
+  const rows = [...itemsEl.querySelectorAll(":scope > .sheet-menu-row[data-menu-id]")];
+  const byId = new Map(rows.map((row) => [row.dataset.menuId, row]));
+  const ordered = [];
+  for (const id of getMenuOrder()) {
+    const row = byId.get(id);
+    if (row) {
+      ordered.push(row);
+      byId.delete(id);
+    }
+  }
+  for (const row of byId.values()) {
+    ordered.push(row);
+  }
+  itemsEl.append(...ordered);
+  syncMenuReorderUI();
 }
 
 /** Update the Gemini API key status badge in `#appMenuSheet`. */
@@ -911,6 +959,7 @@ function syncListScopeUI() {
 function renderApp() {
   syncListScopeUI();
   syncReorderUI();
+  renderAppMenuOrder();
   syncAiKeyMenuBadge();
   renderTaskList($("list"));
   renderArchivedCategoriesList($("archivedCategoriesList"));
@@ -1280,10 +1329,35 @@ function bindMenus() {
       syncListScopeUI();
       syncDataUsageUI();
       syncAiKeyMenuBadge();
+      renderAppMenuOrder();
     },
+    afterClose: () => cancelMenuDrag(),
   });
 
   bindTrayClose("appMenuSheet", "closeAppMenuSheet");
+
+  $("appMenuReorderBtn")?.addEventListener("click", () => {
+    menuReorderMode = !menuReorderMode;
+    if (!menuReorderMode) {
+      cancelMenuDrag();
+    }
+    syncMenuReorderUI();
+  });
+
+  const appMenuItemsEl = $("appMenuItems");
+  if (appMenuItemsEl) {
+    const menuDragManager = initMenuDragManager(
+      appMenuItemsEl,
+      renderAppMenuOrder,
+      () => menuReorderMode,
+    );
+    cancelMenuDrag = menuDragManager.cancelActiveDrag;
+    bindCardListKeyboardReorder(
+      appMenuItemsEl,
+      ".menu-drag-handle",
+      menuDragManager,
+    );
+  }
 
   $("menuCardsBtn").addEventListener("click", () => {
     closeAllTrays();
@@ -2151,6 +2225,7 @@ export function startApp() {
   loadState();
   rolloverCardsIfNeeded();
   syncReorderUI();
+  renderAppMenuOrder();
   initViewportKeyboardHandler();
   initModalSheets();
   initAiKeySheet();
