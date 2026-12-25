@@ -37,7 +37,6 @@ import {
   validateStartEnd,
   validateSubtaskAgainstParent,
 } from "../utils.js";
-import { openGeminiApiKeySheet } from "./aiKeySheet.js";
 import { openCategoryManager, renderCategoryChips } from "./categorySheet.js";
 import { openTextPopoutSheet, toast } from "./modalSheets.js";
 import { openDateTimePicker } from "./pickerSheet.js";
@@ -130,6 +129,7 @@ let formState = {
 };
 
 let onDataChangedCallback = null;
+let onOpenAiSettingsCallback = null;
 let submitLocked = false;
 let isDrafting = false;
 let draftAbortController = null;
@@ -597,21 +597,21 @@ function checkFormPreconditions() {
 }
 
 /** Bind events on `#itemFormSheet` (popout triggers, Gemini describe, schedule pickers, close, submit). */
-export function initTaskSheets(onDataChanged) {
+export function initTaskSheets(
+  onDataChanged,
+  { onOpenAiSettings = null } = {},
+) {
   onDataChangedCallback = onDataChanged;
+  onOpenAiSettingsCallback = onOpenAiSettings;
   bindTrayClose("itemFormSheet", "closeItemFormSheet");
 
   $("itemFormDescribeBtn")?.addEventListener("click", () => {
     const cfg = MODE_CONFIG[formState.mode];
     if (!cfg?.isAdd || isDrafting) return;
     if (!hasGeminiApiKey()) {
-      openGeminiApiKeySheet({
-        onSaved: ({ hasKey }) => {
-          if (hasKey && isTrayOpen("itemFormSheet") && MODE_CONFIG[formState.mode]?.isAdd) {
-            openDescribeTaskPrompt();
-          }
-        },
-      });
+      toast("Add your Gemini API key first");
+      closeTray("itemFormSheet");
+      onOpenAiSettingsCallback?.();
       return;
     }
     openDescribeTaskPrompt();

@@ -1038,16 +1038,6 @@
             >
               Review
             </button>
-            <button
-              class="review-tab-btn"
-              type="button"
-              id="reviewModelTabBtn"
-              role="tab"
-              aria-selected="false"
-              aria-controls="reviewModelPanel"
-            >
-              Model
-            </button>
           </div>
         </div>
         <div class="review-body" id="reviewBody">
@@ -1164,141 +1154,133 @@
               aria-label="Next plan ideas"
             ></section>
           </div>
+        </div>
+      </section>
 
-          <!-- Model screen: inline Gemini API key, model & usage section -->
-          <div
-            class="review-panel review-model-panel hidden"
-            id="reviewModelPanel"
-            role="tabpanel"
-            aria-labelledby="reviewModelTabBtn"
-          >
-            <div class="review-model-head">
-              <button
-                class="btn sm primary"
-                type="button"
-                id="reviewAiSaveBtn"
-              >
-                Save
-              </button>
-            </div>
-            <div class="card-group">
-              <div class="field-row col">
-                <label class="field-label" for="reviewAiKeyInput"
-                  >API key</label
-                >
-                <div class="ai-key-input-row">
-                  <input
-                    class="title-input ai-key-input"
-                    id="reviewAiKeyInput"
-                    type="password"
-                    autocomplete="off"
-                    spellcheck="false"
-                    placeholder="Paste your Google AI Studio key…"
-                  />
-                  <button
-                    class="btn sm"
-                    type="button"
-                    id="reviewAiKeyToggleBtn"
-                    aria-pressed="false"
-                  >
-                    Show
-                  </button>
-                </div>
-                <p class="ai-key-hint">
-                  Stored only in this browser&apos;s localStorage and excluded
-                  from backup exports.
-                </p>
-              </div>
-              <div class="field-row col">
-                <div class="field-head-row">
-                  <label class="field-label" for="reviewAiModelSelect"
-                    >Model</label
-                  >
-                  <button
-                    class="btn sm ghost"
-                    type="button"
-                    id="reviewAiModelRefreshBtn"
-                  >
-                    Refresh
-                  </button>
-                </div>
-                <select
-                  class="ai-model-select"
-                  id="reviewAiModelSelect"
-                  aria-label="Gemini model"
-                ></select>
-                <div
-                  class="ai-custom-model-row hidden"
-                  id="reviewAiCustomModelRow"
-                >
-                  <input
-                    class="title-input ai-key-input"
-                    id="reviewAiCustomModelInput"
-                    type="text"
-                    autocomplete="off"
-                    spellcheck="false"
-                    placeholder="Enter model ID (e.g. gemini-helium)"
-                    aria-label="Custom Gemini model ID"
-                  />
-                </div>
-                <p class="ai-key-hint">
-                  Used for Describe task/subtask, Review, and Ask.
-                </p>
-              </div>
-            </div>
-
-            <div class="card-group">
-              <div class="field-row col">
-                <span class="field-label">Usage &amp; quota</span>
-                <div class="ai-usage-summary" id="reviewAiUsageSummary"></div>
-                <div class="ai-rpd-row">
-                  <label class="field-label" for="reviewAiRpdLimitInput"
-                    >Daily limit (RPD)</label
-                  >
-                  <input
-                    class="mori-param-input cat-limit-input"
-                    id="reviewAiRpdLimitInput"
-                    type="number"
-                    inputmode="numeric"
-                    min="1"
-                    step="1"
-                    placeholder="Optional"
-                    aria-label="Optional daily request limit from AI Studio"
-                  />
-                </div>
-                <div class="ai-usage-actions">
-                  <a
-                    class="btn sm"
-                    href="https://aistudio.google.com/rate-limit"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    AI Studio quota ↗
-                  </a>
-                  <button
-                    class="btn sm ghost"
-                    type="button"
-                    id="reviewResetAiUsageBtn"
-                  >
-                    Reset usage
-                  </button>
-                </div>
-                <p class="ai-key-hint">
-                  Gemini API keys do not expose live account quota remaining.
-                  Token and request counts below are tracked from responses in
-                  this browser (daily counts reset at midnight PT).
-                </p>
-              </div>
-            </div>
-
-            <button
-              class="btn ai-view-data-btn"
-              type="button"
-              id="reviewAiDataBtn"
-            >
-              View AI data
+      <!-- Gemini API Key, Model & Usage View -->
+      <section id="aiKeyView" class="ai-key-view hidden">
+        <div class="top detail-top">
+          <div class="detail-top-left">
+            <button class="btn" type="button" id="aiKeyBackBtn">← Back</button>
+          </div>
+          <div class="detail-top-actions">
+            <button class="btn sm primary" type="button" id="saveAiKeyBtn">
+              Save
             </button>
           </div>
+        </div>
+        <div class="ai-key-body">
+          <h1 class="sr-only">Gemini API key</h1>
+          <div class="card-group">
+            <div class="field-row col">
+              <label class="field-label" for="aiKeyInput">API key</label>
+              <div class="ai-key-input-row">
+                <input
+                  class="title-input ai-key-input"
+                  id="aiKeyInput"
+                  type="password"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="Paste your Google AI Studio key…"
+                />
+                <button
+                  class="btn sm"
+                  type="button"
+                  id="aiKeyToggleBtn"
+                  aria-pressed="false"
+                >
+                  Show
+                </button>
+              </div>
+              <p class="ai-key-hint">
+                Stored only in this browser&apos;s localStorage and excluded
+                from backup exports.
+              </p>
+            </div>
+            <div class="field-row col">
+              <div class="field-head-row">
+                <label class="field-label" for="aiModelSelect">Model</label>
+                <button
+                  class="btn sm ghost"
+                  type="button"
+                  id="aiModelRefreshBtn"
+                >
+                  Refresh
+                </button>
+              </div>
+              <select
+                class="ai-model-select"
+                id="aiModelSelect"
+                aria-label="Gemini model"
+              ></select>
+              <div class="ai-custom-model-row hidden" id="aiCustomModelRow">
+                <input
+                  class="title-input ai-key-input"
+                  id="aiCustomModelInput"
+                  type="text"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="Enter model ID (e.g. gemini-helium)"
+                  aria-label="Custom Gemini model ID"
+                />
+              </div>
+              <p class="ai-key-hint">
+                Used for Describe task/subtask, Review, and Ask.
+              </p>
+            </div>
+          </div>
+
+          <div class="card-group">
+            <div class="field-row col">
+              <span class="field-label">Usage &amp; quota</span>
+              <div class="ai-usage-summary" id="aiUsageSummary"></div>
+              <div class="ai-rpd-row">
+                <label class="field-label" for="aiRpdLimitInput"
+                  >Daily limit (RPD)</label
+                >
+                <input
+                  class="mori-param-input cat-limit-input"
+                  id="aiRpdLimitInput"
+                  type="number"
+                  inputmode="numeric"
+                  min="1"
+                  step="1"
+                  placeholder="Optional"
+                  aria-label="Optional daily request limit from AI Studio"
+                />
+              </div>
+              <div class="ai-usage-actions">
+                <a
+                  class="btn sm"
+                  href="https://aistudio.google.com/rate-limit"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  AI Studio quota ↗
+                </a>
+                <button
+                  class="btn sm ghost"
+                  type="button"
+                  id="resetAiUsageBtn"
+                >
+                  Reset usage
+                </button>
+              </div>
+              <p class="ai-key-hint">
+                Gemini API keys do not expose live account quota remaining.
+                Token and request counts below are tracked from responses in
+                this browser (daily counts reset at midnight PT).
+              </p>
+            </div>
+          </div>
+
+          <button
+            class="btn ai-view-data-btn"
+            type="button"
+            id="viewAiDataBtn"
+          >
+            View AI data
+          </button>
         </div>
       </section>
 
@@ -1894,138 +1876,6 @@
               ></textarea>
             </div>
           </div>
-        </div>
-        <div class="sheet-handle"></div>
-      </div>
-    </div>
-
-    <!-- Local Gemini API Key, Model & Usage Tray -->
-    <div class="sheet-backdrop hidden" id="aiKeySheet">
-      <div
-        class="sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Gemini API key"
-      >
-        <div class="sheet-head">
-          <button class="btn sm ghost" type="button" id="closeAiKeySheet">
-            Cancel
-          </button>
-          <button class="btn sm primary" type="button" id="saveAiKeyBtn">
-            Save
-          </button>
-        </div>
-        <div class="sheet-body">
-          <div class="card-group">
-            <div class="field-row col">
-              <label class="field-label" for="aiKeyInput">API key</label>
-              <div class="ai-key-input-row">
-                <input
-                  class="title-input ai-key-input"
-                  id="aiKeyInput"
-                  type="password"
-                  autocomplete="off"
-                  spellcheck="false"
-                  placeholder="Paste your Google AI Studio key…"
-                />
-                <button
-                  class="btn sm"
-                  type="button"
-                  id="aiKeyToggleBtn"
-                  aria-pressed="false"
-                >
-                  Show
-                </button>
-              </div>
-              <p class="ai-key-hint">
-                Stored only in this browser&apos;s localStorage and excluded from
-                backup exports.
-              </p>
-            </div>
-            <div class="field-row col">
-              <div class="field-head-row">
-                <label class="field-label" for="aiModelSelect">Model</label>
-                <button
-                  class="btn sm ghost"
-                  type="button"
-                  id="aiModelRefreshBtn"
-                >
-                  Refresh
-                </button>
-              </div>
-              <select
-                class="ai-model-select"
-                id="aiModelSelect"
-                aria-label="Gemini model"
-              ></select>
-              <div class="ai-custom-model-row hidden" id="aiCustomModelRow">
-                <input
-                  class="title-input ai-key-input"
-                  id="aiCustomModelInput"
-                  type="text"
-                  autocomplete="off"
-                  spellcheck="false"
-                  placeholder="Enter model ID (e.g. gemini-helium)"
-                  aria-label="Custom Gemini model ID"
-                />
-              </div>
-              <p class="ai-key-hint">
-                Used for Describe task/subtask, Review, and Ask.
-              </p>
-            </div>
-          </div>
-
-          <div class="card-group">
-            <div class="field-row col">
-              <span class="field-label">Usage &amp; quota</span>
-              <div class="ai-usage-summary" id="aiUsageSummary"></div>
-              <div class="ai-rpd-row">
-                <label class="field-label" for="aiRpdLimitInput"
-                  >Daily limit (RPD)</label
-                >
-                <input
-                  class="mori-param-input cat-limit-input"
-                  id="aiRpdLimitInput"
-                  type="number"
-                  inputmode="numeric"
-                  min="1"
-                  step="1"
-                  placeholder="Optional"
-                  aria-label="Optional daily request limit from AI Studio"
-                />
-              </div>
-              <div class="ai-usage-actions">
-                <a
-                  class="btn sm"
-                  href="https://aistudio.google.com/rate-limit"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  AI Studio quota ↗
-                </a>
-                <button
-                  class="btn sm ghost"
-                  type="button"
-                  id="resetAiUsageBtn"
-                >
-                  Reset usage
-                </button>
-              </div>
-              <p class="ai-key-hint">
-                Gemini API keys do not expose live account quota remaining.
-                Token and request counts below are tracked from responses in
-                this browser (daily counts reset at midnight PT).
-              </p>
-            </div>
-          </div>
-
-          <button
-            class="btn ai-view-data-btn"
-            type="button"
-            id="viewAiDataBtn"
-          >
-            View AI data
-          </button>
         </div>
         <div class="sheet-handle"></div>
       </div>

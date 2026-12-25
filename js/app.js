@@ -3,13 +3,16 @@
  * and exports detail-view helpers used across modules and tests.
  */
 
+import {
+  initAiSettingsView,
+  setAiSettingsReturnHash,
+} from "./aiSettings.js";
 import { initCardsView, refreshCardsView } from "./cards.js";
 import { initCountdownsView } from "./countdowns.js";
 import { initHabitTrackerView } from "./habits.js";
 import { initMementoView } from "./memento.js";
 import { renderArchivedCategoriesList, renderTaskList } from "./renderer.js";
-import { initReviewView } from "./review.js";
-import { initAiKeySheet } from "./sheets/aiKeySheet.js";
+import { initReviewView, refreshReviewView } from "./review.js";
 import { initCardSheet } from "./sheets/cardSheet.js";
 import { initCategoryManager } from "./sheets/categorySheet.js";
 import { initCountdownSheet } from "./sheets/countdownSheet.js";
@@ -51,6 +54,7 @@ import {
   isTaskDetailRoute,
   renderHomeTileOrder,
   syncAiKeyMenuBadge,
+  syncDataUsageUI,
   syncReorderUI,
 } from "./app/helpers.js";
 import {
@@ -63,15 +67,29 @@ import {
 
 /** Bootstrap the application once the DOM is ready. */
 export function startApp() {
+  const openAiSettingsFrom = (returnHash) => {
+    setAiSettingsReturnHash(returnHash);
+    navigate("#ai-key");
+  };
+
   loadState();
   syncReorderUI();
   renderHomeTileOrder();
   initViewportKeyboardHandler();
   initModalSheets();
-  initAiKeySheet();
+  initAiSettingsView({
+    onBack: (dest) => navigate(dest || ""),
+    onSettingsChanged: () => {
+      syncAiKeyMenuBadge();
+      syncDataUsageUI();
+      refreshReviewView();
+    },
+  });
   initDateTimePicker();
   initCategoryManager();
-  initTaskSheets(renderApp);
+  initTaskSheets(renderApp, {
+    onOpenAiSettings: () => openAiSettingsFrom(location.hash || "#todo"),
+  });
   initWorkspaceSheet(renderApp);
   initHabitSheet(renderApp);
   initCountdownSheet(renderApp);
@@ -85,6 +103,7 @@ export function startApp() {
   initStatsView();
   initReviewView({
     onBackHome: () => navigate(""),
+    onOpenAiSettings: () => openAiSettingsFrom("#review"),
     onEditAndAddIdea: ({ title, description, targetScope, onIdeaAdded }) => {
       const useWorkspace =
         Boolean(targetScope) &&
@@ -107,7 +126,6 @@ export function startApp() {
       });
     },
     onDataChanged: renderApp,
-    onSettingsChanged: syncAiKeyMenuBadge,
   });
   initCardsView({
     onNavigate: navigate,

@@ -439,6 +439,7 @@ test("all top-level view sections start hidden and .app avoids redundant bottom 
     "mementoView",
     "statsView",
     "reviewView",
+    "aiKeyView",
     "cardsView",
     "cardHistoryView",
   ]) {

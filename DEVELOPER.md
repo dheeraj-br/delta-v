@@ -49,10 +49,11 @@
 - Single lazily shared `<div class="drop-indicator">` positioned with viewport coordinates.
 - Supports vertical reordering (`categories`, `tasks`, `subtasks`, `workspaces`, `habits`, `countdowns`), cross-category task drops, task-to-subtask demotion, subtask-to-task promotion, and 2D pointer/keyboard reordering (`ArrowUp` / `ArrowDown` across grid rows; `ArrowLeft` / `ArrowRight` linearly) on `#homeTilesGrid`.
 
-### Gemini AI Integration (`js/ai.js`, `js/review.js`, `js/sheets/aiKeySheet.js`)
+### Gemini AI Integration (`js/ai.js`, `js/aiSettings.js`, `js/review.js`)
 
 - **Endpoints**: `POST https://generativelanguage.googleapis.com/v1/interactions` (`store: false`, JSON schema structured outputs) for `Describe`, `Review`, and `Ask`; `GET https://generativelanguage.googleapis.com/v1/models` for live model catalog refresh.
-- **Model Selection & Tiers**: Curated models in `GEMINI_MODEL_OPTIONS` list **Free tier** models first (`gemini-helium` default, `gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, `gemma-4-31b-it`, `gemma-4-26b-a4b-it`) and clearly label **Paid tier** models (`gemini-4-neon`, `gemini-4-carbon`, `gemini-3.1-pro-preview` with `[Paid tier]`). `renderModelSelector()` groups models under `<optgroup label="Free tier">` and `<optgroup label="Paid tier">`, keeping paid options selectable alongside custom model IDs.
+- **Model Selection & Tiers**: Curated models in `GEMINI_MODEL_OPTIONS` list **Free tier** models first (`gemini-helium` default, `gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, `gemma-4-31b-it`, `gemma-4-26b-a4b-it`) and clearly label **Paid tier** models (`gemini-4-neon`, `gemini-4-carbon`, `gemini-3.1-pro-preview` with `[Paid tier]`). `renderModelSelector()` in `js/aiSettings.js` groups models under `<optgroup label="Free tier">` and `<optgroup label="Paid tier">`, keeping paid options selectable alongside custom model IDs.
+- **Review & Settings Views**: `#reviewView` contains only **Ask** and **Review** screens, while `#aiKeyView` (`#ai-key`) hosts API key, model, quota/usage, and AI context data preview controls.
 - **Model Filtering**: `fetchAvailableGeminiModels()` excludes embedding/non-`generateContent` entries, `-image` models, and deprecated legacy generations (`1.0`, `1.5`, `2.0`, `2.5`, `gemini-4-argon`).
 
 ---
@@ -75,7 +76,8 @@
 | `"#countdowns"` | `#countdownsView` | Countdown & elapsed event timers |
 | `"#memento-mori"` | `#mementoView` | Live life/year/month/week/day progress |
 | `"#stats"` | `#statsView` | Daily, weekly & monthly stats |
-| `"#review"` | `#reviewView` | Ask / Weekly AI Review / Model settings |
+| `"#review"` | `#reviewView` | Ask / Weekly AI Review |
+| `"#ai-key"` | `#aiKeyView` | Gemini API key, model, usage & AI data preview |
 | `"#cards"` / `"#cards-focus=<id>"` / `"#card-history=<id>"` | `#cardsView` / `#cardHistoryView` | Routine Cards overview / focus / history |
 
 Legacy `#workspace=<id>` and `#ws-stats=<id>` hashes redirect transparently to `#ws=<id>`.
@@ -126,5 +128,5 @@ Legacy `#workspace=<id>` and `#ws-stats=<id>` hashes redirect transparently to `
 ## Service Worker & Caching
 
 - `script.js` registers `./sw.js` with `updateViaCache: "none"` and reloads open tabs on `controllerchange` only when replacing a previously active controller.
-- `sw.js` (`CACHE_NAME = "delta-v-44"`) precaches every HTML/CSS/JS/WOFF2/manifest/icon asset on `install`, prunes stale caches on `activate`, and serves same-origin `GET` requests network-first with cache fallback when offline.
+- `sw.js` (`CACHE_NAME = "delta-v-45"`) precaches every HTML/CSS/JS/WOFF2/manifest/icon asset on `install`, prunes stale caches on `activate`, and serves same-origin `GET` requests network-first with cache fallback when offline.
 - `tests/sw.test.js` automatically fails if any workspace runtime asset (`.html`, `.css`, `.js`, `.webmanifest`, `.woff2`) is missing from `ASSETS`.

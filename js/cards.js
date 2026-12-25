@@ -136,9 +136,7 @@ function renderCardHistory(anchor = new Date()) {
     callbacks.onNavigate("#cards");
     return;
   }
-  const heading = $("cardHistoryHeading");
   const container = $("cardHistoryContainer");
-  if (heading) heading.textContent = card.title;
   if (container) container.innerHTML = renderCardHistoryTrackerHTML(card, anchor);
 }
 

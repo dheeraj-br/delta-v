@@ -4,6 +4,11 @@
  */
 
 import {
+  activateAiSettingsView,
+  deactivateAiSettingsView,
+  refreshAiSettingsView,
+} from "../aiSettings.js";
+import {
   activateCardHistoryView,
   activateCardsFocusView,
   activateCardsOverviewView,
@@ -191,6 +196,7 @@ const VIEW_IDS = [
   "mementoView",
   "statsView",
   "reviewView",
+  "aiKeyView",
   "cardsView",
   "cardHistoryView",
 ];
@@ -225,6 +231,7 @@ export function renderApp() {
   refreshMementoView();
   refreshStatsView();
   refreshReviewView();
+  refreshAiSettingsView();
   refreshCardsView();
   refreshTaskForm();
   refreshCategoryManager();
@@ -352,6 +359,7 @@ export function syncRoute() {
     syncHomeReorderUI();
   }
   if (hash !== "#review") deactivateReviewView();
+  if (hash !== "#ai-key") deactivateAiSettingsView();
   if (!hash.startsWith("#cards") && !hash.startsWith("#card-history=")) {
     deactivateCardsView();
   }
@@ -359,6 +367,12 @@ export function syncRoute() {
   if (hash === "#review") {
     enterMainRoute({ type: "review" }, "reviewView");
     activateReviewView();
+    return;
+  }
+
+  if (hash === "#ai-key") {
+    enterMainRoute({ type: "ai-key" }, "aiKeyView");
+    activateAiSettingsView();
     return;
   }
 

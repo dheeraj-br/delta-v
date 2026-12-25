@@ -429,11 +429,12 @@ test("cardsView lifecycle handles overview progress, focus mode navigation/toggl
     assert.equal(elements.get("cardsDoneBtn").classList.contains("is-completed"), true);
     assert.ok(changedCalls >= 1);
 
-    // Selecting History from focus actions navigates to #card-history=<cardId> and renders read-only Monthly/Weekly grid.
+    // Card History preserves static "History" heading without displaying the card's title.
     elements.get("cardActionHistoryBtn").dispatch("click");
     assert.equal(navigated.at(-1), `#card-history=${c1.id}`);
     assert.equal(activateCardHistoryView(c1.id), true);
-    assert.equal(elements.get("cardHistoryHeading").textContent, "Card One");
+    assert.notEqual(elements.get("cardHistoryHeading").textContent, "Card One");
+    assert.doesNotMatch(elements.get("cardHistoryContainer").innerHTML, /Card One/);
     assert.match(elements.get("cardHistoryContainer").innerHTML, /1 done/);
     assert.doesNotMatch(elements.get("cardHistoryContainer").innerHTML, /<button\b/i);
     elements.get("cardHistoryBackBtn").dispatch("click");

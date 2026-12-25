@@ -1,8 +1,7 @@
 /**
- * Weekly AI Review view (`#reviewView`) with three dedicated header screens:
+ * Weekly AI Review view (`#reviewView`) with two dedicated header screens:
  * - Ask: Google-Search-style prompt bar with paragraph reply below
  * - Review: 7-day Review feedback + Next plan ideas (`+ Add` / `Edit & Add`)
- * - Model: Inline Gemini API key, model selector, and local usage/quota view
  */
 
 import {
@@ -16,7 +15,6 @@ import {
   saveCachedReviewQuery,
   saveCachedWeeklyReview,
 } from "./ai.js";
-import { createReviewModelSettingsController } from "./sheets/aiKeySheet.js";
 import { toast } from "./sheets/modalSheets.js";
 import {
   createTaskInScope,
@@ -27,7 +25,6 @@ import { $, esc } from "./utils.js";
 const REVIEW_TABS = Object.freeze({
   ask: { btnId: "reviewAskTabBtn", panelId: "reviewAskPanel" },
   review: { btnId: "reviewTabBtn", panelId: "reviewReviewPanel" },
-  model: { btnId: "reviewModelTabBtn", panelId: "reviewModelPanel" },
 });
 
 let initialized = false;
@@ -44,13 +41,12 @@ let lastReviewError = "";
 let lastQueryError = "";
 let cachedReview = null;
 let cachedQuery = null;
-let modelSettings = null;
 
 let callbacks = {
   onBackHome: () => {},
+  onOpenAiSettings: () => {},
   onEditAndAddIdea: () => {},
   onDataChanged: () => {},
-  onSettingsChanged: () => {},
 };
 
 /** Format a `YYYY-MM-DD` date string into a compact label (e.g. `"Dec 25"`). */
@@ -221,7 +217,7 @@ export function buildAskResultHTML(
     return `<p class="review-ask-error">${esc(error)}</p>
     ${
       !hasKey
-        ? '<div class="review-state-actions"><button class="btn sm primary" type="button" data-review-ui="model">Open Model</button></div>'
+        ? '<div class="review-state-actions"><button class="btn sm primary" type="button" data-review-ui="key">Open Gemini API key</button></div>'
         : ""
     }`;
   }
@@ -458,11 +454,6 @@ function renderReview() {
     planEl.innerHTML = planHtml;
     planEl.classList.toggle("hidden", !planHtml);
   }
-
-  // Model screen usage counters stay aligned after AI runs
-  if (activeTab === "model") {
-    modelSettings?.refreshUsage();
-  }
 }
 
 /** Cancel any active Gemini review fetch cleanly. */
@@ -490,7 +481,7 @@ async function triggerReviewRun() {
   if (isGeneratingReview) return;
   if (!hasGeminiApiKey()) {
     toast("Add your Gemini API key first");
-    setActiveTab("model", { focus: true });
+    callbacks.onOpenAiSettings();
     return;
   }
 
@@ -511,7 +502,6 @@ async function triggerReviewRun() {
     if (reqSeq !== reviewRequestSeq) return;
     cachedReview = review;
     saveCachedWeeklyReview(review);
-    callbacks.onSettingsChanged();
     toast("Review ready");
   } catch (err) {
     if (err?.name === "AbortError" || reqSeq !== reviewRequestSeq) return;
@@ -520,7 +510,6 @@ async function triggerReviewRun() {
     if (reqSeq === reviewRequestSeq) {
       reviewAbortController = null;
       isGeneratingReview = false;
-      modelSettings?.refreshUsage();
       renderReview();
     }
   }
@@ -538,7 +527,7 @@ function submitAskQuery() {
   }
   if (!hasGeminiApiKey()) {
     lastQueryError =
-      "Connect your Gemini API key in Model to ask about your tasks.";
+      "Connect your Gemini API key to ask about your tasks.";
     renderReview();
     return;
   }
@@ -565,7 +554,6 @@ async function runTaskQuery(question) {
     if (reqSeq !== queryRequestSeq) return;
     cachedQuery = queryResult;
     saveCachedReviewQuery(queryResult);
-    callbacks.onSettingsChanged();
   } catch (err) {
     if (err?.name === "AbortError" || reqSeq !== queryRequestSeq) return;
     lastQueryError = err?.message || "Could not answer question";
@@ -573,7 +561,6 @@ async function runTaskQuery(question) {
     if (reqSeq === queryRequestSeq) {
       queryAbortController = null;
       isRunningQuery = false;
-      modelSettings?.refreshUsage();
       renderReview();
     }
   }
@@ -582,28 +569,17 @@ async function runTaskQuery(question) {
 /** Initialize `#reviewView` listeners once at startup. */
 export function initReviewView({
   onBackHome = () => {},
+  onOpenAiSettings = () => {},
   onEditAndAddIdea = () => {},
   onDataChanged = () => {},
-  onSettingsChanged = () => {},
 } = {}) {
   if (initialized) return;
   initialized = true;
-  callbacks = { onBackHome, onEditAndAddIdea, onDataChanged, onSettingsChanged };
-
-  modelSettings = createReviewModelSettingsController({
-    onSettingsChanged: () => {
-      lastReviewError = "";
-      lastQueryError = "";
-      callbacks.onSettingsChanged();
-      renderReview();
-    },
-  });
-  modelSettings.bind();
+  callbacks = { onBackHome, onOpenAiSettings, onEditAndAddIdea, onDataChanged };
 
   $("reviewBackBtn")?.addEventListener("click", () => {
     cancelReviewRequest();
     cancelQueryRequest();
-    modelSettings?.abortModelFetch();
     callbacks.onBackHome();
   });
 
@@ -649,7 +625,7 @@ export function initReviewView({
       } else if (action === "query" || action === "ask") {
         setActiveTab("ask", { focus: true });
       } else if (action === "key" || action === "model") {
-        setActiveTab("model", { focus: true });
+        callbacks.onOpenAiSettings();
       } else if (action === "clear-query") {
         cancelQueryRequest();
         cachedQuery = null;
@@ -719,7 +695,6 @@ export function activateReviewView() {
   if (inputEl) {
     inputEl.value = cachedQuery?.question || "";
   }
-  modelSettings?.sync();
   renderReview();
 }
 
@@ -729,7 +704,6 @@ export function deactivateReviewView() {
   isSnapshotOpen = false;
   cancelReviewRequest();
   cancelQueryRequest();
-  modelSettings?.abortModelFetch();
 }
 
 /** Refresh `#reviewView` if currently visible (e.g., after adding a task or storage sync). */
@@ -737,6 +711,5 @@ export function refreshReviewView() {
   if (!isActive) return;
   cachedReview = loadCachedWeeklyReview();
   cachedQuery = loadCachedReviewQuery();
-  modelSettings?.sync();
   renderReview();
 }

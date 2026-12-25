@@ -9,7 +9,7 @@ An offline-first, pure OLED mobile-frame Progressive Web App (PWA) for organizin
 - **To-do List & Segregated Workspaces**: Categories (including duplicate category names resolved by ID, WIP limits, custom colors, and archiving), tasks & subtasks (`to-do` → `doing` → `done` → `wont-do`), due countdowns, collapsible descriptions, drag-and-drop / keyboard reordering, and nested comment/reply threads.
 - **Habit Chains & Routine Cards**: Interactive monthly/weekly habit chain grids (`done` / `skipped` / `wont`), daily reset routine cards with distraction-free Focus Mode, and per-card completion history calendars.
 - **Statistics, Countdowns & Memento Mori**: Daily/weekly/monthly charts over active & archived tasks, live countdown timers, and configurable life-scale progress bars.
-- **BYOK Gemini AI (`Review`, `Ask`, `Describe`)**: Bring your own Gemini API key stored strictly locally in your browser (excluded from JSON backups). Lists curated **Free tier** models first (default `gemini-helium`) and clearly marks **Paid tier** models (`[Paid tier]`) so you can choose either.
+- **BYOK Gemini AI (`Review`, `Ask`, `Describe`, `#ai-key`)**: Dedicated Gemini API key, model & usage screen with Free-tier models first (default `gemini-helium`), Paid-tier models marked `[Paid tier]` and selectable, live `Refresh`, daily RPD quota estimator, and AI data preview; stored strictly locally in your browser (excluded from JSON backups).
 
 ## Project Structure
 
@@ -23,6 +23,7 @@ An offline-first, pure OLED mobile-frame Progressive Web App (PWA) for organizin
 │   ├── sheets/           # Slide-down tray/modal controllers
 │   ├── store/            # State persistence split: state, categories, tasks, workspaces, trackers, backup, reviewSnapshot
 │   ├── ai.js             # Gemini v1 Interactions client, model catalog & tier sorting, usage tracker
+│   ├── aiSettings.js     # Dedicated Gemini API key, model selector & quota screen controller
 │   ├── app.js            # App bootstrap and detail-view re-exports
 │   ├── cards.js          # Routine Cards overview, focus mode & history
 │   ├── constants.js      # Storage keys, limits, Gemini model lists, icons
@@ -31,7 +32,7 @@ An offline-first, pure OLED mobile-frame Progressive Web App (PWA) for organizin
 │   ├── habits.js         # Habit chain math & calendar grid renderer
 │   ├── memento.js        # Memento mori life/year/month/week/day progress bars
 │   ├── renderer.js       # List, archived category, workspace & habit HTML builders
-│   ├── review.js         # Review, Ask & inline Model settings UI
+│   ├── review.js         # Two-tab Ask & Weekly AI Review UI
 │   ├── stats.js          # SVG daily/weekly/monthly statistics renderer
 │   ├── store.js          # Public store API barrel
 │   └── utils.js          # Pure utilities (escaping, normalization, dates, validation, motion)

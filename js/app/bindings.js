@@ -3,6 +3,7 @@
  * workspaces, habit chains, and countdown views.
  */
 
+import { setAiSettingsReturnHash } from "../aiSettings.js";
 import { refreshCountdownsView } from "../countdowns.js";
 import {
   initCountdownDragManager,
@@ -17,8 +18,6 @@ import {
   renderTaskList,
   renderWorkspaceList,
 } from "../renderer.js";
-import { refreshReviewView } from "../review.js";
-import { openGeminiApiKeySheet } from "../sheets/aiKeySheet.js";
 import { openCategoryManager } from "../sheets/categorySheet.js";
 import {
   openAddCountdownSheet,
@@ -175,13 +174,8 @@ export function bindMenus() {
 
   $("menuAiKeyBtn")?.addEventListener("click", () => {
     if (isHomeReorderMode()) return;
-    openGeminiApiKeySheet({
-      onSaved: () => {
-        syncAiKeyMenuBadge();
-        syncDataUsageUI();
-        refreshReviewView();
-      },
-    });
+    setAiSettingsReturnHash("");
+    navigate("#ai-key");
   });
 
   $("statsBackBtn").addEventListener("click", () => {

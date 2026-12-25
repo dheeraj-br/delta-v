@@ -53,10 +53,11 @@ import {
   initReviewView,
 } from "../js/review.js";
 import {
+  activateAiSettingsView,
   buildAiUsageSummaryHTML,
-  initAiKeySheet,
-  openGeminiApiKeySheet,
-} from "../js/sheets/aiKeySheet.js";
+  initAiSettingsView,
+  setAiSettingsReturnHash,
+} from "../js/aiSettings.js";
 import { initModalSheets } from "../js/sheets/modalSheets.js";
 import {
   initTaskSheets,
@@ -689,7 +690,7 @@ test("single model selection, Pacific-day usage tracking, RPD remaining calculat
   assert.ok(getAiUsageStats().lastRateLimitAt != null);
 });
 
-test("index.html and review HTML builders expose 3-screen Review view (Ask/Review/Model), Describe button, API key sheet, and XSS escaping", () => {
+test("index.html and review HTML builders expose 2-tab Review view (Ask/Review), full-screen #aiKeyView, Describe button, and XSS escaping", () => {
   const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
   for (const id of [
     "reviewView",
@@ -697,7 +698,6 @@ test("index.html and review HTML builders expose 3-screen Review view (Ask/Revie
     "reviewInfoBtn",
     "reviewAskTabBtn",
     "reviewTabBtn",
-    "reviewModelTabBtn",
     "reviewSnapshotCard",
     "reviewAskPanel",
     "reviewAskForm",
@@ -708,23 +708,12 @@ test("index.html and review HTML builders expose 3-screen Review view (Ask/Revie
     "reviewReviewPanel",
     "reviewFeedbackCard",
     "reviewPlanSection",
-    "reviewModelPanel",
-    "reviewAiSaveBtn",
-    "reviewAiKeyInput",
-    "reviewAiKeyToggleBtn",
-    "reviewAiModelSelect",
-    "reviewAiModelRefreshBtn",
-    "reviewAiCustomModelRow",
-    "reviewAiCustomModelInput",
-    "reviewAiUsageSummary",
-    "reviewAiRpdLimitInput",
-    "reviewResetAiUsageBtn",
-    "reviewAiDataBtn",
+    "aiKeyView",
+    "aiKeyBackBtn",
     "menuReviewBtn",
     "menuAiKeyBtn",
     "menuAiKeyStatus",
     "itemFormDescribeBtn",
-    "aiKeySheet",
     "aiKeyInput",
     "aiKeyToggleBtn",
     "aiModelSelect",
@@ -745,30 +734,36 @@ test("index.html and review HTML builders expose 3-screen Review view (Ask/Revie
     assert.ok(html.includes(`id="${id}"`), `Expected #${id} in index.html`);
   }
 
-  // Verify Ask, Review, and Model buttons appear in that order in #reviewView header
+  for (const removedId of [
+    "reviewModelTabBtn",
+    "reviewModelPanel",
+    "aiKeySheet",
+    "closeAiKeySheet",
+  ]) {
+    assert.equal(html.includes(`id="${removedId}"`), false, `Unexpected #${removedId} in index.html`);
+  }
+
+  // Verify only Ask and Review buttons appear in #reviewView header
   const askTabIdx = html.indexOf('id="reviewAskTabBtn"');
   const reviewTabIdx = html.indexOf('id="reviewTabBtn"');
-  const modelTabIdx = html.indexOf('id="reviewModelTabBtn"');
-  assert.ok(askTabIdx > 0 && askTabIdx < reviewTabIdx && reviewTabIdx < modelTabIdx);
+  assert.ok(askTabIdx > 0 && askTabIdx < reviewTabIdx);
 
-  // Verify Ask search bar uses exact placeholder and lives in its own panel separate from Review & Model
+  // Verify Ask search bar uses exact placeholder and lives in its own panel separate from Review
   assert.match(html, /id="reviewAskInput"[\s\S]*?placeholder="ask about your tasks"/);
   const askPanelIdx = html.indexOf('id="reviewAskPanel"');
   const reviewPanelIdx = html.indexOf('id="reviewReviewPanel"');
-  const modelPanelIdx = html.indexOf('id="reviewModelPanel"');
-  assert.ok(askPanelIdx > 0 && askPanelIdx < reviewPanelIdx && reviewPanelIdx < modelPanelIdx);
+  const aiKeyViewIdx = html.indexOf('id="aiKeyView"');
+  assert.ok(askPanelIdx > 0 && askPanelIdx < reviewPanelIdx && reviewPanelIdx < aiKeyViewIdx);
   const feedbackIdx = html.indexOf('id="reviewFeedbackCard"');
   const planIdx = html.indexOf('id="reviewPlanSection"');
-  assert.ok(feedbackIdx > reviewPanelIdx && feedbackIdx < planIdx && planIdx < modelPanelIdx);
+  assert.ok(feedbackIdx > reviewPanelIdx && feedbackIdx < planIdx && planIdx < aiKeyViewIdx);
 
-  // Verify Gemini API key screen headers remove title text and CSS aligns font size/color
-  const modelHeadEnd = html.indexOf('class="card-group"', modelPanelIdx);
-  const modelHeadHtml = html.slice(modelPanelIdx, modelHeadEnd);
-  assert.doesNotMatch(modelHeadHtml, /Gemini API key/);
-  const aiSheetStart = html.indexOf('id="aiKeySheet"');
-  const aiSheetBody = html.indexOf('class="sheet-body"', aiSheetStart);
-  const aiSheetHeadHtml = html.slice(aiSheetStart, aiSheetBody);
-  assert.doesNotMatch(aiSheetHeadHtml, /<span[^>]*class="sheet-title"/);
+  // Verify #aiKeyView uses top bar with Back & Save (no visible header title) and Model-style card groups
+  const aiKeyBodyIdx = html.indexOf('class="ai-key-body"', aiKeyViewIdx);
+  const aiKeyHeadHtml = html.slice(aiKeyViewIdx, aiKeyBodyIdx);
+  assert.doesNotMatch(aiKeyHeadHtml, /<h1[^>]*class="view-top-title"/);
+  assert.ok(aiKeyHeadHtml.includes('id="aiKeyBackBtn"'));
+  assert.ok(aiKeyHeadHtml.includes('id="saveAiKeyBtn"'));
 
   const css = ["tokens.css", "base.css", "shell.css", "lists.css", "views.css", "sheets.css"]
     .map((file) => fs.readFileSync(path.join(rootDir, "css", file), "utf8"))
@@ -823,11 +818,11 @@ test("index.html and review HTML builders expose 3-screen Review view (Ask/Revie
   assert.match(askHtml, /data-review-ui="clear-query"/);
 
   const askMissingKeyHtml = buildAskResultHTML(null, {
-    error: "Connect your Gemini API key in Model to ask about your tasks.",
+    error: "Connect your Gemini API key to ask about your tasks.",
     hasKey: false,
   });
-  assert.match(askMissingKeyHtml, /Open Model/);
-  assert.match(askMissingKeyHtml, /data-review-ui="model"/);
+  assert.match(askMissingKeyHtml, /Open Gemini API key/);
+  assert.match(askMissingKeyHtml, /data-review-ui="key"/);
 
   const formStart = html.indexOf('id="itemFormSheet"');
   const formBodyStart = html.indexOf('class="sheet-body"', formStart);
@@ -894,7 +889,7 @@ test("index.html and review HTML builders expose 3-screen Review view (Ask/Revie
   assert.ok(DESC_MAX === 1000 && NAME_MAX === 150);
 });
 
-test("taskSheet shows subtle Describe button in add modes, fills title & description without altering category, and aiKeySheet saves/toggles/removes keys", async () => {
+test("taskSheet shows subtle Describe button in add modes, fills title & description without altering category, and aiSettingsView saves/toggles/removes keys", async () => {
   globalThis.localStorage = createMemoryStorage();
   setActiveWorkspace(null);
   loadState();
@@ -957,8 +952,6 @@ test("taskSheet shows subtle Describe button in add modes, fills title & descrip
   itemFormSheet.classList.add("hidden");
   const textPopoutSheet = makeEl();
   textPopoutSheet.classList.add("hidden");
-  const aiKeySheet = makeEl();
-  aiKeySheet.classList.add("hidden");
   const confirmSheet = makeEl();
   confirmSheet.classList.add("hidden");
 
@@ -992,8 +985,7 @@ test("taskSheet shows subtle Describe button in add modes, fills title & descrip
     ["confirmOkBtn", makeEl()],
     ["confirmCancelBtn", makeEl()],
     ["confirmMsg", makeEl()],
-    ["aiKeySheet", aiKeySheet],
-    ["closeAiKeySheet", makeEl()],
+    ["aiKeyBackBtn", makeEl()],
     ["saveAiKeyBtn", makeEl()],
     ["viewAiDataBtn", makeEl()],
     ["aiDataPreviewSheet", makeEl()],
@@ -1048,18 +1040,37 @@ test("taskSheet shows subtle Describe button in add modes, fills title & descrip
   });
 
   try {
+    let returnedTo = null;
+    let openAiSettingsCount = 0;
+    let settingsChangedCount = 0;
     initModalSheets();
-    initAiKeySheet();
-    initTaskSheets(() => {});
+    initAiSettingsView({
+      onBack: (dest) => {
+        returnedTo = dest;
+      },
+      onSettingsChanged: () => {
+        settingsChangedCount += 1;
+      },
+    });
+    initTaskSheets(() => {}, {
+      onOpenAiSettings: () => {
+        openAiSettingsCount += 1;
+        setAiSettingsReturnHash("#todo");
+        activateAiSettingsView();
+      },
+    });
 
-    // 1. Key sheet groups Free-tier and Paid-tier models clearly, reveals, and allows selecting Paid tier
-    openGeminiApiKeySheet();
+    // 1. Describe without key closes form and opens #aiKeyView; saving Free/Paid model stays on view until Back
+    openAddTaskSheet({ categoryId: customCat.id });
+    elements.get("itemFormDescribeBtn").click();
+    assert.equal(openAiSettingsCount, 1);
+    assert.equal(itemFormSheet.classList.contains("hidden"), true);
+
     const modelHtml = elements.get("aiModelSelect").innerHTML;
     const freeGroupIdx = modelHtml.indexOf('<optgroup label="Free tier">');
     const paidGroupIdx = modelHtml.indexOf('<optgroup label="Paid tier">');
     assert.ok(freeGroupIdx !== -1 && paidGroupIdx > freeGroupIdx);
     assert.match(modelHtml, /\[Paid tier\]/);
-    assert.equal(aiKeySheet.classList.contains("hidden"), false);
     assert.equal(elements.get("aiKeyInput").type, "password");
     elements.get("aiKeyToggleBtn").click();
     assert.equal(elements.get("aiKeyInput").type, "text");
@@ -1070,6 +1081,10 @@ test("taskSheet shows subtle Describe button in add modes, fills title & descrip
     assert.equal(getGeminiApiKey(), "AIza-local-browser-key");
     assert.equal(getSelectedGeminiModel(), "gemini-4-carbon");
     assert.equal(getDailyRequestLimit(), 100);
+    assert.equal(settingsChangedCount, 1);
+
+    elements.get("aiKeyBackBtn").click();
+    assert.equal(returnedTo, "#todo");
 
     // 2. Add task mode shows Describe button and hides static "New task" title
     openAddTaskSheet({ categoryId: customCat.id });
@@ -1109,9 +1124,9 @@ test("taskSheet shows subtle Describe button in add modes, fills title & descrip
     assert.equal(elements.get("itemFormSheetTitle").classList.contains("hidden"), true);
     assert.match(elements.get("itemFormDescribeBtn").innerHTML, /Describe subtask/);
 
-    // 5. View AI data popup & clearing key via empty Save on aiKeySheet
+    // 5. View AI data popup & clearing key via empty Save on #aiKeyView
     elements.get("aiDataPreviewSheet").classList.add("hidden");
-    openGeminiApiKeySheet();
+    activateAiSettingsView();
     elements.get("viewAiDataBtn").click();
     assert.equal(elements.get("aiDataPreviewSheet").classList.contains("hidden"), false);
     assert.match(elements.get("aiDataPreviewMeta").textContent, /KB sent/);
@@ -1131,7 +1146,7 @@ test("taskSheet shows subtle Describe button in add modes, fills title & descrip
   }
 });
 
-test("reviewView separates Ask, Review, and Model screens, supports search replies in paragraphs, repeated Review runs, + Add / Edit & Add, and inline Model settings", async () => {
+test("reviewView separates Ask and Review screens, supports search replies in paragraphs, repeated Review runs, and + Add / Edit & Add", async () => {
   globalThis.localStorage = createMemoryStorage();
   setActiveWorkspace(null);
   loadState();
@@ -1203,7 +1218,6 @@ test("reviewView separates Ask, Review, and Model screens, supports search repli
   const reviewInfoBtn = makeEl();
   const reviewAskTabBtn = makeEl();
   const reviewTabBtn = makeEl();
-  const reviewModelTabBtn = makeEl();
   const reviewBody = makeEl();
   const reviewSnapshotCard = makeEl();
   reviewSnapshotCard.classList.add("hidden");
@@ -1222,31 +1236,11 @@ test("reviewView separates Ask, Review, and Model screens, supports search repli
   const reviewFeedbackCard = makeEl();
   const reviewPlanSection = makeEl();
 
-  const reviewModelPanel = makeEl();
-  reviewModelPanel.classList.add("hidden");
-  const reviewAiSaveBtn = makeEl();
-  const reviewAiKeyInput = makeEl();
-  const reviewAiKeyToggleBtn = makeEl();
-  const reviewAiModelSelect = makeEl();
-  const reviewAiModelRefreshBtn = makeEl();
-  const reviewAiCustomModelRow = makeEl();
-  const reviewAiCustomModelInput = makeEl();
-  const reviewAiUsageSummary = makeEl();
-  const reviewAiRpdLimitInput = makeEl();
-  const reviewResetAiUsageBtn = makeEl();
-  const reviewAiDataBtn = makeEl();
-  const aiDataPreviewSheet = makeEl();
-  aiDataPreviewSheet.classList.add("hidden");
-  const aiDataPreviewMeta = makeEl();
-  const aiDataPreviewPre = makeEl();
-  const toastEl = makeEl();
-
   const elements = new Map([
     ["reviewBackBtn", reviewBackBtn],
     ["reviewInfoBtn", reviewInfoBtn],
     ["reviewAskTabBtn", reviewAskTabBtn],
     ["reviewTabBtn", reviewTabBtn],
-    ["reviewModelTabBtn", reviewModelTabBtn],
     ["reviewBody", reviewBody],
     ["reviewSnapshotCard", reviewSnapshotCard],
     ["reviewAskPanel", reviewAskPanel],
@@ -1258,24 +1252,7 @@ test("reviewView separates Ask, Review, and Model screens, supports search repli
     ["reviewReviewPanel", reviewReviewPanel],
     ["reviewFeedbackCard", reviewFeedbackCard],
     ["reviewPlanSection", reviewPlanSection],
-    ["reviewModelPanel", reviewModelPanel],
-    ["reviewAiSaveBtn", reviewAiSaveBtn],
-    ["reviewAiKeyInput", reviewAiKeyInput],
-    ["reviewAiKeyToggleBtn", reviewAiKeyToggleBtn],
-    ["reviewAiModelSelect", reviewAiModelSelect],
-    ["reviewAiModelRefreshBtn", reviewAiModelRefreshBtn],
-    ["reviewAiCustomModelRow", reviewAiCustomModelRow],
-    ["reviewAiCustomModelInput", reviewAiCustomModelInput],
-    ["reviewAiUsageSummary", reviewAiUsageSummary],
-    ["reviewAiRpdLimitInput", reviewAiRpdLimitInput],
-    ["reviewResetAiUsageBtn", reviewResetAiUsageBtn],
-    ["reviewAiDataBtn", reviewAiDataBtn],
-    ["aiDataPreviewSheet", aiDataPreviewSheet],
-    ["closeAiDataPreviewSheet", makeEl()],
-    ["copyAiDataPreviewBtn", makeEl()],
-    ["aiDataPreviewMeta", aiDataPreviewMeta],
-    ["aiDataPreviewPre", aiDataPreviewPre],
-    ["toast", toastEl],
+    ["toast", makeEl()],
   ]);
 
   const prevDoc = globalThis.document;
@@ -1359,27 +1336,26 @@ test("reviewView separates Ask, Review, and Model screens, supports search repli
 
   let dataChangedCount = 0;
   let editPayload = null;
-  let settingsChangedCount = 0;
+  let openAiSettingsCount = 0;
   try {
     initReviewView({
       onBackHome: () => {},
+      onOpenAiSettings: () => {
+        openAiSettingsCount += 1;
+      },
       onEditAndAddIdea: (payload) => {
         editPayload = payload;
       },
       onDataChanged: () => {
         dataChangedCount += 1;
       },
-      onSettingsChanged: () => {
-        settingsChangedCount += 1;
-      },
     });
     activateReviewView();
 
-    // Default screen is Review; Ask and Model panels start hidden
+    // Default screen is Review; Ask panel starts hidden
     assert.equal(reviewTabBtn.classList.contains("is-active"), true);
     assert.equal(reviewReviewPanel.classList.contains("hidden"), false);
     assert.equal(reviewAskPanel.classList.contains("hidden"), true);
-    assert.equal(reviewModelPanel.classList.contains("hidden"), true);
     assert.match(reviewFeedbackCard.innerHTML, /Run review/);
 
     // Last 7 days snapshot toggles via header info icon
@@ -1392,7 +1368,7 @@ test("reviewView separates Ask, Review, and Model screens, supports search repli
     reviewInfoBtn.dispatchClick();
     assert.equal(reviewSnapshotCard.classList.contains("hidden"), true);
 
-    // 1. Pressing Ask opens a screen with just the empty search bar; Review & Model are hidden
+    // 1. Pressing Ask opens a screen with just the empty search bar; Review is hidden
     reviewAskTabBtn.dispatchClick();
     assert.equal(reviewAskTabBtn.classList.contains("is-active"), true);
     assert.equal(reviewTabBtn.classList.contains("is-active"), false);
@@ -1400,7 +1376,6 @@ test("reviewView separates Ask, Review, and Model screens, supports search repli
     assert.equal(reviewAskPanel.classList.contains("is-empty"), true);
     assert.equal(reviewAskResult.classList.contains("hidden"), true);
     assert.equal(reviewReviewPanel.classList.contains("hidden"), true);
-    assert.equal(reviewModelPanel.classList.contains("hidden"), true);
 
     // Typing shows clear button; submitting renders paragraph reply below search bar
     reviewAskInput.value = "What should I tackle first?";
@@ -1433,7 +1408,6 @@ test("reviewView separates Ask, Review, and Model screens, supports search repli
     assert.equal(reviewTabBtn.classList.contains("is-active"), true);
     assert.equal(reviewReviewPanel.classList.contains("hidden"), false);
     assert.equal(reviewAskPanel.classList.contains("hidden"), true);
-    assert.equal(reviewModelPanel.classList.contains("hidden"), true);
 
     // Run review from card CTA
     reviewBody.dispatchClick({
@@ -1497,41 +1471,8 @@ test("reviewView separates Ask, Review, and Model screens, supports search repli
     editPayload.onIdeaAdded("main");
     assert.equal(loadCachedWeeklyReview().nextPlanIdeas[1].addedScopeId, "main");
 
-    // 3. Pressing Model opens the inline Gemini API key section in the screen
-    reviewModelTabBtn.dispatchClick();
-    assert.equal(reviewModelTabBtn.classList.contains("is-active"), true);
-    assert.equal(reviewModelPanel.classList.contains("hidden"), false);
-    assert.equal(reviewAskPanel.classList.contains("hidden"), true);
-    assert.equal(reviewReviewPanel.classList.contains("hidden"), true);
-    assert.equal(reviewAiKeyInput.value, "AIza-review-key");
-    assert.equal(reviewAiKeyInput.type, "password");
-    assert.match(reviewAiUsageSummary.innerHTML, /3 req · 390 tok/);
-
-    reviewAiKeyToggleBtn.dispatchClick();
-    assert.equal(reviewAiKeyInput.type, "text");
-    reviewAiKeyInput.value = "AIza-updated-inline-key";
-    reviewAiModelSelect.value = "gemini-4-neon";
-    reviewAiRpdLimitInput.value = "80";
-    reviewAiSaveBtn.dispatchClick();
-    assert.equal(getGeminiApiKey(), "AIza-updated-inline-key");
-    assert.equal(getSelectedGeminiModel(), "gemini-4-neon");
-    assert.equal(getDailyRequestLimit(), 80);
-    assert.ok(settingsChangedCount >= 1);
-
-    // View AI data from Model tab opens structured JSON preview popup; empty key Save clears key
-    reviewAiDataBtn.dispatchClick();
-    assert.equal(aiDataPreviewSheet.classList.contains("hidden"), false);
-    const modelPreviewJson = JSON.parse(aiDataPreviewPre.textContent);
-    assert.ok(Array.isArray(modelPreviewJson.items));
-    assert.ok(Array.isArray(modelPreviewJson.cards));
-    assert.ok(Array.isArray(modelPreviewJson.habits));
-    elements.get("closeAiDataPreviewSheet").dispatchClick();
-
-    reviewAiKeyInput.value = "";
-    reviewAiSaveBtn.dispatchClick();
-    assert.equal(hasGeminiApiKey(), false);
-
-    // Switching back to Ask and clearing cached reply restores clean empty search bar
+    // Switching to Ask, clearing cached reply, and submitting without an API key prompts & opens #aiKeyView on tap
+    setGeminiApiKey("");
     reviewAskTabBtn.dispatchClick();
     reviewBody.dispatchClick({
       closest: (sel) =>
@@ -1543,20 +1484,18 @@ test("reviewView separates Ask, Review, and Model screens, supports search repli
     assert.equal(reviewAskPanel.classList.contains("is-empty"), true);
     assert.equal(loadCachedReviewQuery(), null);
 
-    // Submitting on Ask without an API key prompts to open Model and switches on tap
     reviewAskInput.value = "What should I do next?";
     reviewAskSubmitBtn.dispatchClick();
     assert.equal(reviewAskResult.classList.contains("hidden"), false);
-    assert.match(reviewAskResult.innerHTML, /Open Model/);
+    assert.match(reviewAskResult.innerHTML, /Open Gemini API key/);
     assert.equal(reviewAskInput.value, "What should I do next?");
     reviewBody.dispatchClick({
       closest: (sel) =>
         sel === "[data-review-ui]"
-          ? { getAttribute: () => "model" }
+          ? { getAttribute: () => "key" }
           : null,
     });
-    assert.equal(reviewModelPanel.classList.contains("hidden"), false);
-    assert.equal(reviewModelTabBtn.classList.contains("is-active"), true);
+    assert.equal(openAiSettingsCount, 1);
   } finally {
     deactivateReviewView();
     globalThis.document = prevDoc;

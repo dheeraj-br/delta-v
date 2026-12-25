@@ -1,4 +1,4 @@
-const CACHE_NAME = "delta-v-44";
+const CACHE_NAME = "delta-v-45";
 const ASSETS = [
   "./",
   "./index.html",
@@ -13,6 +13,7 @@ const ASSETS = [
   "./fonts/inter-latin-ext-wght-normal.woff2",
   "./script.js",
   "./js/ai.js",
+  "./js/aiSettings.js",
   "./js/app.js",
   "./js/app/bindings.js",
   "./js/app/detailView.js",
@@ -36,7 +37,6 @@ const ASSETS = [
   "./js/store/trackers.js",
   "./js/store/workspaces.js",
   "./js/utils.js",
-  "./js/sheets/aiKeySheet.js",
   "./js/sheets/cardSheet.js",
   "./js/sheets/categorySheet.js",
   "./js/sheets/countdownSheet.js",
