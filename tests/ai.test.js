@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  buildCompactWeeklyPayload,
   buildGoogleSearchUrl,
   draftTaskWithGemini,
   extractGroundingMetadata,
@@ -66,12 +67,15 @@ import {
 } from "../js/sheets/taskSheet.js";
 import {
   addCategory,
+  addComment,
   convertTaskToSubtask,
   createCard,
+  createHabit,
   createSubtask,
   createTask,
   createTaskInScope,
   createWorkspace,
+  cycleHabitDayStatus,
   exportState,
   getSubtaskById,
   getTaskById,
@@ -85,6 +89,7 @@ import {
   setSubtaskStatus,
   setTaskStatus,
   setWorkspaceArchived,
+  toggleCardDone,
 } from "../js/store.js";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -146,8 +151,12 @@ test("createTask, createSubtask, status transitions, and move/promote preserve c
   assert.equal(parent.createdAt, createdTs);
   assert.equal(parent.completedAt, undefined);
 
+  setTaskStatus(parent.id, "doing", createdTs + 60_000);
+  assert.equal(getTaskById(parent.id).doingAt, createdTs + 60_000);
+
   setTaskStatus(parent.id, "done", completedTs);
   assert.equal(getTaskById(parent.id).completedAt, completedTs);
+  assert.equal(getTaskById(parent.id).doingAt, undefined);
 
   // Toggling back out of done clears completedAt while keeping original createdAt.
   setTaskStatus(parent.id, "todo", localMs(2026, 12, 25, 17, 0));
@@ -183,33 +192,56 @@ test("createTask, createSubtask, status transitions, and move/promote preserve c
   assert.equal(getSubtaskById(parent.id, sub.id).sub.completedAt, completedTs);
 });
 
-test("getWeeklyReviewSnapshot filters rolling 7 days across createdAt, doing, done, workspaces, and archived items (tasks & subtasks only)", () => {
+test("getWeeklyReviewSnapshot filters rolling 7 days across createdAt/doingAt/completedAt, comments, cards, and habit chains", () => {
   globalThis.localStorage = createMemoryStorage();
   setActiveWorkspace(null);
   loadState();
 
   const reviewNow = localMs(2026, 12, 25, 14, 0); // Window: Dec 19 .. Dec 25
-  const insideWeek = localMs(2026, 12, 21, 10, 0);
+  const dec21Ms = localMs(2026, 12, 21, 10, 0);
+  const dec23Ms = localMs(2026, 12, 23, 10, 0);
   const olderDate = localMs(2026, 12, 10, 10, 0);
 
-  // Routine card should NOT appear in weekly review snapshot.
-  createCard({ title: "Daily Routine Card" }, insideWeek);
+  // Routine card created on Dec 23 -> past7Days only includes Dec 23..Dec 25 (Dec 19..22 stay neutral/omitted).
+  const card = createCard({ title: "Daily Routine Card", description: "Morning" }, dec23Ms).card;
+  toggleCardDone(card.id, true, dec23Ms);
+  toggleCardDone(card.id, true, reviewNow);
+
+  // Habit chain with one log older than 7 days and one log inside past 7 days -> only past 7 days included.
+  const habit = createHabit({ name: "Read 20m" }).habit;
+  cycleHabitDayStatus(habit.id, "2026-12-10", "2026-12-25");
+  cycleHabitDayStatus(habit.id, "2026-12-24", "2026-12-25");
 
   const archivedCat = addCategory("Old Cat", "#58b9dc").category;
-  const activeCat = addCategory("Deep Work", "#5ed394").category;
+  const activeCat = addCategory("Deep Work", "#5ed394", 10).category;
 
-  // 1. Created inside last 7 days (wont-do + archived category) -> included
-  createTask({
+  // 1. Created inside last 7 days (wont-do + archived category) -> included with comment + reply
+  const wontDoTask = createTask({
     title: "Archived cat wont-do",
     categoryId: archivedCat.id,
     status: "wont-do",
-    nowMs: insideWeek,
+    nowMs: dec21Ms,
+  }).task;
+  const cRes = addComment({ taskId: wontDoTask.id, body: "Dropped for Q1" });
+  addComment({
+    taskId: wontDoTask.id,
+    body: "Confirmed with team",
+    parentCommentId: cRes.comment.id,
   });
   setCategoryArchived(archivedCat.id, true);
 
-  // 2. Old task (> 7 days) still in doing -> included
+  // 2. Old task (> 7 days) moved to doing in last 7 days -> included
+  const movedToDoingRecently = createTask({
+    title: "Old moved to doing recently",
+    categoryId: activeCat.id,
+    status: "todo",
+    nowMs: olderDate,
+  }).task;
+  setTaskStatus(movedToDoingRecently.id, "doing", dec21Ms);
+
+  // 2b. Old task (> 7 days) that has been sitting in doing > 7 days without recent move -> excluded
   createTask({
-    title: "Old still doing",
+    title: "Stale doing task",
     categoryId: activeCat.id,
     status: "doing",
     nowMs: olderDate,
@@ -222,7 +254,7 @@ test("getWeeklyReviewSnapshot filters rolling 7 days across createdAt, doing, do
     status: "todo",
     nowMs: olderDate,
   }).task;
-  setTaskStatus(oldDoneRecently.id, "done", insideWeek);
+  setTaskStatus(oldDoneRecently.id, "done", dec21Ms);
 
   // 4. Old todo task (> 7 days, unscheduled) -> excluded
   createTask({
@@ -240,21 +272,22 @@ test("getWeeklyReviewSnapshot filters rolling 7 days across createdAt, doing, do
     status: "todo",
     nowMs: olderDate,
   }).task;
-  createSubtask(oldParent.id, {
+  const recentSub = createSubtask(oldParent.id, {
     title: "Recent sub inside old parent",
     status: "todo",
-    nowMs: insideWeek,
-  });
+    nowMs: dec21Ms,
+  }).sub;
+  addComment({ taskId: oldParent.id, subId: recentSub.id, body: "Sub note" });
 
   // 6. Active workspace task & archived workspace task created in last 7 days -> both included,
   //    but only active workspace appears in activeScopes.
   const activeWs = createWorkspace({ name: "Active WS" }).workspace;
   setActiveWorkspace(activeWs.id);
-  createTask({ title: "Active WS recent task", status: "todo", nowMs: insideWeek });
+  createTask({ title: "Active WS recent task", status: "todo", nowMs: dec21Ms });
 
   const archivedWs = createWorkspace({ name: "Archived WS" }).workspace;
   setActiveWorkspace(archivedWs.id);
-  createTask({ title: "Archived WS recent task", status: "done", nowMs: insideWeek });
+  createTask({ title: "Archived WS recent task", status: "done", nowMs: dec21Ms });
   setWorkspaceArchived(archivedWs.id, true);
   setActiveWorkspace(null);
 
@@ -264,18 +297,67 @@ test("getWeeklyReviewSnapshot filters rolling 7 days across createdAt, doing, do
 
   const titles = snapshot.items.map((item) => item.title);
   assert.ok(titles.includes("Archived cat wont-do"));
-  assert.ok(titles.includes("Old still doing"));
+  assert.ok(titles.includes("Old moved to doing recently"));
   assert.ok(titles.includes("Old finished recently"));
   assert.ok(titles.includes("Old parent container"));
   assert.ok(titles.includes("Active WS recent task"));
   assert.ok(titles.includes("Archived WS recent task"));
   assert.equal(titles.includes("Old untouched todo"), false);
-  assert.equal(titles.includes("Daily Routine Card"), false);
+  assert.equal(titles.includes("Stale doing task"), false);
+
+  const wontDoEntry = snapshot.items.find((i) => i.title === "Archived cat wont-do");
+  assert.deepEqual(wontDoEntry.comments, [
+    { body: "Dropped for Q1", replies: ["Confirmed with team"] },
+  ]);
+
+  const doingEntry = snapshot.items.find(
+    (i) => i.title === "Old moved to doing recently",
+  );
+  assert.equal(doingEntry.categoryLimit, 10);
+  assert.equal(doingEntry.doingDay, "2026-12-21");
 
   const parentEntry = snapshot.items.find((i) => i.title === "Old parent container");
   assert.equal(parentEntry.matchedSelf, false);
   assert.equal(parentEntry.subtasks.length, 1);
   assert.equal(parentEntry.subtasks[0].title, "Recent sub inside old parent");
+  assert.deepEqual(parentEntry.subtasks[0].comments, [{ body: "Sub note" }]);
+
+  assert.deepEqual(snapshot.cards, [
+    {
+      title: "Daily Routine Card",
+      description: "Morning",
+      createdDate: "2026-12-23",
+      todayDone: true,
+      past7Days: {
+        "2026-12-23": true,
+        "2026-12-24": false,
+        "2026-12-25": true,
+      },
+    },
+  ]);
+
+  assert.deepEqual(snapshot.habits, [
+    {
+      name: "Read 20m",
+      past7Days: {
+        "2026-12-19": "none",
+        "2026-12-20": "none",
+        "2026-12-21": "none",
+        "2026-12-22": "none",
+        "2026-12-23": "none",
+        "2026-12-24": "done",
+        "2026-12-25": "none",
+      },
+    },
+  ]);
+
+  const compact = buildCompactWeeklyPayload(snapshot);
+  assert.equal(compact.cards.length, 1);
+  assert.equal(compact.habits.length, 1);
+  assert.deepEqual(
+    compact.items.find((i) => i.title === "Archived cat wont-do").comments,
+    [{ body: "Dropped for Q1", replies: ["Confirmed with team"] }],
+  );
 
   // 6 matched items total: wont-do (1), doing (1), done (2), todo (2: recent sub + active WS task)
   assert.deepEqual(snapshot.counts, {
@@ -644,7 +726,7 @@ test("index.html and review HTML builders expose 3-screen Review view (Ask/Revie
     "reviewAiUsageSummary",
     "reviewAiRpdLimitInput",
     "reviewResetAiUsageBtn",
-    "reviewAiRemoveBtn",
+    "reviewAiDataBtn",
     "menuReviewBtn",
     "menuAiKeyBtn",
     "menuAiKeyStatus",
@@ -660,7 +742,12 @@ test("index.html and review HTML builders expose 3-screen Review view (Ask/Revie
     "aiRpdLimitInput",
     "resetAiUsageBtn",
     "saveAiKeyBtn",
-    "removeAiKeyBtn",
+    "viewAiDataBtn",
+    "aiDataPreviewSheet",
+    "closeAiDataPreviewSheet",
+    "copyAiDataPreviewBtn",
+    "aiDataPreviewMeta",
+    "aiDataPreviewPre",
   ]) {
     assert.ok(html.includes(`id="${id}"`), `Expected #${id} in index.html`);
   }
@@ -909,7 +996,12 @@ test("taskSheet shows subtle Describe button in add modes, fills title & descrip
     ["aiKeySheet", aiKeySheet],
     ["closeAiKeySheet", makeEl()],
     ["saveAiKeyBtn", makeEl()],
-    ["removeAiKeyBtn", makeEl()],
+    ["viewAiDataBtn", makeEl()],
+    ["aiDataPreviewSheet", makeEl()],
+    ["closeAiDataPreviewSheet", makeEl()],
+    ["copyAiDataPreviewBtn", makeEl()],
+    ["aiDataPreviewMeta", makeEl()],
+    ["aiDataPreviewPre", makeEl()],
     ["aiKeyInput", makeEl()],
     ["aiKeyToggleBtn", makeEl()],
     ["aiModelSelect", makeEl()],
@@ -1013,10 +1105,20 @@ test("taskSheet shows subtle Describe button in add modes, fills title & descrip
     assert.equal(elements.get("itemFormSheetTitle").classList.contains("hidden"), true);
     assert.match(elements.get("itemFormDescribeBtn").innerHTML, /Describe subtask/);
 
-    // 5. Remove saved API key via aiKeySheet
+    // 5. View AI data popup & clearing key via empty Save on aiKeySheet
+    elements.get("aiDataPreviewSheet").classList.add("hidden");
     openGeminiApiKeySheet();
-    assert.equal(elements.get("removeAiKeyBtn").classList.contains("hidden"), false);
-    elements.get("removeAiKeyBtn").click();
+    elements.get("viewAiDataBtn").click();
+    assert.equal(elements.get("aiDataPreviewSheet").classList.contains("hidden"), false);
+    assert.match(elements.get("aiDataPreviewMeta").textContent, /KB sent/);
+    const previewJson = JSON.parse(elements.get("aiDataPreviewPre").textContent);
+    assert.ok(Array.isArray(previewJson.items));
+    assert.ok(Array.isArray(previewJson.cards));
+    assert.ok(Array.isArray(previewJson.habits));
+    elements.get("closeAiDataPreviewSheet").click();
+
+    elements.get("aiKeyInput").value = "";
+    elements.get("saveAiKeyBtn").click();
     assert.equal(hasGeminiApiKey(), false);
   } finally {
     globalThis.document = prevDoc;
@@ -1128,7 +1230,11 @@ test("reviewView separates Ask, Review, and Model screens, supports search repli
   const reviewAiUsageSummary = makeEl();
   const reviewAiRpdLimitInput = makeEl();
   const reviewResetAiUsageBtn = makeEl();
-  const reviewAiRemoveBtn = makeEl();
+  const reviewAiDataBtn = makeEl();
+  const aiDataPreviewSheet = makeEl();
+  aiDataPreviewSheet.classList.add("hidden");
+  const aiDataPreviewMeta = makeEl();
+  const aiDataPreviewPre = makeEl();
   const toastEl = makeEl();
 
   const elements = new Map([
@@ -1159,7 +1265,12 @@ test("reviewView separates Ask, Review, and Model screens, supports search repli
     ["reviewAiUsageSummary", reviewAiUsageSummary],
     ["reviewAiRpdLimitInput", reviewAiRpdLimitInput],
     ["reviewResetAiUsageBtn", reviewResetAiUsageBtn],
-    ["reviewAiRemoveBtn", reviewAiRemoveBtn],
+    ["reviewAiDataBtn", reviewAiDataBtn],
+    ["aiDataPreviewSheet", aiDataPreviewSheet],
+    ["closeAiDataPreviewSheet", makeEl()],
+    ["copyAiDataPreviewBtn", makeEl()],
+    ["aiDataPreviewMeta", aiDataPreviewMeta],
+    ["aiDataPreviewPre", aiDataPreviewPre],
     ["toast", toastEl],
   ]);
 
@@ -1404,8 +1515,17 @@ test("reviewView separates Ask, Review, and Model screens, supports search repli
     assert.equal(getDailyRequestLimit(), 80);
     assert.ok(settingsChangedCount >= 1);
 
-    // Remove key inline
-    reviewAiRemoveBtn.dispatchClick();
+    // View AI data from Model tab opens structured JSON preview popup; empty key Save clears key
+    reviewAiDataBtn.dispatchClick();
+    assert.equal(aiDataPreviewSheet.classList.contains("hidden"), false);
+    const modelPreviewJson = JSON.parse(aiDataPreviewPre.textContent);
+    assert.ok(Array.isArray(modelPreviewJson.items));
+    assert.ok(Array.isArray(modelPreviewJson.cards));
+    assert.ok(Array.isArray(modelPreviewJson.habits));
+    elements.get("closeAiDataPreviewSheet").dispatchClick();
+
+    reviewAiKeyInput.value = "";
+    reviewAiSaveBtn.dispatchClick();
     assert.equal(hasGeminiApiKey(), false);
 
     // Switching back to Ask and clearing cached reply restores clean empty search bar

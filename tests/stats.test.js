@@ -19,8 +19,8 @@ import {
 import {
   createCard,
   createTask,
+  getCards,
   loadState,
-  rolloverCardsIfNeeded,
   setActiveWorkspace,
   toggleCardDone,
   toggleTaskDone,
@@ -509,42 +509,56 @@ test("stats aggregation counts completed live cards today and archived card hist
     const day3Date = new Date(2026, 11, 25, 12, 0, 0, 0);
     const day3Ms = day3Date.getTime();
 
+    // Dec 23: c1 created & completed.
     const c1 = createCard({ title: "Hydrate", description: "Water" }, day1Ms).card;
-    const c2 = createCard({ title: "Walk", description: "15m" }, day1Ms).card;
     toggleCardDone(c1.id, true, day1Ms);
 
-    // Midnight rollover into Dec 24 archives Dec 23 (2 planned, 1 done) and resets cards.
-    rolloverCardsIfNeeded(day2Ms);
+    // Dec 24: c2 added on Dec 24; both c1 and c2 completed on Dec 24.
+    const c2 = createCard({ title: "Walk", description: "15m" }, day2Ms).card;
     toggleCardDone(c1.id, true, day2Ms);
     toggleCardDone(c2.id, true, day2Ms);
 
-    // Midnight rollover into Dec 25 archives Dec 24 (2 planned, 2 done) and resets cards.
-    rolloverCardsIfNeeded(day3Ms);
+    // Dec 25: brand-new c3 added on Dec 25; c1 & c3 completed, c2 undone.
+    // Days before Dec 25 must stay neutral for c3 (not counted as missed on Dec 23/24).
+    const c3 = createCard({ title: "Journal", description: "Night" }, day3Ms).card;
     toggleCardDone(c1.id, true, day3Ms);
+    toggleCardDone(c3.id, true, day3Ms);
 
-    const dailyWithCards = buildDailyStats([], day3Date, undefined);
-    assert.equal(dailyWithCards.items[0].done, 0);
+    const dailyWithoutCards = buildDailyStats([], day3Date, undefined);
+    assert.equal(dailyWithoutCards.items[0].done, 0);
 
-    // Pass store state into stats builders just as stats.js does when rendering.
-    const rawState = JSON.parse(storageMap.get("delta-v-cards"));
-    const daily = buildDailyStats([], day3Date, rawState);
+    const cardsList = getCards();
+    const daily = buildDailyStats([], day3Date, cardsList);
     assert.equal(daily.items[0].dayStr, "2026-12-25");
-    assert.equal(daily.items[0].planned, 2);
-    assert.equal(daily.items[0].done, 1);
+    assert.equal(daily.items[0].planned, 3);
+    assert.equal(daily.items[0].done, 2);
     assert.equal(daily.items[1].dayStr, "2026-12-24");
     assert.equal(daily.items[1].planned, 2);
     assert.equal(daily.items[1].done, 2);
     assert.equal(daily.items[2].dayStr, "2026-12-23");
-    assert.equal(daily.items[2].planned, 2);
+    assert.equal(daily.items[2].planned, 1);
     assert.equal(daily.items[2].done, 1);
+    assert.equal(daily.items[3].dayStr, "2026-12-22");
+    assert.equal(daily.items[3].planned, 0);
+    assert.equal(daily.items[3].done, 0);
 
-    const monthly = buildMonthlyStats([], day3Date, rawState);
-    assert.equal(monthly.items[22].planned, 2);
+    // Undoing a card keeps Todo List Stats done count in sync immediately.
+    toggleCardDone(c3.id, false, day3Ms);
+    const syncedDaily = buildDailyStats([], day3Date, getCards());
+    assert.equal(syncedDaily.items[0].planned, 3);
+    assert.equal(syncedDaily.items[0].done, 1);
+
+    // Monthly view also leaves days before createdDate and future days neutral.
+    const monthly = buildMonthlyStats([], day3Date, getCards());
+    assert.equal(monthly.items[21].planned, 0); // Dec 22
+    assert.equal(monthly.items[22].planned, 1); // Dec 23
     assert.equal(monthly.items[22].done, 1);
-    assert.equal(monthly.items[23].planned, 2);
+    assert.equal(monthly.items[23].planned, 2); // Dec 24
     assert.equal(monthly.items[23].done, 2);
-    assert.equal(monthly.items[24].planned, 2);
+    assert.equal(monthly.items[24].planned, 3); // Dec 25
     assert.equal(monthly.items[24].done, 1);
+    assert.equal(monthly.items[25].planned, 0); // Dec 26 (future)
+    assert.equal(monthly.items[25].done, 0);
   } finally {
     globalThis.localStorage = prevStorage;
   }

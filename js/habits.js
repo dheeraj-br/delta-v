@@ -153,16 +153,27 @@ function getStatusColor(habitColor, status) {
 }
 
 /** Compute left and right connector line colors when adjacent active days share the same status. */
-function getAdjacentLinkColors(habitColor, done, today, prevDate, status, nextDate) {
+function getAdjacentLinkColors(
+  habitColor,
+  done,
+  today,
+  prevDate,
+  status,
+  nextDate,
+  { minDate = "", twoStateOnly = false } = {},
+) {
   const nodeColor = getStatusColor(habitColor, status);
   if (!nodeColor) return { leftColor: null, rightColor: null };
-  const prevStatus =
-    prevDate && prevDate <= today ? normalizeNodeStatus(done[prevDate]) : null;
-  const nextStatus =
-    nextDate && nextDate <= today ? normalizeNodeStatus(done[nextDate]) : null;
+  const readDayStatus = (dayKey) => {
+    if (!dayKey || dayKey > today) return null;
+    const st = normalizeNodeStatus(done[dayKey]);
+    if (twoStateOnly && st !== "done") return null;
+    if (minDate && dayKey < minDate && st !== "done") return null;
+    return st;
+  };
   return {
-    leftColor: prevStatus === status ? nodeColor : null,
-    rightColor: nextStatus === status ? nodeColor : null,
+    leftColor: readDayStatus(prevDate) === status ? nodeColor : null,
+    rightColor: readDayStatus(nextDate) === status ? nodeColor : null,
   };
 }
 
@@ -184,32 +195,46 @@ function renderLinkHTML(sideClass, color) {
   return `<span class="habit-link ${sideClass}" style="background:${esc(color)};color:${esc(color)}" aria-hidden="true"></span>`;
 }
 
-/** Render a single interactive (or disabled future) calendar day node button. */
-function renderNodeButtonHTML({
+/** Render a single calendar day node as an interactive button or read-only badge. */
+function renderDayNodeHTML({
   habitId,
   date,
   status,
   today,
   isFuture,
+  isPreCreate = false,
   grid,
   sizeClass,
   habitColor,
+  interactive = true,
 }) {
   const label = isFuture
     ? "Future date"
-    : status
-      ? STATUS_META[status]?.label || "Done"
-      : "Unset";
+    : isPreCreate
+      ? "Before creation"
+      : status
+        ? STATUS_META[status]?.label || "Done"
+        : "Unset";
   const isToday = date === today;
   const statusClass = isFuture
     ? "is-future"
-    : status
-      ? `is-${status}`
-      : "is-unset";
+    : isPreCreate
+      ? "is-precreate"
+      : status
+        ? `is-${status}`
+        : "is-unset";
   const todayClass = isToday ? "is-today" : "";
-  const styleStr = !isFuture && status ? getNodeInlineStyle(habitColor, status) : "";
+  const styleStr =
+    !isFuture && !isPreCreate && status
+      ? getNodeInlineStyle(habitColor, status)
+      : "";
   const styleAttr = styleStr ? ` style="${esc(styleStr)}"` : "";
   const dayNum = Number(date.slice(-2));
+
+  if (!interactive) {
+    return `<span title="${esc(label)}" aria-label="${esc(`${date}: ${label}`)}" class="habit-chain-node is-readonly ${sizeClass} ${statusClass} ${todayClass}"${styleAttr}>${dayNum}</span>`;
+  }
+
   const toggleAttrs = isFuture
     ? "disabled"
     : `data-habit-toggle="${esc(habitId)}" data-date="${esc(date)}" data-grid="${esc(grid)}"`;
@@ -217,9 +242,24 @@ function renderNodeButtonHTML({
   return `<button type="button" ${toggleAttrs} title="${esc(label)}" aria-label="${esc(`${date}: ${label}`)}" class="habit-chain-node ${sizeClass} ${statusClass} ${todayClass}"${styleAttr}>${dayNum}</button>`;
 }
 
-/** Render the Monday-first monthly habit calendar grid with intra-row chain connectors. */
-function renderMonthGridHTML(habit, done, today, anchor) {
-  const habitColor = habit.color || HABIT_DEFAULT_COLOR;
+/** Resolve day status while honoring future dates, pre-creation neutrality, and mode constraints. */
+function resolveCalendarDayState(done, date, today, { minDate = "", twoStateOnly = false } = {}) {
+  const isFuture = date > today;
+  if (isFuture) return { isFuture: true, isPreCreate: false, status: null };
+  const rawStatus = normalizeNodeStatus(done[date]);
+  const status = twoStateOnly ? (rawStatus === "done" ? "done" : null) : rawStatus;
+  const isPreCreate = Boolean(minDate) && date < minDate && status !== "done";
+  return {
+    isFuture: false,
+    isPreCreate,
+    status: isPreCreate ? null : status,
+  };
+}
+
+/** Render the Monday-first monthly calendar grid with intra-row chain connectors. */
+function renderMonthGridHTML(item, done, today, anchor, options = {}) {
+  const { interactive = true, minDate = "", twoStateOnly = false } = options;
+  const habitColor = item.color || HABIT_DEFAULT_COLOR;
   const headers = MONTH_WEEKDAY_HEADERS.map(
     (name) => `<div class="habit-month-col-head">${name}</div>`,
   ).join("");
@@ -228,8 +268,12 @@ function renderMonthGridHTML(habit, done, today, anchor) {
   const tiles = cells
     .map((date, i) => {
       if (!date) return '<div class="habit-month-blank"></div>';
-      const isFuture = date > today;
-      const status = isFuture ? null : normalizeNodeStatus(done[date]);
+      const { isFuture, isPreCreate, status } = resolveCalendarDayState(
+        done,
+        date,
+        today,
+        { minDate, twoStateOnly },
+      );
       // Suppress connectors across Sunday -> Monday row wraps so chains stay visually linear.
       const prevDate = i > 0 && i % 7 !== 0 ? cells[i - 1] : null;
       const nextDate =
@@ -241,20 +285,23 @@ function renderMonthGridHTML(habit, done, today, anchor) {
         prevDate,
         status,
         nextDate,
+        { minDate, twoStateOnly },
       );
 
       return `<div class="habit-chain-cell is-month">
         ${renderLinkHTML("is-left", leftColor)}
         ${renderLinkHTML("is-right", rightColor)}
-        ${renderNodeButtonHTML({
-          habitId: habit.id,
+        ${renderDayNodeHTML({
+          habitId: item.id,
           date,
           status,
           today,
           isFuture,
+          isPreCreate,
           grid: "month",
           sizeClass: "is-month",
           habitColor,
+          interactive,
         })}
       </div>`;
     })
@@ -264,14 +311,19 @@ function renderMonthGridHTML(habit, done, today, anchor) {
 }
 
 /** Render the current Monday–Sunday week strip with horizontal chain connectors. */
-function renderWeekGridHTML(habit, done, today, anchor) {
-  const habitColor = habit.color || HABIT_DEFAULT_COLOR;
+function renderWeekGridHTML(item, done, today, anchor, options = {}) {
+  const { interactive = true, minDate = "", twoStateOnly = false } = options;
+  const habitColor = item.color || HABIT_DEFAULT_COLOR;
   const dates = weekDates(anchor);
 
   return `<div class="habit-week-grid">${dates
     .map((date, i) => {
-      const isFuture = date > today;
-      const status = isFuture ? null : normalizeNodeStatus(done[date]);
+      const { isFuture, isPreCreate, status } = resolveCalendarDayState(
+        done,
+        date,
+        today,
+        { minDate, twoStateOnly },
+      );
       const prevDate = i > 0 ? dates[i - 1] : null;
       const nextDate = i < 6 ? dates[i + 1] : null;
       const { leftColor, rightColor } = getAdjacentLinkColors(
@@ -281,6 +333,7 @@ function renderWeekGridHTML(habit, done, today, anchor) {
         prevDate,
         status,
         nextDate,
+        { minDate, twoStateOnly },
       );
 
       return `<div class="habit-week-col">
@@ -288,15 +341,17 @@ function renderWeekGridHTML(habit, done, today, anchor) {
         <div class="habit-chain-cell is-week">
           ${renderLinkHTML("is-left", leftColor)}
           ${renderLinkHTML("is-right", rightColor)}
-          ${renderNodeButtonHTML({
-            habitId: habit.id,
+          ${renderDayNodeHTML({
+            habitId: item.id,
             date,
             status,
             today,
             isFuture,
+            isPreCreate,
             grid: "week",
             sizeClass: "is-week",
             habitColor,
+            interactive,
           })}
         </div>
       </div>`;
@@ -304,10 +359,16 @@ function renderWeekGridHTML(habit, done, today, anchor) {
     .join("")}</div>`;
 }
 
-/** Build HTML markup for a single dedicated habit chain tracker card. */
-export function renderHabitTrackerHTML(habit, anchor = new Date()) {
-  const habitColor = habit.color || HABIT_DEFAULT_COLOR;
-  const done = habit.done || {};
+/** Shared builder for Habit and read-only Card History Monthly/Weekly tracker cards. */
+function buildTrackerCardHTML(item, anchor = new Date(), options = {}) {
+  const {
+    interactive = true,
+    minDate = "",
+    twoStateOnly = false,
+    showAllStatusPills = true,
+  } = options;
+  const habitColor = item.color || HABIT_DEFAULT_COLOR;
+  const done = item.done || {};
   const today = isoDate(anchor);
   const monthLabel = anchor.toLocaleDateString("en-US", {
     month: "long",
@@ -317,17 +378,8 @@ export function renderHabitTrackerHTML(habit, anchor = new Date()) {
   const streak = currentStreak(done, anchor);
   const streakLabel = streak === 1 ? "day streak" : "days streak";
 
-  return `<section class="habit-tracker-card">
-    <div class="habit-tracker-layout">
-      <div class="habit-tracker-section">
-        <div class="habit-surface-panel">
-          <div class="habit-panel-head">
-            <h3 class="habit-panel-title">${esc(monthLabel)}</h3>
-          </div>
-          ${renderMonthGridHTML(habit, done, today, anchor)}
-        </div>
-        <div class="habit-pills">
-          <span class="habit-pill is-done">
+  const pillsHTML = showAllStatusPills
+    ? `<span class="habit-pill is-done">
             <span class="habit-pill-dot" aria-hidden="true"></span>${counts.done} done
           </span>
           <span class="habit-pill is-skipped">
@@ -335,7 +387,22 @@ export function renderHabitTrackerHTML(habit, anchor = new Date()) {
           </span>
           <span class="habit-pill is-wont">
             <span class="habit-pill-dot" aria-hidden="true"></span>${counts.wont} won't do
-          </span>
+          </span>`
+    : `<span class="habit-pill is-done">
+            <span class="habit-pill-dot" aria-hidden="true"></span>${counts.done} done
+          </span>`;
+
+  return `<section class="habit-tracker-card">
+    <div class="habit-tracker-layout">
+      <div class="habit-tracker-section">
+        <div class="habit-surface-panel">
+          <div class="habit-panel-head">
+            <h3 class="habit-panel-title">${esc(monthLabel)}</h3>
+          </div>
+          ${renderMonthGridHTML(item, done, today, anchor, { interactive, minDate, twoStateOnly })}
+        </div>
+        <div class="habit-pills">
+          ${pillsHTML}
         </div>
       </div>
 
@@ -344,7 +411,7 @@ export function renderHabitTrackerHTML(habit, anchor = new Date()) {
           <div class="habit-panel-head">
             <h3 class="habit-panel-title">Week</h3>
           </div>
-          ${renderWeekGridHTML(habit, done, today, anchor)}
+          ${renderWeekGridHTML(item, done, today, anchor, { interactive, minDate, twoStateOnly })}
         </div>
         <div class="habit-streak-row">
           <span class="habit-streak-pill">
@@ -354,6 +421,34 @@ export function renderHabitTrackerHTML(habit, anchor = new Date()) {
       </div>
     </div>
   </section>`;
+}
+
+/** Build HTML markup for a single dedicated habit chain tracker card. */
+export function renderHabitTrackerHTML(habit, anchor = new Date()) {
+  return buildTrackerCardHTML(habit, anchor, {
+    interactive: true,
+    minDate: "",
+    twoStateOnly: false,
+    showAllStatusPills: true,
+  });
+}
+
+/** Build non-editable Monthly/Weekly tracker HTML for a routine card's history view. */
+export function renderCardHistoryTrackerHTML(card, anchor = new Date()) {
+  return buildTrackerCardHTML(
+    {
+      id: card?.id || "",
+      color: HABIT_DEFAULT_COLOR,
+      done: card?.done || {},
+    },
+    anchor,
+    {
+      interactive: false,
+      minDate: card?.createdDate || "",
+      twoStateOnly: true,
+      showAllStatusPills: false,
+    },
+  );
 }
 
 /** Cancel the pending midnight rollover timeout if scheduled. */

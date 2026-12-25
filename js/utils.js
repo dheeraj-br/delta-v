@@ -79,7 +79,7 @@ export function syncFieldPreview(previewEl, countEl, value, placeholder, max) {
 }
 
 /** Format a timestamp (ms) into YYYY-MM-DD local calendar day string. */
-export function toDayStr(ms) {
+export function toDayStr(ms = Date.now()) {
   const d = new Date(ms);
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }

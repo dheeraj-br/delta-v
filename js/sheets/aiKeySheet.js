@@ -4,6 +4,7 @@
  */
 
 import {
+  buildCompactWeeklyPayload,
   fetchAvailableGeminiModels,
   getAiUsageStats,
   getDailyRequestLimit,
@@ -17,6 +18,7 @@ import {
   setSelectedGeminiModel,
 } from "../ai.js";
 import { DEFAULT_GEMINI_MODEL, GEMINI_MODEL_OPTIONS } from "../constants.js";
+import { getWeeklyReviewSnapshot } from "../store.js";
 import { $, esc } from "../utils.js";
 import { toast } from "./modalSheets.js";
 import { bindTrayClose, closeTray, openTray } from "./trayManager.js";
@@ -34,7 +36,7 @@ const SHEET_IDS = Object.freeze({
   rpdLimitInput: "aiRpdLimitInput",
   resetUsageBtn: "resetAiUsageBtn",
   saveBtn: "saveAiKeyBtn",
-  removeBtn: "removeAiKeyBtn",
+  viewDataBtn: "viewAiDataBtn",
 });
 
 export const REVIEW_MODEL_IDS = Object.freeze({
@@ -48,13 +50,15 @@ export const REVIEW_MODEL_IDS = Object.freeze({
   rpdLimitInput: "reviewAiRpdLimitInput",
   resetUsageBtn: "reviewResetAiUsageBtn",
   saveBtn: "reviewAiSaveBtn",
-  removeBtn: "reviewAiRemoveBtn",
+  viewDataBtn: "reviewAiDataBtn",
 });
 
 let onSavedCallback = null;
 let focusTimer = null;
 let dynamicModelOptions = [...GEMINI_MODEL_OPTIONS];
 let sheetController = null;
+const boundPreviewSheets = new WeakSet();
+const boundPreviewCopyBtns = new WeakSet();
 
 /** Build pure HTML for the usage & remaining quota readout inside `#aiUsageSummary`. */
 export function buildAiUsageSummaryHTML(stats) {
@@ -135,7 +139,7 @@ export function buildAiUsageSummaryHTML(stats) {
  */
 export function createGeminiSettingsController(
   ids,
-  { onAfterSave = null, onAfterRemove = null } = {},
+  { onAfterSave = null } = {},
 ) {
   let fetchingModels = false;
   let modelAbortController = null;
@@ -201,7 +205,6 @@ export function createGeminiSettingsController(
   const sync = () => {
     const input = $(ids.keyInput);
     const toggleBtn = $(ids.keyToggleBtn);
-    const removeBtn = $(ids.removeBtn);
     const rpdInput = $(ids.rpdLimitInput);
     const refreshBtn = $(ids.modelRefreshBtn);
     const existing = getGeminiApiKey();
@@ -214,9 +217,6 @@ export function createGeminiSettingsController(
     if (toggleBtn) {
       toggleBtn.textContent = "Show";
       toggleBtn.setAttribute("aria-pressed", "false");
-    }
-    if (removeBtn) {
-      removeBtn.classList.toggle("hidden", !existing);
     }
     if (refreshBtn) {
       refreshBtn.disabled = fetchingModels || !existing;
@@ -372,14 +372,11 @@ export function createGeminiSettingsController(
       onAfterSave?.({ hasKey: hasGeminiApiKey(), model: modelRes.model });
     });
 
-    $(ids.removeBtn)?.addEventListener("click", () => {
-      const res = setGeminiApiKey("");
-      if (!res.ok) {
-        toast(res.error);
-        return;
-      }
-      onAfterRemove?.({ hasKey: false, model: getSelectedGeminiModel() });
+    const viewDataBtn = $(ids.viewDataBtn);
+    viewDataBtn?.addEventListener("click", () => {
+      openAiDataPreviewSheet({ returnFocusEl: viewDataBtn });
     });
+    initAiDataPreviewSheet();
   };
 
   return {
@@ -397,12 +394,6 @@ function ensureSheetController() {
         const cb = onSavedCallback;
         closeTray("aiKeySheet");
         toast(hasKey ? "Gemini settings saved" : "Model & limit saved");
-        cb?.({ hasKey, model });
-      },
-      onAfterRemove: ({ hasKey, model }) => {
-        const cb = onSavedCallback;
-        closeTray("aiKeySheet");
-        toast("Gemini API key removed");
         cb?.({ hasKey, model });
       },
     });
@@ -441,9 +432,68 @@ export function refreshAiKeyUsageUI() {
   sheetController?.refreshUsage();
 }
 
-/** Bind interactions on `#aiKeySheet`. */
+/** Build formatted and compact JSON representations of the 7-day AI payload. */
+export function getFormattedAiDataPreview(nowMs = Date.now()) {
+  const snapshot = getWeeklyReviewSnapshot(nowMs);
+  const payload = buildCompactWeeklyPayload(snapshot);
+  const compact = JSON.stringify(payload);
+  const pretty = JSON.stringify(payload, null, 2);
+  return { snapshot, payload, compact, pretty };
+}
+
+/** Open `#aiDataPreviewSheet` displaying the exact structured 7-day data sent to Gemini. */
+export function openAiDataPreviewSheet({ returnFocusEl = null } = {}) {
+  const { snapshot, compact, pretty } = getFormattedAiDataPreview();
+  const metaEl = $("aiDataPreviewMeta");
+  const preEl = $("aiDataPreviewPre");
+  const bytes = new TextEncoder().encode(compact).length;
+  const kb = (bytes / 1024).toFixed(1);
+  const approxTokens = Math.ceil(bytes / 4);
+  const taskCount = snapshot?.items?.length || 0;
+  const cardCount = snapshot?.cards?.length || 0;
+  const habitCount = snapshot?.habits?.length || 0;
+
+  if (metaEl) {
+    metaEl.textContent =
+      `${snapshot.startDay} to ${snapshot.endDay} · ` +
+      `${taskCount} task group${taskCount === 1 ? "" : "s"} · ` +
+      `${cardCount} card${cardCount === 1 ? "" : "s"} · ` +
+      `${habitCount} habit${habitCount === 1 ? "" : "s"} · ` +
+      `~${approxTokens.toLocaleString()} tokens (${kb} KB sent)`;
+  }
+  if (preEl) {
+    preEl.textContent = pretty;
+  }
+  openTray("aiDataPreviewSheet", { returnFocusEl });
+}
+
+/** Bind close and copy handlers on `#aiDataPreviewSheet` once per DOM instance. */
+function initAiDataPreviewSheet() {
+  const sheet = $("aiDataPreviewSheet");
+  if (sheet && !boundPreviewSheets.has(sheet)) {
+    boundPreviewSheets.add(sheet);
+    bindTrayClose("aiDataPreviewSheet", "closeAiDataPreviewSheet");
+  }
+  const copyBtn = $("copyAiDataPreviewBtn");
+  if (copyBtn && !boundPreviewCopyBtns.has(copyBtn)) {
+    boundPreviewCopyBtns.add(copyBtn);
+    copyBtn.addEventListener("click", async () => {
+      const text = $("aiDataPreviewPre")?.textContent || "";
+      if (!text) return;
+      try {
+        await navigator.clipboard?.writeText?.(text);
+        toast("AI data copied");
+      } catch {
+        toast("Could not copy AI data");
+      }
+    });
+  }
+}
+
+/** Bind interactions on `#aiKeySheet` and `#aiDataPreviewSheet`. */
 export function initAiKeySheet() {
   bindTrayClose("aiKeySheet", "closeAiKeySheet");
+  initAiDataPreviewSheet();
   ensureSheetController().bind();
 }
 
@@ -455,11 +505,6 @@ export function createReviewModelSettingsController({
     onAfterSave: (payload) => {
       controller.sync();
       toast(payload.hasKey ? "Gemini settings saved" : "Model & limit saved");
-      onSettingsChanged(payload);
-    },
-    onAfterRemove: (payload) => {
-      controller.sync();
-      toast("Gemini API key removed");
       onSettingsChanged(payload);
     },
   });

@@ -60,15 +60,6 @@ function createDefaultScope() {
   };
 }
 
-/** Create a clean empty daily cards + history state object. */
-function createDefaultCardsState() {
-  return {
-    activeDate: "",
-    cards: [],
-    history: [],
-  };
-}
-
 /** In-memory application state synchronized with localStorage. */
 let mainScope = createDefaultScope();
 let workspaces = [];
@@ -76,7 +67,7 @@ let activeWorkspaceId = null;
 let mementoConfig = { ...MEMENTO_DEFAULTS };
 let habits = [];
 let countdowns = [];
-let cardsState = createDefaultCardsState();
+let cards = [];
 let menuOrder = [...DEFAULT_MENU_ITEM_ORDER];
 
 /** Return the active state scope (main list or currently open workspace). */
@@ -206,6 +197,8 @@ function normalizeSubtask(raw, seenSubIds) {
   const status = normalizeTaskStatus(raw.status, raw.done);
   const autoStartDue = Boolean(raw.autoStartDue && startDue && !endDue);
   const createdAt = normalizeOptionalTimestamp(raw.createdAt);
+  const doingAt =
+    status === "doing" ? normalizeOptionalTimestamp(raw.doingAt) : null;
   const completedAt =
     status === "done" ? normalizeOptionalTimestamp(raw.completedAt) : null;
 
@@ -216,6 +209,7 @@ function normalizeSubtask(raw, seenSubIds) {
     endDue,
     ...(autoStartDue ? { autoStartDue: true } : {}),
     ...(createdAt != null ? { createdAt } : {}),
+    ...(doingAt != null ? { doingAt } : {}),
     ...(completedAt != null ? { completedAt } : {}),
     description: normalizeMultiline(raw.description, DESC_MAX),
     status,
@@ -242,6 +236,8 @@ function normalizeTask(raw, seenTaskIds) {
   const status = normalizeTaskStatus(raw.status, raw.done);
   const autoStartDue = Boolean(raw.autoStartDue && startDue && !endDue);
   const createdAt = normalizeOptionalTimestamp(raw.createdAt);
+  const doingAt =
+    status === "doing" ? normalizeOptionalTimestamp(raw.doingAt) : null;
   const completedAt =
     status === "done" ? normalizeOptionalTimestamp(raw.completedAt) : null;
 
@@ -254,6 +250,7 @@ function normalizeTask(raw, seenTaskIds) {
     endDue,
     ...(autoStartDue ? { autoStartDue: true } : {}),
     ...(createdAt != null ? { createdAt } : {}),
+    ...(doingAt != null ? { doingAt } : {}),
     ...(completedAt != null ? { completedAt } : {}),
     description: normalizeMultiline(raw.description, DESC_MAX),
     status,
@@ -544,53 +541,55 @@ function restoreCountdownsSnapshot(jsonStr) {
   }));
 }
 
-/** Normalize a raw card object loaded from storage or backups. */
-function normalizeCard(raw, seenCardIds) {
+/** Normalize a routine card's `done` date map (`{ "YYYY-MM-DD": true }`). */
+function normalizeCardDoneMap(rawDone) {
+  if (!rawDone || typeof rawDone !== "object" || Array.isArray(rawDone)) {
+    return {};
+  }
+  const clean = {};
+  for (const [key, val] of Object.entries(rawDone)) {
+    if (!isValidCalendarDayKey(key)) continue;
+    if (val === true || val === "done") {
+      clean[key] = true;
+    }
+  }
+  return clean;
+}
+
+/** Normalize a raw routine card object loaded from storage or backups. */
+function normalizeCard(raw, seenCardIds, fallbackDate = toDayStr(Date.now())) {
   if (!raw || typeof raw !== "object") return null;
   const title = normalizeSingleLine(raw.title, NAME_MAX);
   if (!title) return null;
+
+  const rawCreated =
+    typeof raw.createdDate === "string" ? raw.createdDate.trim() : "";
+  const createdDate = isValidCalendarDayKey(rawCreated)
+    ? rawCreated
+    : fallbackDate;
 
   return {
     id: ensureUniqueId(raw.id, seenCardIds),
     title,
     description: normalizeMultiline(raw.description, DESC_MAX),
-    completed: Boolean(raw.completed),
+    createdDate,
+    done: normalizeCardDoneMap(raw.done),
   };
 }
 
-/** Create a shallow JSON-safe copy of a card object. */
-function cloneCard(card) {
+/** Convert a routine card into a JSON-serializable object. */
+function serializeCard(card) {
   return {
     id: card.id,
     title: card.title,
     description: card.description,
-    completed: Boolean(card.completed),
+    createdDate: card.createdDate,
+    done: { ...(card.done || {}) },
   };
 }
 
-/** Normalize a single daily card history snapshot entry. */
-function normalizeCardHistoryEntry(raw, seenDates) {
-  if (!raw || typeof raw !== "object") return null;
-  const date = typeof raw.date === "string" ? raw.date.trim() : "";
-  if (!isValidCalendarDayKey(date) || seenDates.has(date)) return null;
-
-  const cardIds = new Set();
-  const cards = Array.isArray(raw.cards)
-    ? raw.cards.map((c) => normalizeCard(c, cardIds)).filter(Boolean)
-    : [];
-  if (cards.length === 0) return null;
-
-  seenDates.add(date);
-  return {
-    date,
-    cards,
-    doneCount: cards.filter((c) => c.completed).length,
-    totalCount: cards.length,
-  };
-}
-
-/** Normalize persisted cards state (`activeDate`, `cards`, `history`). */
-function normalizeCardsState(raw) {
+/** Normalize persisted or imported cards array (ignoring legacy snapshot history). */
+function normalizeCardsList(raw, fallbackDate = toDayStr(Date.now())) {
   let parsed = raw;
   if (typeof raw === "string") {
     try {
@@ -599,51 +598,21 @@ function normalizeCardsState(raw) {
       parsed = null;
     }
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return createDefaultCardsState();
-  }
+  const rawArr = Array.isArray(parsed)
+    ? parsed
+    : parsed && typeof parsed === "object" && Array.isArray(parsed.cards)
+      ? parsed.cards
+      : [];
 
   const cardIds = new Set();
-  const cards = Array.isArray(parsed.cards)
-    ? parsed.cards.map((c) => normalizeCard(c, cardIds)).filter(Boolean)
-    : [];
-
-  const historyDates = new Set();
-  const history = Array.isArray(parsed.history)
-    ? parsed.history
-        .map((entry) => normalizeCardHistoryEntry(entry, historyDates))
-        .filter(Boolean)
-        .sort((a, b) => b.date.localeCompare(a.date))
-    : [];
-
-  const rawDate =
-    typeof parsed.activeDate === "string" ? parsed.activeDate.trim() : "";
-  const activeDate = isValidCalendarDayKey(rawDate) ? rawDate : "";
-
-  return {
-    activeDate: cards.length > 0 ? activeDate : "",
-    cards,
-    history,
-  };
+  return rawArr
+    .map((c) => normalizeCard(c, cardIds, fallbackDate))
+    .filter(Boolean);
 }
 
-/** Convert cards state into a JSON-serializable object. */
-function serializeCardsState(state) {
-  return {
-    activeDate: state.activeDate,
-    cards: state.cards.map(cloneCard),
-    history: state.history.map((entry) => ({
-      date: entry.date,
-      cards: entry.cards.map(cloneCard),
-      doneCount: entry.doneCount,
-      totalCount: entry.totalCount,
-    })),
-  };
-}
-
-/** Restore the in-memory cards state from a serialized JSON snapshot string. */
+/** Restore the in-memory cards list from a serialized JSON snapshot string. */
 function restoreCardsSnapshot(jsonStr) {
-  cardsState = normalizeCardsState(jsonStr);
+  cards = normalizeCardsList(jsonStr);
 }
 
 /** Normalize a stored or imported main-menu item ID sequence. */
@@ -804,11 +773,11 @@ function persistCountdowns() {
   );
 }
 
-/** Persist cards state and daily history to localStorage. */
-function persistCardsState() {
+/** Persist all routine cards to localStorage. */
+function persistCards() {
   return persistItem(
     CARDS_STORAGE_KEY,
-    JSON.stringify(serializeCardsState(cardsState)),
+    JSON.stringify(cards.map(serializeCard)),
     "cards",
     "Could not save cards to device storage",
   );
@@ -938,12 +907,12 @@ function commitCountdownsMutation(mutate) {
   });
 }
 
-/** Execute a cards/history mutation atomically, rolling back in-memory state if persistence fails. */
+/** Execute a cards mutation atomically, rolling back in-memory state if persistence fails. */
 function commitCardsMutation(mutate) {
   return commitSnapshotMutation({
-    snapshot: () => JSON.stringify(serializeCardsState(cardsState)),
+    snapshot: () => JSON.stringify(cards.map(serializeCard)),
     restore: restoreCardsSnapshot,
-    persist: persistCardsState,
+    persist: persistCards,
     mutate,
   });
 }
@@ -1150,7 +1119,7 @@ export function loadState() {
     .map((c) => normalizeCountdown(c, countdownIds))
     .filter(Boolean);
 
-  cardsState = normalizeCardsState(readStorageItem(CARDS_STORAGE_KEY, null));
+  cards = normalizeCardsList(readStorageItem(CARDS_STORAGE_KEY, null));
   menuOrder = normalizeMenuOrder(readStorageItem(MENU_ORDER_STORAGE_KEY, null));
 }
 
@@ -1180,7 +1149,7 @@ export function exportState() {
     workspaces: workspaces.map(serializeWorkspace),
     habits: habits.map(serializeHabit),
     countdowns: countdowns.map(serializeCountdown),
-    cardsState: serializeCardsState(cardsState),
+    cards: cards.map(serializeCard),
     menuOrder: [...menuOrder],
     reorderMode: mainScope.reorderMode,
     collapsedCategories: [...mainScope.collapsedCategories],
@@ -1211,7 +1180,7 @@ export function importState(raw) {
     workspaces: JSON.stringify(workspaces.map(serializeWorkspace)),
     habits: JSON.stringify(habits.map(serializeHabit)),
     countdowns: JSON.stringify(countdowns.map(serializeCountdown)),
-    cardsState: JSON.stringify(serializeCardsState(cardsState)),
+    cards: JSON.stringify(cards.map(serializeCard)),
     menuOrder: JSON.stringify(menuOrder),
     reorderMode: mainScope.reorderMode,
     collapsedCategories: [...mainScope.collapsedCategories],
@@ -1248,10 +1217,12 @@ export function importState(raw) {
         .filter(Boolean)
     : [];
 
-  cardsState =
-    raw.cardsState !== undefined
-      ? normalizeCardsState(raw.cardsState)
-      : createDefaultCardsState();
+  cards =
+    raw.cards !== undefined
+      ? normalizeCardsList(raw.cards)
+      : raw.cardsState !== undefined
+        ? normalizeCardsList(raw.cardsState)
+        : [];
 
   menuOrder =
     raw.menuOrder !== undefined
@@ -1272,7 +1243,7 @@ export function importState(raw) {
     persistWorkspaces(),
     persistHabits(),
     persistCountdowns(),
-    persistCardsState(),
+    persistCards(),
     persistMenuOrder(),
     persistMainReorderMode(),
     persistMainCollapsedCategories(),
@@ -1297,7 +1268,7 @@ export function importState(raw) {
     restoreWorkspacesSnapshot(previous.workspaces);
     restoreHabitsSnapshot(previous.habits);
     restoreCountdownsSnapshot(previous.countdowns);
-    restoreCardsSnapshot(previous.cardsState);
+    restoreCardsSnapshot(previous.cards);
     restoreMenuOrderSnapshot(previous.menuOrder);
     activeWorkspaceId = previous.activeWorkspaceId;
     mementoConfig = previous.mementoConfig;
@@ -1461,18 +1432,29 @@ export function getCategoryColor(categoryRef) {
 
 /* ── Tasks & Subtasks CRUD ───────────────────────────────────────────────── */
 
-/** Synchronize a task or subtask's canonical `status`, `done`, and `completedAt`. */
+/** Synchronize a task or subtask's canonical `status`, `done`, `doingAt`, and `completedAt`. */
 function applyItemStatus(item, status, nowMs = Date.now()) {
   const prevStatus = item.status;
   const canonical = normalizeTaskStatus(status, false);
+  const ts = normalizeOptionalTimestamp(nowMs) ?? Date.now();
   item.status = canonical;
   item.done = canonical === "done";
+  if (canonical === "doing") {
+    if (
+      prevStatus !== "doing" ||
+      normalizeOptionalTimestamp(item.doingAt) == null
+    ) {
+      item.doingAt = ts;
+    }
+  } else {
+    delete item.doingAt;
+  }
   if (canonical === "done") {
     if (
       prevStatus !== "done" ||
       normalizeOptionalTimestamp(item.completedAt) == null
     ) {
-      item.completedAt = normalizeOptionalTimestamp(nowMs) ?? Date.now();
+      item.completedAt = ts;
     }
   } else {
     delete item.completedAt;
@@ -1602,6 +1584,7 @@ function createTaskInTargetScope(
     status: rawStatus,
     done: rawDone,
     createdAt: rawCreatedAt,
+    doingAt: rawDoingAt,
     nowMs = Date.now(),
   },
 ) {
@@ -1612,6 +1595,10 @@ function createTaskInTargetScope(
     normalizeOptionalTimestamp(rawCreatedAt) ??
     normalizeOptionalTimestamp(nowMs) ??
     Date.now();
+  const doingAt =
+    status === "doing"
+      ? (normalizeOptionalTimestamp(rawDoingAt) ?? createdAt)
+      : null;
   let targetCatId = null;
   return commitTasksMutationForScope(
     scope,
@@ -1631,6 +1618,7 @@ function createTaskInTargetScope(
         startDue: startDue || "",
         endDue: endDue || "",
         createdAt,
+        ...(doingAt != null ? { doingAt } : {}),
         ...(status === "done" ? { completedAt: createdAt } : {}),
         description: normalizeMultiline(description, DESC_MAX),
         status,
@@ -1810,6 +1798,7 @@ export function createSubtask(
       startDue: startDue || "",
       endDue: endDue || "",
       createdAt,
+      ...(status === "doing" ? { doingAt: createdAt } : {}),
       ...(status === "done" ? { completedAt: createdAt } : {}),
       description: normalizeMultiline(description, DESC_MAX),
       status,
@@ -1959,6 +1948,9 @@ export function convertTaskToSubtask(taskId, targetTaskId, targetIndex = null) {
           ? { autoStartDue: true }
           : {}),
         ...(task.createdAt != null ? { createdAt: task.createdAt } : {}),
+        ...(subStatus === "doing" && task.doingAt != null
+          ? { doingAt: task.doingAt }
+          : {}),
         ...(subStatus === "done" && task.completedAt != null
           ? { completedAt: task.completedAt }
           : {}),
@@ -2018,6 +2010,9 @@ export function promoteSubtaskToTask(
           ? { autoStartDue: true }
           : {}),
         ...(sub.createdAt != null ? { createdAt: sub.createdAt } : {}),
+        ...(taskStatus === "doing" && sub.doingAt != null
+          ? { doingAt: sub.doingAt }
+          : {}),
         ...(taskStatus === "done" && sub.completedAt != null
           ? { completedAt: sub.completedAt }
           : {}),
@@ -2716,105 +2711,44 @@ export function reorderCountdowns(orderedCountdownIds) {
   });
 }
 
-/* ── Routine Cards & Midnight History CRUD ───────────────────────────────── */
+/* ── Routine Cards CRUD ──────────────────────────────────────────────────── */
 
-/** Archive `activeDate`'s cards into history and reset `completed` flags when `activeDate < todayKey`. */
-function rolloverStaleCardsInState(state, todayKey) {
-  if (!isValidCalendarDayKey(todayKey)) {
-    return { rolledOver: false, changed: false, previousDate: "" };
-  }
-
-  if (!state.activeDate) {
-    if (state.cards.length > 0) {
-      state.activeDate = todayKey;
-      return { rolledOver: false, changed: true, previousDate: "" };
-    }
-    return { rolledOver: false, changed: false, previousDate: "" };
-  }
-
-  if (state.activeDate >= todayKey) {
-    return { rolledOver: false, changed: false, previousDate: "" };
-  }
-
-  const previousDate = state.activeDate;
-  if (state.cards.length === 0) {
-    state.activeDate = "";
-    return { rolledOver: false, changed: true, previousDate };
-  }
-
-  const snapshotCards = state.cards.map(cloneCard);
-  const entry = {
-    date: previousDate,
-    cards: snapshotCards,
-    doneCount: snapshotCards.filter((c) => c.completed).length,
-    totalCount: snapshotCards.length,
-  };
-
-  state.history = [
-    entry,
-    ...state.history.filter((item) => item.date !== previousDate),
-  ].sort((a, b) => b.date.localeCompare(a.date));
-
-  for (const card of state.cards) {
-    card.completed = false;
-  }
-  state.activeDate = todayKey;
-  return { rolledOver: true, changed: true, previousDate };
+/** Return true if `card` was marked done on `dateKey` (`YYYY-MM-DD`). */
+export function isCardDoneOnDate(card, dateKey = toDayStr(Date.now())) {
+  if (!card || !card.done || !isValidCalendarDayKey(dateKey)) return false;
+  return card.done[dateKey] === true;
 }
 
 /** Return the in-memory list of routine cards. */
 export function getCards() {
-  return cardsState.cards;
-}
-
-/** Return the in-memory list of archived daily card snapshots (newest first). */
-export function getCardsHistory() {
-  return cardsState.history;
-}
-
-/** Return a copy of the full cards state (`activeDate`, `cards`, `history`). */
-export function getCardsState() {
-  return serializeCardsState(cardsState);
+  return cards;
 }
 
 /** Find a routine card by ID, or return null if missing. */
 export function getCardById(cardId) {
-  return cardsState.cards.find((c) => c.id === cardId) || null;
+  return cards.find((c) => c.id === cardId) || null;
 }
 
-/** Check if the calendar date rolled over past `activeDate`; archive previous day and reset cards if needed. */
-export function rolloverCardsIfNeeded(nowMs = Date.now()) {
-  const todayKey = toDayStr(nowMs);
-  const needsUpdate =
-    (!cardsState.activeDate && cardsState.cards.length > 0) ||
-    (Boolean(cardsState.activeDate) && cardsState.activeDate < todayKey);
-  if (!needsUpdate) {
-    return { ok: true, rolledOver: false, previousDate: "" };
-  }
-
-  return commitCardsMutation(() => {
-    const res = rolloverStaleCardsInState(cardsState, todayKey);
-    return { ok: true, rolledOver: res.rolledOver, previousDate: res.previousDate };
-  });
-}
-
-/** Create and persist a new routine card (title + description only). */
-export function createCard({ title, description = "" } = {}, nowMs = Date.now()) {
+/** Create and persist a new routine card (`createdDate` defaults to today). */
+export function createCard(
+  { title, description = "", createdDate } = {},
+  nowMs = Date.now(),
+) {
   const cleanTitle = normalizeSingleLine(title, NAME_MAX);
   if (!cleanTitle) return { ok: false, error: "Enter a card title" };
 
-  const todayKey = toDayStr(nowMs);
+  const todayKey = isValidCalendarDayKey(createdDate)
+    ? createdDate
+    : toDayStr(nowMs);
   return commitCardsMutation(() => {
-    rolloverStaleCardsInState(cardsState, todayKey);
-    if (!cardsState.activeDate) cardsState.activeDate = todayKey;
-
     const card = {
       id: generateId(),
       title: cleanTitle,
       description: normalizeMultiline(description, DESC_MAX),
-      completed: false,
+      createdDate: todayKey,
+      done: {},
     };
-    cardsState.cards.push(card);
+    cards.push(card);
     return { ok: true, card };
   });
 }
@@ -2840,30 +2774,33 @@ export function updateCard(cardId, updates = {}) {
 /** Delete and persist a routine card. */
 export function deleteCard(cardId) {
   return commitCardsMutation(() => {
-    const prevLen = cardsState.cards.length;
-    cardsState.cards = cardsState.cards.filter((c) => c.id !== cardId);
-    if (cardsState.cards.length === prevLen) {
+    const prevLen = cards.length;
+    cards = cards.filter((c) => c.id !== cardId);
+    if (cards.length === prevLen) {
       return { ok: false, error: "Card was already deleted" };
-    }
-    if (cardsState.cards.length === 0) {
-      cardsState.activeDate = "";
     }
     return { ok: true };
   });
 }
 
-/** Set or toggle a routine card's completion state (`completed`) and persist. */
+/** Set or toggle a routine card's completion state for `nowMs`'s calendar day and persist. */
 export function toggleCardDone(cardId, completed = undefined, nowMs = Date.now()) {
   const todayKey = toDayStr(nowMs);
   return commitCardsMutation(() => {
-    rolloverStaleCardsInState(cardsState, todayKey);
     const card = getCardById(cardId);
     if (!card) return { ok: false, error: "Card no longer exists" };
 
-    card.completed =
-      completed === undefined ? !card.completed : Boolean(completed);
-    if (!cardsState.activeDate) cardsState.activeDate = todayKey;
-    return { ok: true, completed: card.completed, card };
+    const doneMap =
+      card.done && typeof card.done === "object" ? { ...card.done } : {};
+    const wasDone = doneMap[todayKey] === true;
+    const nextDone = completed === undefined ? !wasDone : Boolean(completed);
+    if (nextDone) {
+      doneMap[todayKey] = true;
+    } else {
+      delete doneMap[todayKey];
+    }
+    card.done = doneMap;
+    return { ok: true, completed: nextDone, dateKey: todayKey, card };
   });
 }
 
@@ -2906,7 +2843,30 @@ function localDayBoundsMs(dayStr) {
 /**
  * Collect Tasks & Subtasks from the rolling last 7 days across main list
  * (including archived categories) and all workspaces (including archived),
- * covering created, in-progress (`doing`), and recently completed (`done`) items.
+/** Serialize task or subtask comments and replies concisely for AI context. */
+function serializeCommentsForAi(rawComments) {
+  if (!Array.isArray(rawComments) || rawComments.length === 0) return [];
+  const out = [];
+  for (const comment of rawComments) {
+    const body = normalizeMultiline(comment?.body, COMMENT_MAX);
+    if (!body) continue;
+    const replies = Array.isArray(comment.replies)
+      ? comment.replies
+          .map((reply) => normalizeMultiline(reply?.body, COMMENT_MAX))
+          .filter(Boolean)
+      : [];
+    out.push({
+      body,
+      ...(replies.length > 0 ? { replies } : {}),
+    });
+  }
+  return out;
+}
+
+/**
+ * Build a privacy-trimmed snapshot of the past 7 days across Main list and Workspaces
+ * (including archived items), covering tasks/subtasks created or moved to `doing`/`done`
+ * in the last 7 days, all Routine Cards' 7-day states, and all Habit Chains' 7-day statuses.
  */
 export function getWeeklyReviewSnapshot(nowMs = Date.now()) {
   const ts = normalizeOptionalTimestamp(nowMs) ?? Date.now();
@@ -2915,19 +2875,35 @@ export function getWeeklyReviewSnapshot(nowMs = Date.now()) {
   const { startMs: windowStartMs } = localDayBoundsMs(startDay);
   const { endMs: windowEndMs } = localDayBoundsMs(endDay);
 
+  const daysInWindow = [];
+  for (let offset = 0; offset < REVIEW_WINDOW_DAYS; offset++) {
+    daysInWindow.push(shiftDay(startDay, offset));
+  }
+
   const matchesWeeklyItem = (item) => {
     if (!item || typeof item !== "object") return false;
     const status = normalizeTaskStatus(item.status, item.done);
     const createdAt = normalizeOptionalTimestamp(item.createdAt);
+    const doingAt = normalizeOptionalTimestamp(item.doingAt);
     const completedAt = normalizeOptionalTimestamp(item.completedAt);
     const itemStartMs = parseLocalInput(item.startDue);
     const itemEndMs = parseLocalInput(item.endDue);
 
-    if (createdAt != null && createdAt >= windowStartMs && createdAt <= windowEndMs) {
+    if (
+      createdAt != null &&
+      createdAt >= windowStartMs &&
+      createdAt <= windowEndMs
+    ) {
       return true;
     }
     if (status === "doing") {
-      return true;
+      if (doingAt != null) {
+        return doingAt >= windowStartMs && doingAt <= windowEndMs;
+      }
+      if (itemStartMs != null) {
+        const startDayStr = toDayStr(itemStartMs);
+        if (startDayStr >= startDay && startDayStr <= endDay) return true;
+      }
     }
     if (status === "done") {
       const completedInWindow =
@@ -2940,8 +2916,13 @@ export function getWeeklyReviewSnapshot(nowMs = Date.now()) {
       if (completedInWindow || endInWindow) return true;
     }
 
-    // Legacy fallback for pre-existing items created before `createdAt` existed.
-    if (createdAt == null && completedAt == null && (itemStartMs != null || itemEndMs != null)) {
+    // Legacy fallback for pre-existing items created before timestamps existed.
+    if (
+      createdAt == null &&
+      doingAt == null &&
+      completedAt == null &&
+      (itemStartMs != null || itemEndMs != null)
+    ) {
       const a = itemStartMs != null ? toDayStr(itemStartMs) : toDayStr(itemEndMs);
       const b = itemEndMs != null ? toDayStr(itemEndMs) : a;
       const spanStart = a <= b ? a : b;
@@ -3002,9 +2983,11 @@ export function getWeeklyReviewSnapshot(nowMs = Date.now()) {
           description: sub.description || "",
           status: subStatus,
           createdDay: sub.createdAt != null ? toDayStr(sub.createdAt) : "",
+          doingDay: sub.doingAt != null ? toDayStr(sub.doingAt) : "",
           completedDay: sub.completedAt != null ? toDayStr(sub.completedAt) : "",
           startDue: sub.startDue || "",
           endDue: sub.endDue || "",
+          comments: serializeCommentsForAi(sub.comments),
         };
       });
 
@@ -3020,24 +3003,55 @@ export function getWeeklyReviewSnapshot(nowMs = Date.now()) {
         archivedWorkspace: entry.archivedWorkspace,
         archivedCategory,
         category: categoryName,
+        ...(cat?.limit != null ? { categoryLimit: cat.limit } : {}),
         title: task.title,
         description: task.description || "",
         status: taskStatus,
         matchedSelf: taskMatched,
         createdDay: task.createdAt != null ? toDayStr(task.createdAt) : "",
+        doingDay: task.doingAt != null ? toDayStr(task.doingAt) : "",
         completedDay: task.completedAt != null ? toDayStr(task.completedAt) : "",
         startDue: task.startDue || "",
         endDue: task.endDue || "",
+        comments: taskMatched ? serializeCommentsForAi(task.comments) : [],
         subtasks: serializedSubs,
       });
     }
   }
+
+  const snapshotCards = cards.map((card) => {
+    const past7Days = {};
+    for (const dayKey of daysInWindow) {
+      if (card.createdDate && dayKey < card.createdDate) continue;
+      past7Days[dayKey] = card.done?.[dayKey] === true;
+    }
+    return {
+      title: card.title,
+      ...(card.description ? { description: card.description } : {}),
+      createdDate: card.createdDate,
+      todayDone: card.done?.[endDay] === true,
+      past7Days,
+    };
+  });
+
+  const snapshotHabits = habits.map((habit) => {
+    const past7Days = {};
+    for (const dayKey of daysInWindow) {
+      past7Days[dayKey] = normalizeHabitStatus(habit.done?.[dayKey]) || "none";
+    }
+    return {
+      name: habit.name,
+      past7Days,
+    };
+  });
 
   return {
     startDay,
     endDay,
     counts,
     items,
+    cards: snapshotCards,
+    habits: snapshotHabits,
     activeScopes: [
       { id: "main", name: "Main list" },
       ...getActiveWorkspaces().map((ws) => ({ id: ws.id, name: ws.name })),

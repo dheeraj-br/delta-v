@@ -635,39 +635,54 @@ export async function callGeminiStructured(options) {
 
 /* ── Compact Weekly Context Serializer ───────────────────────────────────── */
 
-function buildCompactWeeklyPayload(snapshot) {
-  const compactItems = (snapshot?.items || []).map((item) => ({
-    scope: item.scopeName,
-    scopeId: item.scopeId,
-    archived: Boolean(item.archived),
-    category: item.category,
-    title: item.title,
-    description: item.description ? item.description.slice(0, 600) : "",
-    status: item.status,
-    includedAsParentContext: !item.matchedSelf,
-    createdDay: item.createdDay || undefined,
-    completedDay: item.completedDay || undefined,
-    startDue: item.startDue || undefined,
-    endDue: item.endDue || undefined,
-    subtasks: (item.subtasks || []).map((sub) => ({
-      title: sub.title,
-      description: sub.description ? sub.description.slice(0, 400) : "",
-      status: sub.status,
-      createdDay: sub.createdDay || undefined,
-      completedDay: sub.completedDay || undefined,
-      startDue: sub.startDue || undefined,
-      endDue: sub.endDue || undefined,
-    })),
-  }));
+/** Build the exact compact 7-day payload sent to Gemini Ask & Review calls. */
+export function buildCompactWeeklyPayload(snapshot) {
+  const compactItems = (snapshot?.items || []).map((item) => {
+    const comments = Array.isArray(item.comments) ? item.comments : [];
+    const subtasks = (item.subtasks || []).map((sub) => {
+      const subComments = Array.isArray(sub.comments) ? sub.comments : [];
+      return {
+        title: sub.title,
+        description: sub.description ? sub.description.slice(0, DESC_MAX) : "",
+        status: sub.status,
+        createdDay: sub.createdDay || undefined,
+        doingDay: sub.doingDay || undefined,
+        completedDay: sub.completedDay || undefined,
+        startDue: sub.startDue || undefined,
+        endDue: sub.endDue || undefined,
+        ...(subComments.length > 0 ? { comments: subComments } : {}),
+      };
+    });
+    return {
+      scope: item.scopeName,
+      scopeId: item.scopeId,
+      archived: Boolean(item.archived),
+      category: item.category,
+      ...(item.categoryLimit != null ? { categoryLimit: item.categoryLimit } : {}),
+      title: item.title,
+      description: item.description ? item.description.slice(0, DESC_MAX) : "",
+      status: item.status,
+      includedAsParentContext: !item.matchedSelf,
+      createdDay: item.createdDay || undefined,
+      doingDay: item.doingDay || undefined,
+      completedDay: item.completedDay || undefined,
+      startDue: item.startDue || undefined,
+      endDue: item.endDue || undefined,
+      ...(comments.length > 0 ? { comments } : {}),
+      ...(subtasks.length > 0 ? { subtasks } : {}),
+    };
+  });
 
   return {
     window: {
-      startDay: snapshot.startDay,
-      endDay: snapshot.endDay,
+      startDay: snapshot?.startDay || "",
+      endDay: snapshot?.endDay || "",
     },
-    counts: snapshot.counts,
-    activeScopes: snapshot.activeScopes,
+    counts: snapshot?.counts || {},
+    activeScopes: snapshot?.activeScopes || [],
     items: compactItems,
+    cards: Array.isArray(snapshot?.cards) ? snapshot.cards : [],
+    habits: Array.isArray(snapshot?.habits) ? snapshot.habits : [],
   };
 }
 
@@ -734,11 +749,12 @@ export async function generateWeeklyReviewWithGemini({
 
   const parsed = await callGeminiStructured({
     systemInstruction:
-      "You are a concise, practical productivity coach reviewing ONLY the user's Tasks and Subtasks from the last 7 days " +
-      "(including active, in-progress/doing, done, won't-do, and archived scopes/categories). " +
-      "Do not invent or mention routine cards or habits. " +
+      "You are a concise, practical productivity coach reviewing the user's last 7 days across " +
+      "Tasks and Subtasks (created or moved to doing/done, including their comments/replies and archived scopes/categories), " +
+      "Routine Cards (past 7 days from creation), and Habit Chains (past 7 days). " +
+      "Do not invent countdowns or Memento mori data. " +
       "Return JSON with: " +
-      "1) 'summary': 2-4 plain-text sentences reviewing accomplishments, in-progress bottlenecks, and focus. " +
+      "1) 'summary': 2-4 plain-text sentences reviewing accomplishments, in-progress bottlenecks, routine cards, habits, and focus. " +
       "2) 'highlights': 2-5 short plain-text bullet insights. " +
       "3) 'nextPlanIdeas': 3-5 concrete next-step tasks, each with 'title' (<= 150 chars), " +
       "'description' (<= 1000 chars), 'targetScope' (must match an id from activeScopes, fallback 'main'), and 'reason' (1 sentence).",
@@ -847,10 +863,11 @@ export async function queryWeeklyTasksWithGemini({
   const parsed = await callGeminiStructured({
     model: activeModel,
     systemInstruction:
-      "You are the user's knowledgeable assistant with full context of their Tasks and Subtasks from the last 7 days " +
-      "(across main list, workspaces, active/doing/done/won't-do, and archived items). " +
+      "You are the user's knowledgeable assistant with full context of their last 7 days: " +
+      "Tasks and Subtasks (created or moved to doing/done, across main list, workspaces, archived scopes/categories, with comments/replies), " +
+      "Routine Cards (past 7 days from creation), and Habit Chains (past 7 days). " +
       "Return JSON with: " +
-      "1) 'answer': a thorough, descriptive answer in clear, well-separated paragraphs referencing their specific tasks, descriptions, statuses, and timelines where relevant " +
+      "1) 'answer': a thorough, descriptive answer in clear, well-separated paragraphs referencing their specific tasks, comments, routine cards, habits, statuses, and timelines where relevant " +
       "(use lightweight formatting such as paragraphs, **bold**, or brief lists only when genuinely helpful) without arbitrary brevity. " +
       "2) 'suggestedSearches': 1 to 3 concise, keyword-focused Google Search queries (<= 120 chars each) tailored to this question and relevant tasks " +
       "so the user can open live web results in their browser if needed.",

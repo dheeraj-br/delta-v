@@ -953,11 +953,11 @@
             </div>
 
             <button
-              class="btn danger sheet-danger-btn hidden"
+              class="btn ai-view-data-btn"
               type="button"
-              id="reviewAiRemoveBtn"
+              id="reviewAiDataBtn"
             >
-              Remove saved key
+              View AI data
             </button>
           </div>
         </div>
@@ -977,29 +977,6 @@
                 ← Back
               </button>
               <div class="detail-top-actions">
-                <button
-                  class="icon-btn cards-header-icon"
-                  id="cardsHistoryBtn"
-                  type="button"
-                  aria-label="Card history"
-                  title="History"
-                >
-                  <svg
-                    width="17"
-                    height="17"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                    <path d="M3 3v5h5" />
-                    <path d="M12 7v5l4 2" />
-                  </svg>
-                </button>
                 <button
                   class="icon-btn cards-header-icon"
                   id="cardsAddBtn"
@@ -1104,21 +1081,17 @@
         </div>
       </section>
 
-      <!-- Routine Cards History View -->
-      <section id="cardsHistoryView" class="cards-view hidden">
-        <div class="cards-topbar">
-          <div class="cards-topbar-row">
-            <button
-              class="btn cards-back-btn"
-              type="button"
-              id="cardsHistoryBackBtn"
-            >
+      <!-- Per-Card Read-Only History View -->
+      <section id="cardHistoryView" class="cards-view hidden">
+        <div class="top detail-top">
+          <div class="detail-top-left">
+            <button class="btn" type="button" id="cardHistoryBackBtn">
               ← Back
             </button>
-            <h1 class="view-top-title cards-history-heading">History</h1>
           </div>
+          <h1 class="view-top-title" id="cardHistoryHeading">History</h1>
         </div>
-        <div class="cards-history-body" id="cardsHistoryList"></div>
+        <div class="habit-tracker-body" id="cardHistoryContainer"></div>
       </section>
     </main>
 
@@ -1890,6 +1863,13 @@
               <span>Edit card</span>
             </button>
             <button
+              class="sheet-menu-item"
+              type="button"
+              id="cardActionHistoryBtn"
+            >
+              <span>History</span>
+            </button>
+            <button
               class="sheet-menu-item danger"
               type="button"
               id="cardActionDeleteBtn"
@@ -2262,12 +2242,41 @@
           </div>
 
           <button
-            class="btn danger sheet-danger-btn hidden"
+            class="btn ai-view-data-btn"
             type="button"
-            id="removeAiKeyBtn"
+            id="viewAiDataBtn"
           >
-            Remove saved key
+            View AI data
           </button>
+        </div>
+        <div class="sheet-handle"></div>
+      </div>
+    </div>
+
+    <!-- AI Context Data Preview Modal Tray -->
+    <div class="sheet-backdrop hidden" id="aiDataPreviewSheet">
+      <div
+        class="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="AI context data"
+      >
+        <div class="sheet-head">
+          <button
+            class="btn sm ghost"
+            type="button"
+            id="closeAiDataPreviewSheet"
+          >
+            Close
+          </button>
+          <span class="sheet-title">AI data (past 7 days)</span>
+          <button class="btn sm" type="button" id="copyAiDataPreviewBtn">
+            Copy
+          </button>
+        </div>
+        <div class="sheet-body">
+          <p class="ai-data-preview-meta" id="aiDataPreviewMeta"></p>
+          <pre class="ai-data-preview-pre" id="aiDataPreviewPre"></pre>
         </div>
         <div class="sheet-handle"></div>
       </div>

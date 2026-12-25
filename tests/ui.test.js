@@ -413,7 +413,7 @@ test("all top-level view sections start hidden and .app avoids redundant bottom 
     "statsView",
     "reviewView",
     "cardsView",
-    "cardsHistoryView",
+    "cardHistoryView",
   ]) {
     assert.match(
       html,

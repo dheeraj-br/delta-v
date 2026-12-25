@@ -4,15 +4,15 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  activateCardHistoryView,
   activateCardsFocusView,
-  activateCardsHistoryView,
   activateCardsOverviewView,
-  buildCardsHistoryHTML,
   buildCardsOverviewHTML,
   deactivateCardsView,
   initCardsView,
 } from "../js/cards.js";
 import { CARDS_STORAGE_KEY } from "../js/constants.js";
+import { renderCardHistoryTrackerHTML } from "../js/habits.js";
 import { initCardSheet, openEditCardSheet } from "../js/sheets/cardSheet.js";
 import { closeAllTrays } from "../js/sheets/trayManager.js";
 import {
@@ -21,11 +21,9 @@ import {
   exportState,
   getCardById,
   getCards,
-  getCardsHistory,
-  getCardsState,
   importState,
+  isCardDoneOnDate,
   loadState,
-  rolloverCardsIfNeeded,
   setActiveWorkspace,
   toggleCardDone,
   updateCard,
@@ -61,42 +59,40 @@ function resetStore(initial = {}) {
   return storage;
 }
 
-test("cards CRUD, normalization, backup compatibility, and write-error rollback", () => {
+test("cards CRUD, habit-style done map, backup compatibility, and write-error rollback", () => {
   let storage = resetStore({
-    [CARDS_STORAGE_KEY]: JSON.stringify({
-      activeDate: "2026-12-25",
-      cards: [
-        { id: "c1", title: "  Read\nbook  ", description: "Line 1\nLine 2", completed: true },
-        { id: "c1", title: "Duplicate id card" },
-        { id: "c2", title: "   " },
-      ],
-      history: [
-        {
-          date: "2026-12-24",
-          cards: [{ id: "h1", title: "Old card", description: "", completed: true }],
-        },
-        { date: "invalid-date", cards: [{ title: "Skip" }] },
-      ],
-    }),
+    [CARDS_STORAGE_KEY]: JSON.stringify([
+      {
+        id: "c1",
+        title: "  Read\nbook  ",
+        description: "Line 1\nLine 2",
+        createdDate: "2026-12-25",
+        done: { "2026-12-25": true, "bad-date": true, "2026-12-24": false },
+      },
+      { id: "c1", title: "Duplicate id card", createdDate: "2026-12-25" },
+      { id: "c2", title: "   " },
+    ]),
   });
 
   assert.equal(getCards().length, 2);
   assert.equal(getCards()[0].title, "Read book");
   assert.equal(getCards()[0].description, "Line 1\nLine 2");
-  assert.equal(getCards()[0].completed, true);
+  assert.equal(getCards()[0].createdDate, "2026-12-25");
+  assert.deepEqual(getCards()[0].done, { "2026-12-25": true });
+  assert.equal(isCardDoneOnDate(getCards()[0], "2026-12-25"), true);
   assert.notEqual(getCards()[0].id, getCards()[1].id);
-  assert.equal(getCardsHistory().length, 1);
-  assert.equal(getCardsHistory()[0].doneCount, 1);
 
   storage = resetStore();
   assert.equal(createCard({ title: "   " }).ok, false);
+  const dec25Ms = new Date(2026, 11, 25, 10, 0, 0, 0).getTime();
   const created = createCard(
     { title: "Deep Work", description: "Focus block" },
-    new Date(2026, 11, 25, 10, 0, 0, 0).getTime(),
+    dec25Ms,
   );
   assert.equal(created.ok, true);
-  assert.equal(created.card.completed, false);
-  assert.equal(getCardsState().activeDate, "2026-12-25");
+  assert.equal(created.card.createdDate, "2026-12-25");
+  assert.deepEqual(created.card.done, {});
+  assert.equal(isCardDoneOnDate(created.card, "2026-12-25"), false);
 
   assert.equal(updateCard(created.card.id, { title: "   " }).ok, false);
   assert.equal(
@@ -106,19 +102,27 @@ test("cards CRUD, normalization, backup compatibility, and write-error rollback"
   assert.equal(getCardById(created.card.id).title, "Deep Focus");
   assert.equal(getCardById(created.card.id).description, "90m");
 
-  assert.equal(toggleCardDone(created.card.id, undefined, new Date(2026, 11, 25, 11, 0, 0, 0).getTime()).completed, true);
+  const toggledOn = toggleCardDone(
+    created.card.id,
+    undefined,
+    new Date(2026, 11, 25, 11, 0, 0, 0).getTime(),
+  );
+  assert.equal(toggledOn.completed, true);
+  assert.deepEqual(getCardById(created.card.id).done, { "2026-12-25": true });
 
   const backup = exportState();
-  assert.equal(backup.cardsState.cards.length, 1);
+  assert.equal(backup.cards.length, 1);
+  assert.deepEqual(backup.cards[0].done, { "2026-12-25": true });
 
-  // Older v1 backup without `cardsState` clears cards cleanly without crashing.
-  const { cardsState: _omitted, ...legacyBackup } = backup;
+  // Backup without `cards` clears cards cleanly without crashing.
+  const { cards: _omitted, ...legacyBackup } = backup;
   assert.equal(importState(legacyBackup).ok, true);
   assert.equal(getCards().length, 0);
 
-  // Restoring full backup brings back cards.
+  // Restoring full backup brings back cards + createdDate + done map.
   assert.equal(importState(backup).ok, true);
   assert.equal(getCards().length, 1);
+  assert.equal(isCardDoneOnDate(getCards()[0], "2026-12-25"), true);
 
   // Write failure rolls back in-memory mutations.
   storage.setFailKey(CARDS_STORAGE_KEY);
@@ -134,89 +138,87 @@ test("cards CRUD, normalization, backup compatibility, and write-error rollback"
   assert.equal(getCards().length, 0);
 });
 
-test("rolloverCardsIfNeeded resets cards to not done at midnight and stores a copy in history", () => {
+test("cards reset naturally on new calendar dates and renderCardHistoryTrackerHTML stays read-only & neutral before createdDate", () => {
   resetStore();
-  const day1 = new Date(2026, 11, 25, 23, 59, 0, 0).getTime();
-  const c1 = createCard({ title: "Hydrate", description: "Water" }, day1).card;
-  const c2 = createCard({ title: "Walk", description: "Outside" }, day1).card;
-  toggleCardDone(c1.id, true, day1);
+  const dec25Ms = new Date(2026, 11, 25, 23, 59, 0, 0).getTime();
+  const c1 = createCard({ title: "Hydrate", description: "Water" }, dec25Ms).card;
+  toggleCardDone(c1.id, true, dec25Ms);
 
-  // Before midnight (23:59:59.999) -> does not roll over.
-  const beforeMidnight = new Date(2026, 11, 25, 23, 59, 59, 999).getTime();
-  const preCheck = rolloverCardsIfNeeded(beforeMidnight);
-  assert.equal(preCheck.rolledOver, false);
-  assert.equal(getCardById(c1.id).completed, true);
-  assert.equal(getCardsHistory().length, 0);
+  assert.equal(isCardDoneOnDate(getCardById(c1.id), "2026-12-25"), true);
+  // On Dec 26, no snapshot rollover is needed: Dec 26 starts undone while Dec 25 remains recorded.
+  assert.equal(isCardDoneOnDate(getCardById(c1.id), "2026-12-26"), false);
 
-  // At exact midnight (00:00:00.000 next day) -> archives previous day and resets all cards.
-  const exactMidnight = new Date(2026, 11, 26, 0, 0, 0, 0).getTime();
-  const rollRes = rolloverCardsIfNeeded(exactMidnight);
-  assert.equal(rollRes.ok, true);
-  assert.equal(rollRes.rolledOver, true);
-  assert.equal(rollRes.previousDate, "2026-12-25");
+  const html = renderCardHistoryTrackerHTML(
+    getCardById(c1.id),
+    new Date(2026, 11, 26, 9, 0, 0, 0),
+  );
+  // Strictly non-editable: no interactive <button> or data-habit-toggle attributes.
+  assert.doesNotMatch(html, /<button\b/i);
+  assert.doesNotMatch(html, /data-habit-toggle=/);
+  assert.match(html, /is-readonly/);
 
-  assert.equal(getCardById(c1.id).completed, false);
-  assert.equal(getCardById(c2.id).completed, false);
-  assert.equal(getCardsState().activeDate, "2026-12-26");
+  // Days before createdDate (e.g. Dec 24) stay neutral (`is-precreate`, not missed/active).
+  assert.match(html, /2026-12-24: Before creation/);
+  assert.match(html, /2026-12-25: Done/);
+  assert.match(html, /2026-12-26: Unset/);
+  assert.match(html, /2026-12-27: Future date/);
 
-  const history = getCardsHistory();
-  assert.equal(history.length, 1);
-  assert.equal(history[0].date, "2026-12-25");
-  assert.equal(history[0].doneCount, 1);
-  assert.equal(history[0].totalCount, 2);
-  assert.equal(history[0].cards[0].completed, true);
-  assert.equal(history[0].cards[1].completed, false);
-
-  // Repeating rollover on the same day is a no-op.
-  assert.equal(rolloverCardsIfNeeded(exactMidnight + 60_000).rolledOver, false);
-  assert.equal(getCardsHistory().length, 1);
-
-  // Mutating today's cards does not mutate yesterday's archived snapshot.
-  updateCard(c1.id, { title: "Hydrate Updated" });
-  assert.equal(getCardsHistory()[0].cards[0].title, "Hydrate");
+  // Only shows Done pill + streak pill (no skipped / won't do pills).
+  assert.match(html, /1 done/);
+  assert.match(html, /1 day streak/);
+  assert.doesNotMatch(html, /skipped/);
+  assert.doesNotMatch(html, /won't do/);
 });
 
-test("buildCardsOverviewHTML and buildCardsHistoryHTML render escaped titles, descriptions, and empty states", () => {
-  assert.match(buildCardsOverviewHTML([]), /No cards yet/);
-  const overviewHtml = buildCardsOverviewHTML([
-    { id: "1", title: "Alpha <1>", description: "Desc & more", completed: true },
-    { id: "2", title: "Beta", description: "", completed: false },
-  ]);
+test("buildCardsOverviewHTML renders date-scoped done states, escaped titles/descriptions, and empty state", () => {
+  assert.match(buildCardsOverviewHTML([], "2026-12-25"), /No cards yet/);
+  const overviewHtml = buildCardsOverviewHTML(
+    [
+      {
+        id: "1",
+        title: "Alpha <1>",
+        description: "Desc & more",
+        createdDate: "2026-12-25",
+        done: { "2026-12-25": true },
+      },
+      {
+        id: "2",
+        title: "Beta",
+        description: "",
+        createdDate: "2026-12-25",
+        done: {},
+      },
+    ],
+    "2026-12-25",
+  );
   assert.match(overviewHtml, /Alpha &lt;1&gt;/);
   assert.match(overviewHtml, /Desc &amp; more/);
   assert.match(overviewHtml, /cards-item is-completed/);
   assert.match(overviewHtml, /cards-item-done-badge">Done</);
 
-  const now = new Date(2026, 11, 26, 10, 0, 0, 0);
-  assert.match(buildCardsHistoryHTML([], now), /No history yet/);
-  const historyHtml = buildCardsHistoryHTML(
+  const nextDayHtml = buildCardsOverviewHTML(
     [
       {
-        date: "2026-12-25",
-        doneCount: 1,
-        totalCount: 2,
-        cards: [
-          { id: "1", title: "Alpha", description: "First", completed: true },
-          { id: "2", title: "Beta", description: "Second", completed: false },
-        ],
+        id: "1",
+        title: "Alpha",
+        description: "",
+        createdDate: "2026-12-25",
+        done: { "2026-12-25": true },
       },
     ],
-    now,
+    "2026-12-26",
   );
-  assert.match(historyHtml, /Yesterday/);
-  assert.match(historyHtml, /1\/2/);
-  assert.match(historyHtml, /Alpha/);
-  assert.match(historyHtml, /Beta/);
+  assert.doesNotMatch(nextDayHtml, /cards-item is-completed/);
+  assert.doesNotMatch(nextDayHtml, /cards-item-done-badge">Done</);
 });
 
-test("index.html wires Cards menu option, overview/focus/history sections, and focus edit/delete trays", () => {
+test("index.html wires Cards menu option, overview/focus/card-history sections, and focus actions menu", () => {
   const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
   for (const id of [
     "menuCardsBtn",
     "cardsView",
     "cardsOverviewPanel",
     "cardsBackBtn",
-    "cardsHistoryBtn",
     "cardsAddBtn",
     "cardsOverviewProgressBar",
     "cardsOverviewProgressText",
@@ -231,11 +233,13 @@ test("index.html wires Cards menu option, overview/focus/history sections, and f
     "cardsPrevBtn",
     "cardsNextBtn",
     "cardsDoneBtn",
-    "cardsHistoryView",
-    "cardsHistoryBackBtn",
-    "cardsHistoryList",
+    "cardHistoryView",
+    "cardHistoryBackBtn",
+    "cardHistoryHeading",
+    "cardHistoryContainer",
     "cardActionsSheet",
     "cardActionEditBtn",
+    "cardActionHistoryBtn",
     "cardActionDeleteBtn",
     "cardFormSheet",
     "cardFormTitleBtn",
@@ -245,13 +249,20 @@ test("index.html wires Cards menu option, overview/focus/history sections, and f
     assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
   }
 
-  // History button sits immediately next to the + add button in cardsView header.
-  const cardsHeaderEnd = html.indexOf("cardsOverviewProgressBar");
-  const cardsHeaderHtml = html.slice(html.indexOf('id="cardsView"'), cardsHeaderEnd);
-  assert.ok(
-    cardsHeaderHtml.indexOf('id="cardsHistoryBtn"') <
-      cardsHeaderHtml.indexOf('id="cardsAddBtn"'),
+  // Overview History page and header button were replaced by per-card History menu item.
+  assert.equal(html.includes('id="cardsHistoryBtn"'), false);
+  assert.equal(html.includes('id="cardsHistoryView"'), false);
+
+  // History appears directly below Edit card (above Delete card) in #cardActionsSheet.
+  const actionsSheet = html.slice(
+    html.indexOf('id="cardActionsSheet"'),
+    html.indexOf("<!-- Add / Edit Routine Card Tray"),
   );
+  const editIdx = actionsSheet.indexOf('id="cardActionEditBtn"');
+  const historyIdx = actionsSheet.indexOf('id="cardActionHistoryBtn"');
+  const deleteIdx = actionsSheet.indexOf('id="cardActionDeleteBtn"');
+  assert.ok(editIdx > 0 && editIdx < historyIdx && historyIdx < deleteIdx);
+  assert.match(actionsSheet, /id="cardActionHistoryBtn"[\s\S]*?>\s*<span>History<\/span>/);
 
   // Overview cards start from the top (left-aligned) while Focus Mode centers text vertically & horizontally.
   const css = fs.readFileSync(path.join(rootDir, "style.css"), "utf8");
@@ -273,6 +284,7 @@ test("index.html wires Cards menu option, overview/focus/history sections, and f
   const cardTitleBlock = css.match(/^\.cards-item-title\s*\{[\s\S]*?\}/m)?.[0] || "";
   assert.match(cardTitleBlock, /font-size:\s*20px/);
   assert.match(cardTitleBlock, /color:\s*var\(--text\)/);
+  assert.match(css, /\.habit-chain-node\.is-readonly/);
   assert.doesNotMatch(css, /#e4e4e7/);
 });
 
@@ -321,7 +333,6 @@ test("cardsView lifecycle handles overview progress, focus mode navigation/toggl
     ["cardsOverviewPanel", makeEl()],
     ["cardsFocusPanel", makeEl()],
     ["cardsBackBtn", makeEl()],
-    ["cardsHistoryBtn", makeEl()],
     ["cardsAddBtn", makeEl()],
     ["cardsOverviewProgressBar", makeEl()],
     ["cardsOverviewProgressText", makeEl()],
@@ -335,11 +346,13 @@ test("cardsView lifecycle handles overview progress, focus mode navigation/toggl
     ["cardsPrevBtn", makeEl()],
     ["cardsNextBtn", makeEl()],
     ["cardsDoneBtn", makeEl()],
-    ["cardsHistoryBackBtn", makeEl()],
-    ["cardsHistoryList", makeEl()],
+    ["cardHistoryBackBtn", makeEl()],
+    ["cardHistoryHeading", makeEl()],
+    ["cardHistoryContainer", makeEl()],
     ["cardActionsSheet", makeEl()],
     ["closeCardActionsSheet", makeEl()],
     ["cardActionEditBtn", makeEl()],
+    ["cardActionHistoryBtn", makeEl()],
     ["cardActionDeleteBtn", makeEl()],
     ["cardFormSheet", makeEl()],
     ["closeCardFormSheet", makeEl()],
@@ -403,12 +416,24 @@ test("cardsView lifecycle handles overview progress, focus mode navigation/toggl
     assert.equal(elements.get("cardsNextBtn").textContent, "Next");
     assert.equal(elements.get("cardsDoneBtn").textContent, "Done");
 
-    // Toggling Done marks card completed and updates button + stats callback.
+    // Toggling Done marks card done for today and updates button + stats callback.
     elements.get("cardsDoneBtn").dispatch("click");
-    assert.equal(getCardById(c1.id).completed, true);
+    assert.equal(Object.keys(getCardById(c1.id).done).length, 1);
+    assert.equal(isCardDoneOnDate(getCardById(c1.id)), true);
     assert.equal(elements.get("cardsDoneBtn").textContent, "Undo");
     assert.equal(elements.get("cardsDoneBtn").classList.contains("is-completed"), true);
     assert.ok(changedCalls >= 1);
+
+    // Selecting History from focus actions navigates to #card-history=<cardId> and renders read-only Monthly/Weekly grid.
+    elements.get("cardActionHistoryBtn").dispatch("click");
+    assert.equal(navigated.at(-1), `#card-history=${c1.id}`);
+    assert.equal(activateCardHistoryView(c1.id), true);
+    assert.equal(elements.get("cardHistoryHeading").textContent, "Card One");
+    assert.match(elements.get("cardHistoryContainer").innerHTML, /1 done/);
+    assert.doesNotMatch(elements.get("cardHistoryContainer").innerHTML, /<button\b/i);
+    elements.get("cardHistoryBackBtn").dispatch("click");
+    assert.equal(navigated.at(-1), `#cards-focus=${c1.id}`);
+    assert.equal(activateCardsFocusView(c1.id), true);
 
     // Next navigates to Card Two (last card -> Finish, empty desc hidden).
     elements.get("cardsNextBtn").dispatch("click");
@@ -437,10 +462,6 @@ test("cardsView lifecycle handles overview progress, focus mode navigation/toggl
     assert.equal(elements.get("cardFormDescPreview").textContent, "First desc");
     elements.get("saveCardFormBtn").dispatch("click");
     assert.equal(elements.get("cardFormSheet").classList.contains("hidden"), true);
-
-    // History view renders empty message when no past days exist yet.
-    activateCardsHistoryView();
-    assert.match(elements.get("cardsHistoryList").innerHTML, /No history yet/);
 
     deactivateCardsView();
     assert.ok(storage.getItem(CARDS_STORAGE_KEY));

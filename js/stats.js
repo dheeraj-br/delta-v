@@ -3,7 +3,7 @@
  * completion band classification, and synchronized Daily + Monthly chart rendering.
  */
 
-import { getCardsState, getTasks, rolloverCardsIfNeeded } from "./store.js";
+import { getCards, getTasks } from "./store.js";
 import {
   $,
   esc,
@@ -71,46 +71,49 @@ function accumulateItemIntoBuckets(
   }
 }
 
-/** Merge live cards and archived daily card snapshots into existing day buckets. */
-function accumulateCardsIntoBuckets(buckets, cardsState, todayStr) {
-  if (!cardsState || typeof cardsState !== "object") return;
+/**
+ * Merge routine cards' `createdDate` + `done` map into existing day buckets.
+ * Days before `card.createdDate` and future days (`> todayStr`) remain neutral (0 planned)
+ * unless explicitly marked done.
+ */
+function accumulateCardsIntoBuckets(buckets, cardsList, todayStr) {
+  const list = Array.isArray(cardsList)
+    ? cardsList
+    : cardsList && typeof cardsList === "object" && Array.isArray(cardsList.cards)
+      ? cardsList.cards
+      : [];
+  if (list.length === 0) return;
 
-  const liveCards = Array.isArray(cardsState.cards) ? cardsState.cards : [];
-  const activeDay = cardsState.activeDate || todayStr;
-  if (liveCards.length > 0 && activeDay && buckets.has(activeDay)) {
-    const liveBucket = buckets.get(activeDay);
-    liveBucket.planned += liveCards.length;
-    liveBucket.done += liveCards.filter((c) => Boolean(c?.completed)).length;
-  }
+  for (const card of list) {
+    if (!card || typeof card !== "object") continue;
+    const createdDate =
+      typeof card.createdDate === "string" &&
+      /^\d{4}-\d{2}-\d{2}$/.test(card.createdDate)
+        ? card.createdDate
+        : "";
+    const doneMap =
+      card.done && typeof card.done === "object" ? card.done : {};
 
-  const history = Array.isArray(cardsState.history) ? cardsState.history : [];
-  for (const entry of history) {
-    if (!entry || typeof entry !== "object") continue;
-    if (!entry.date || !buckets.has(entry.date)) continue;
-    if (liveCards.length > 0 && entry.date === activeDay) continue;
+    for (const [dayStr, bucket] of buckets) {
+      const isDone = doneMap[dayStr] === true || doneMap[dayStr] === "done";
+      const afterCreated = !createdDate || dayStr >= createdDate;
+      const upToToday = !todayStr || dayStr <= todayStr;
+      if (!(afterCreated && upToToday) && !isDone) continue;
 
-    const total = Array.isArray(entry.cards)
-      ? entry.cards.length
-      : Number(entry.totalCount) || 0;
-    const done = Array.isArray(entry.cards)
-      ? entry.cards.filter((c) => Boolean(c?.completed)).length
-      : Number(entry.doneCount) || 0;
-    if (total <= 0) continue;
-
-    const bucket = buckets.get(entry.date);
-    bucket.planned += total;
-    bucket.done += done;
+      bucket.planned += 1;
+      if (isDone) bucket.done += 1;
+    }
   }
 }
 
 /**
  * Aggregate planned and done counts per calendar day across top-level tasks,
- * subtasks, and optional routine cards/history for the requested `days` list.
+ * subtasks, and optional routine cards for the requested `days` list.
  */
 export function buildDayBuckets(
   tasks,
   days,
-  cardsState = null,
+  cards = null,
   todayStr = null,
 ) {
   const buckets = new Map();
@@ -137,7 +140,7 @@ export function buildDayBuckets(
     }
   }
 
-  accumulateCardsIntoBuckets(buckets, cardsState, todayStr);
+  accumulateCardsIntoBuckets(buckets, cards, todayStr);
   return buckets;
 }
 
@@ -188,14 +191,14 @@ function summarizeSeries(items, isDoneEligible = () => true) {
 }
 
 /** Build the rolling 7-day (weekly) completion series ending on `now`'s local calendar day. */
-export function buildDailyStats(tasks, now = new Date(), cardsState = null) {
+export function buildDailyStats(tasks, now = new Date(), cards = null) {
   const todayStr = toDayStr(now.getTime());
   const days = [];
   for (let i = 0; i < DAILY_WINDOW_DAYS; i++) {
     days.push(shiftDay(todayStr, -i));
   }
 
-  const buckets = buildDayBuckets(tasks, days, cardsState, todayStr);
+  const buckets = buildDayBuckets(tasks, days, cards, todayStr);
   const items = days.map((dayStr, idx) => {
     const counts = buckets.get(dayStr) || { planned: 0, done: 0 };
     return {
@@ -214,7 +217,7 @@ export function buildDailyStats(tasks, now = new Date(), cardsState = null) {
 }
 
 /** Build the current calendar month's day-by-day completion series. */
-export function buildMonthlyStats(tasks, now = new Date(), cardsState = null) {
+export function buildMonthlyStats(tasks, now = new Date(), cards = null) {
   const year = now.getFullYear();
   const monthIndex = now.getMonth();
   const todayDay = now.getDate();
@@ -228,7 +231,7 @@ export function buildMonthlyStats(tasks, now = new Date(), cardsState = null) {
     days.push(`${monthPrefix}-${pad2(dayNum)}`);
   }
 
-  const buckets = buildDayBuckets(tasks, days, cardsState, todayStr);
+  const buckets = buildDayBuckets(tasks, days, cards, todayStr);
   const items = days.map((dayStr, idx) => {
     const dayNum = idx + 1;
     const counts = buckets.get(dayStr) || { planned: 0, done: 0 };
@@ -456,18 +459,17 @@ function renderMonthlySvg(stats) {
 }
 
 /** Compute and render the monthly completion SVG chart. */
-function renderMonthly(tasks, now, cardsState) {
-  lastMonthlyStats = buildMonthlyStats(tasks, now, cardsState);
+function renderMonthly(tasks, now, cards) {
+  lastMonthlyStats = buildMonthlyStats(tasks, now, cards);
   renderMonthlySvg(lastMonthlyStats);
 }
 
 /** Recompute and render both Daily and Monthly completion graphs. */
 function renderAll(now = new Date()) {
-  rolloverCardsIfNeeded(now.getTime());
   const tasks = getTasks();
-  const cardsState = getCardsState();
-  renderDaily(tasks, now, cardsState);
-  renderMonthly(tasks, now, cardsState);
+  const cards = getCards();
+  renderDaily(tasks, now, cards);
+  renderMonthly(tasks, now, cards);
 }
 
 /** Toggle day-bar selection on tap/Enter/Space and optionally restore keyboard focus. */

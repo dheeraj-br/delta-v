@@ -1,4 +1,4 @@
-const CACHE_NAME = "delta-v-40";
+const CACHE_NAME = "delta-v-41";
 const ASSETS = [
   "./",
   "./index.html",

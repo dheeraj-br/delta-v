@@ -26,8 +26,8 @@ import {
   initWorkspaceDragManager,
 } from "./dragManager.js";
 import {
+  activateCardHistoryView,
   activateCardsFocusView,
-  activateCardsHistoryView,
   activateCardsOverviewView,
   deactivateCardsView,
   initCardsView,
@@ -140,7 +140,6 @@ import {
   importState,
   isReorderMode,
   loadState,
-  rolloverCardsIfNeeded,
   setActiveWorkspace,
   setCategoryArchived,
   setReorderMode,
@@ -194,7 +193,7 @@ function makeRoute({
   return { type, taskId, subId, workspaceId, habitId, cardId };
 }
 
-/** Current active route descriptor (`list` | `task` | `sub` | `stats` | `workspaces` | `ws` | `ws-task` | `ws-sub` | `habits` | `habit` | `countdowns` | `memento` | `cards` | `cards-focus` | `cards-history`). */
+/** Current active route descriptor (`list` | `task` | `sub` | `stats` | `workspaces` | `ws` | `ws-task` | `ws-sub` | `habits` | `habit` | `countdowns` | `memento` | `cards` | `cards-focus` | `card-history`). */
 let activeRoute = makeRoute();
 
 const MENU_TRIGGER_IDS = [
@@ -913,7 +912,7 @@ function showView(viewId) {
     "statsView",
     "reviewView",
     "cardsView",
-    "cardsHistoryView",
+    "cardHistoryView",
   ]) {
     $(id)?.classList.toggle("hidden", id !== viewId);
   }
@@ -1079,7 +1078,7 @@ function syncRoute() {
   if (hash !== "#review") {
     deactivateReviewView();
   }
-  if (!hash.startsWith("#cards")) {
+  if (!hash.startsWith("#cards") && !hash.startsWith("#card-history=")) {
     deactivateCardsView();
   }
 
@@ -1094,9 +1093,15 @@ function syncRoute() {
     return;
   }
 
-  if (hash === "#cards-history") {
-    enterMainRoute({ type: "cards-history" }, "cardsHistoryView");
-    activateCardsHistoryView();
+  if (hash.startsWith("#card-history=")) {
+    setActiveWorkspace(null);
+    const cardId = safeDecodeURIComponent(hash.slice(14));
+    if (cardId && activateCardHistoryView(cardId)) {
+      enterMainRoute({ type: "card-history", cardId }, "cardHistoryView");
+      return;
+    }
+    history.replaceState(null, "", "#cards");
+    openCardsOverviewView();
     return;
   }
 
@@ -2223,7 +2228,6 @@ function bindDetailComments() {
 /** Bootstrap the application once the DOM is ready. */
 export function startApp() {
   loadState();
-  rolloverCardsIfNeeded();
   syncReorderUI();
   renderAppMenuOrder();
   initViewportKeyboardHandler();
@@ -2311,7 +2315,6 @@ export function startApp() {
     if (e.key !== null && !SYNC_STORAGE_KEYS.has(e.key)) return;
     cancelActiveDrag();
     loadState();
-    rolloverCardsIfNeeded();
     if (activeRoute.workspaceId && !setActiveWorkspace(activeRoute.workspaceId)) {
       if (!isReorderMode()) closeSubtaskSheet();
       navigate("#workspaces");

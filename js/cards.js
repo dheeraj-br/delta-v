@@ -1,8 +1,9 @@
 /**
- * Routine Cards & History views: overview checklist, single-card focus mode,
- * daily midnight rollover snapshots, and keyboard navigation.
+ * Routine Cards & Per-Card History views: overview checklist, single-card focus mode,
+ * read-only monthly/weekly history, midnight date refresh, and keyboard navigation.
  */
 
+import { renderCardHistoryTrackerHTML } from "./habits.js";
 import { openAddCardSheet, openEditCardSheet } from "./sheets/cardSheet.js";
 import { askConfirm, toast } from "./sheets/modalSheets.js";
 import {
@@ -15,11 +16,10 @@ import {
   deleteCard,
   getCardById,
   getCards,
-  getCardsHistory,
-  rolloverCardsIfNeeded,
+  isCardDoneOnDate,
   toggleCardDone,
 } from "./store.js";
-import { $, esc, shiftDay, toDayStr } from "./utils.js";
+import { $, esc, toDayStr } from "./utils.js";
 
 let initialized = false;
 let currentMode = null; // null | "overview" | "focus" | "history"
@@ -32,22 +32,9 @@ let callbacks = {
   onCardsChanged: () => {},
 };
 
-/** Format a `YYYY-MM-DD` date key into a readable local heading (e.g. `"Thu, Dec 24, 2026"`). */
-export function formatHistoryDateLabel(dayStr) {
-  if (!dayStr || !/^\d{4}-\d{2}-\d{2}$/.test(dayStr)) return String(dayStr ?? "");
-  const [y, m, d] = dayStr.split("-").map(Number);
-  const date = new Date(y, m - 1, d, 12, 0, 0, 0);
-  return date.toLocaleDateString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-}
-
 /** Render the shared inner title, done badge, and optional description for a card row. */
-function renderCardInnerHTML(card) {
-  const done = Boolean(card.completed);
+function renderCardInnerHTML(card, todayKey = toDayStr()) {
+  const done = isCardDoneOnDate(card, todayKey);
   const desc = card.description
     ? `<p class="cards-item-desc">${esc(card.description)}</p>`
     : "";
@@ -62,7 +49,7 @@ function renderCardInnerHTML(card) {
 }
 
 /** Build the Overview cards list HTML matching the minimalist OLED card design. */
-export function buildCardsOverviewHTML(cards) {
+export function buildCardsOverviewHTML(cards, todayKey = toDayStr()) {
   if (!Array.isArray(cards) || cards.length === 0) {
     return `<div class="cards-empty">
       <p class="cards-empty-title">No cards yet</p>
@@ -72,7 +59,7 @@ export function buildCardsOverviewHTML(cards) {
 
   return `<div class="cards-list">${cards
     .map((card) => {
-      const done = Boolean(card.completed);
+      const done = isCardDoneOnDate(card, todayKey);
       return `<article
         class="cards-item${done ? " is-completed" : ""}"
         data-card-id="${esc(card.id)}"
@@ -80,65 +67,18 @@ export function buildCardsOverviewHTML(cards) {
         tabindex="0"
         aria-label="${esc(`${card.title}${done ? ", done" : ""}`)}"
       >
-        ${renderCardInnerHTML(card)}
+        ${renderCardInnerHTML(card, todayKey)}
       </article>`;
     })
     .join("")}</div>`;
 }
 
-/** Build the History view HTML listing archived previous-day card snapshots newest-first. */
-export function buildCardsHistoryHTML(history, now = new Date()) {
-  if (!Array.isArray(history) || history.length === 0) {
-    return `<div class="cards-empty">
-      <p class="cards-empty-title">No history yet</p>
-      <p class="cards-empty-sub">Cards archive here automatically at midnight.</p>
-    </div>`;
-  }
-
-  const yesterdayStr = shiftDay(toDayStr(now.getTime()), -1);
-
-  return history
-    .map((entry) => {
-      const total = Number(entry.totalCount) || entry.cards?.length || 0;
-      const done = Number(entry.doneCount) || 0;
-      const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
-      const dateText = formatHistoryDateLabel(entry.date);
-      const yesterdayTag =
-        entry.date === yesterdayStr
-          ? '<span class="cards-history-badge">Yesterday</span>'
-          : "";
-
-      const rowsHtml = (entry.cards || [])
-        .map((card) => {
-          const isDone = Boolean(card.completed);
-          return `<div class="cards-history-card${isDone ? " is-completed" : ""}">
-            ${renderCardInnerHTML(card)}
-          </div>`;
-        })
-        .join("");
-
-      return `<section class="cards-history-day">
-        <div class="cards-history-day-head">
-          <div class="cards-history-day-meta">
-            <h2 class="cards-history-date">${esc(dateText)}</h2>
-            ${yesterdayTag}
-          </div>
-          <span class="cards-progress-text">${done}/${total}</span>
-        </div>
-        <div class="cards-progress-track cards-history-track" aria-hidden="true">
-          <div class="cards-progress-fill" style="width:${pct}%"></div>
-        </div>
-        <div class="cards-list cards-history-cards">${rowsHtml}</div>
-      </section>`;
-    })
-    .join("");
-}
-
 /** Render the Cards Overview panel (`#cardsOverviewPanel`). */
 function renderOverview() {
+  const todayKey = toDayStr();
   const cards = getCards();
   const total = cards.length;
-  const done = cards.filter((c) => c.completed).length;
+  const done = cards.filter((c) => isCardDoneOnDate(c, todayKey)).length;
   const pct = total > 0 ? (done / total) * 100 : 0;
 
   const bar = $("cardsOverviewProgressBar");
@@ -146,11 +86,12 @@ function renderOverview() {
   const container = $("cardsContainer");
   if (bar) bar.style.width = `${pct}%`;
   if (text) text.textContent = `${done}/${total}`;
-  if (container) container.innerHTML = buildCardsOverviewHTML(cards);
+  if (container) container.innerHTML = buildCardsOverviewHTML(cards, todayKey);
 }
 
 /** Render the Focus Mode panel (`#cardsFocusPanel`) for the currently focused card. */
 function renderFocus() {
+  const todayKey = toDayStr();
   const cards = getCards();
   const idx = cards.findIndex((c) => c.id === focusedCardId);
   if (idx === -1) {
@@ -182,17 +123,23 @@ function renderFocus() {
   if (nextBtn) nextBtn.textContent = idx === total - 1 ? "Finish" : "Next";
 
   if (doneBtn) {
-    const completed = Boolean(card.completed);
+    const completed = isCardDoneOnDate(card, todayKey);
     doneBtn.textContent = completed ? "Undo" : "Done";
     doneBtn.classList.toggle("is-completed", completed);
   }
 }
 
-/** Render the Cards History view (`#cardsHistoryList`). */
-function renderHistory(now = new Date()) {
-  const container = $("cardsHistoryList");
-  if (!container) return;
-  container.innerHTML = buildCardsHistoryHTML(getCardsHistory(), now);
+/** Render the dedicated per-card read-only Monthly & Weekly history view. */
+function renderCardHistory(anchor = new Date()) {
+  const card = focusedCardId ? getCardById(focusedCardId) : null;
+  if (!card) {
+    callbacks.onNavigate("#cards");
+    return;
+  }
+  const heading = $("cardHistoryHeading");
+  const container = $("cardHistoryContainer");
+  if (heading) heading.textContent = card.title;
+  if (container) container.innerHTML = renderCardHistoryTrackerHTML(card, anchor);
 }
 
 /** Toggle visibility between Overview and Focus panels inside `#cardsView`. */
@@ -269,7 +216,7 @@ function scheduleMidnightTimer() {
       return;
     }
     midnightTimerId = null;
-    syncCardsRollover();
+    handleDayBoundaryRefresh();
     scheduleMidnightTimer();
   };
 
@@ -278,14 +225,10 @@ function scheduleMidnightTimer() {
   midnightTimerId.unref?.();
 }
 
-/** Check for midnight rollover now and notify active views when state rolls over. */
-export function syncCardsRollover(nowMs = Date.now()) {
-  const res = rolloverCardsIfNeeded(nowMs);
-  if (res.ok && res.rolledOver) {
-    refreshCardsView();
-    callbacks.onCardsChanged();
-  }
-  return res;
+/** Refresh active cards and stats views when the calendar day advances or app resumes. */
+function handleDayBoundaryRefresh() {
+  refreshCardsView();
+  callbacks.onCardsChanged();
 }
 
 /** Initialize Cards views, actions tray, keyboard shortcuts, and midnight watcher once. */
@@ -301,15 +244,15 @@ export function initCardsView({ onNavigate, onCardsChanged } = {}) {
     callbacks.onNavigate("");
   });
 
-  $("cardsHistoryBtn")?.addEventListener("click", () => {
-    callbacks.onNavigate("#cards-history");
-  });
-
   $("cardsAddBtn")?.addEventListener("click", () => {
     openAddCardSheet();
   });
 
-  $("cardsHistoryBackBtn")?.addEventListener("click", () => {
+  $("cardHistoryBackBtn")?.addEventListener("click", () => {
+    if (focusedCardId) {
+      callbacks.onNavigate(`#cards-focus=${encodeURIComponent(focusedCardId)}`);
+      return;
+    }
     callbacks.onNavigate("#cards");
   });
 
@@ -333,6 +276,14 @@ export function initCardsView({ onNavigate, onCardsChanged } = {}) {
     const targetId = focusedCardId;
     closeTray("cardActionsSheet");
     if (targetId) openEditCardSheet(targetId);
+  });
+
+  $("cardActionHistoryBtn")?.addEventListener("click", () => {
+    const targetId = focusedCardId;
+    closeTray("cardActionsSheet");
+    if (targetId) {
+      callbacks.onNavigate(`#card-history=${encodeURIComponent(targetId)}`);
+    }
   });
 
   $("cardActionDeleteBtn")?.addEventListener("click", async () => {
@@ -412,14 +363,14 @@ export function initCardsView({ onNavigate, onCardsChanged } = {}) {
         clearMidnightTimer();
         return;
       }
-      syncCardsRollover();
+      handleDayBoundaryRefresh();
       scheduleMidnightTimer();
     });
   }
 
   if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
     const onWake = () => {
-      syncCardsRollover();
+      handleDayBoundaryRefresh();
       scheduleMidnightTimer();
     };
     window.addEventListener("focus", onWake);
@@ -431,7 +382,6 @@ export function initCardsView({ onNavigate, onCardsChanged } = {}) {
 
 /** Activate the Cards Overview view (`#cards`). */
 export function activateCardsOverviewView() {
-  rolloverCardsIfNeeded();
   currentMode = "overview";
   focusedCardId = null;
   syncCardsSubPanels();
@@ -441,7 +391,6 @@ export function activateCardsOverviewView() {
 
 /** Activate Focus Mode for a specific card (`#cards-focus=<cardId>`). */
 export function activateCardsFocusView(cardId) {
-  rolloverCardsIfNeeded();
   if (!getCardById(cardId)) return false;
   currentMode = "focus";
   focusedCardId = cardId;
@@ -451,13 +400,14 @@ export function activateCardsFocusView(cardId) {
   return true;
 }
 
-/** Activate the Cards History view (`#cards-history`). */
-export function activateCardsHistoryView() {
-  rolloverCardsIfNeeded();
+/** Activate the dedicated per-card read-only History view (`#card-history=<cardId>`). */
+export function activateCardHistoryView(cardId) {
+  if (!getCardById(cardId)) return false;
   currentMode = "history";
-  focusedCardId = null;
-  renderHistory(new Date());
+  focusedCardId = cardId;
+  renderCardHistory(new Date());
   scheduleMidnightTimer();
+  return true;
 }
 
 /** Clear active Cards route state when leaving Cards views (keeping midnight timer active). */
@@ -478,6 +428,6 @@ export function refreshCardsView() {
     }
     renderFocus();
   } else if (currentMode === "history") {
-    renderHistory(new Date());
+    renderCardHistory(new Date());
   }
 }
