@@ -698,6 +698,20 @@ test("index.html and review HTML builders expose 3-screen Review view (Ask/Revie
   assert.match(aiSelectBlock, /font-size:\s*16px/);
   assert.match(aiSelectBlock, /color:\s*var\(--text\)/);
 
+  // Verify Review section typography & color tokens match the main app scale
+  const reviewIdeaTitleBlock =
+    css.match(/^\.review-idea-title\s*\{[\s\S]*?\}/m)?.[0] || "";
+  const reviewSectionHeadBlock =
+    css.match(/^#reviewView \.stats-card-title\s*\{[\s\S]*?\}/m)?.[0] || "";
+  const reviewSummaryBlock =
+    css.match(/^\.review-summary-text\s*\{[\s\S]*?\}/m)?.[0] || "";
+  assert.match(reviewIdeaTitleBlock, /font-size:\s*20px/);
+  assert.match(reviewIdeaTitleBlock, /color:\s*var\(--text\)/);
+  assert.match(reviewSectionHeadBlock, /font-size:\s*13px/);
+  assert.match(reviewSectionHeadBlock, /color:\s*var\(--muted\)/);
+  assert.match(reviewSummaryBlock, /font-size:\s*15px/);
+  assert.match(reviewSummaryBlock, /color:\s*var\(--text\)/);
+
   // Verify no stray closing </svg> before #statsMonthlySvg
   assert.equal(html.includes("</svg>\n            <svg\n              id=\"statsMonthlySvg\""), false);
   assert.equal(html.includes("</svg>\r\n            <svg\r\n              id=\"statsMonthlySvg\""), false);
