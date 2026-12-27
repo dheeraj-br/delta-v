@@ -12,6 +12,7 @@ import { $, pad2, prefersReducedMotion } from "./utils.js";
 
 const MS_PER_MINUTE = 60_000;
 const MS_PER_DAY = 86_400_000;
+const DAYS_PER_YEAR = 365.2425;
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const ARC_VIEWBOX = "0 0 120 100";
@@ -22,61 +23,15 @@ const ARC_START_DEG = 140;
 const ARC_SWEEP_DEG = 260;
 const ARC_LENGTH = (ARC_SWEEP_DEG / 360) * 2 * Math.PI * ARC_RADIUS;
 
-const COOL_ARC_GRADIENT = Object.freeze({
-  x1: 18,
-  y1: 86,
-  x2: 102,
-  y2: 24,
-  stops: Object.freeze([
-    Object.freeze({ offset: "0%", color: "#3de0b8" }),
-    Object.freeze({ offset: "45%", color: "#6b8cff" }),
-    Object.freeze({ offset: "100%", color: "#9678ff" }),
-  ]),
-});
-
-const WARM_ARC_GRADIENT = Object.freeze({
-  x1: 18,
-  y1: 86,
-  x2: 104,
-  y2: 52,
-  stops: Object.freeze([
-    Object.freeze({ offset: "0%", color: "#ff8694" }),
-    Object.freeze({ offset: "52%", color: "#ff5f7e" }),
-    Object.freeze({ offset: "100%", color: "#f44978" }),
-  ]),
-});
-
-const LIFE_ARC_GRADIENT = Object.freeze({
-  x1: 18,
-  y1: 86,
-  x2: 102,
-  y2: 26,
-  stops: Object.freeze([
-    Object.freeze({ offset: "0%", color: "#38bdf8" }),
-    Object.freeze({ offset: "52%", color: "#2dd4bf" }),
-    Object.freeze({ offset: "100%", color: "#47e5b8" }),
-  ]),
-});
-
-const LIFE_ALERT_GRADIENT = Object.freeze({
-  x1: 18,
-  y1: 86,
-  x2: 104,
-  y2: 44,
-  stops: Object.freeze([
-    Object.freeze({ offset: "0%", color: "#fb7185" }),
-    Object.freeze({ offset: "55%", color: "#ff5f7e" }),
-    Object.freeze({ offset: "100%", color: "#ff6b78" }),
-  ]),
-});
-
-const SCALE_GRADIENTS = Object.freeze({
-  day: COOL_ARC_GRADIENT,
-  week: COOL_ARC_GRADIENT,
-  month: WARM_ARC_GRADIENT,
-  year: WARM_ARC_GRADIENT,
-  life: LIFE_ARC_GRADIENT,
-});
+const TIME_COLOR_STOPS = Object.freeze([
+  Object.freeze({ pct: 0, rgb: [71, 229, 184] }),   // Mint (#47e5b8)
+  Object.freeze({ pct: 35, rgb: [94, 211, 148] }),  // Emerald (#5ed394)
+  Object.freeze({ pct: 55, rgb: [197, 228, 73] }),  // Chartreuse (#c5e449)
+  Object.freeze({ pct: 72, rgb: [234, 179, 72] }),  // Amber (#eab348)
+  Object.freeze({ pct: 86, rgb: [244, 124, 85] }),  // Coral (#f47c55)
+  Object.freeze({ pct: 95, rgb: [255, 83, 112] }),  // Rose-red (#ff5370)
+  Object.freeze({ pct: 100, rgb: [255, 59, 92] }),  // Crimson (#ff3b5c)
+]);
 
 const DAY_FULL_NAMES = Object.freeze([
   "Monday",
@@ -175,6 +130,43 @@ function buildScaleState({
     isCritical,
     valueText: `${partsToText(elapsedParts)}, ${roundedPct}% elapsed, ${periodText}, ${partsToText(leftParts)}`,
   };
+}
+
+/** Compute cumulative lifetime days, weeks, and months for a given life expectancy. */
+function getLifetimeTotals(config) {
+  const totalDays = Math.round(config.lifeExpectancy * DAYS_PER_YEAR);
+  return {
+    day: totalDays,
+    week: Math.round(totalDays / 7),
+    month: config.lifeExpectancy * 12,
+  };
+}
+
+/** Build lifetime-scale metrics for the Day, Week, or Month card during preset simulation. */
+function buildLifetimeScaleState({
+  title,
+  progressPct,
+  totalUnits,
+  unitSingular,
+  unitPlural = `${unitSingular}s`,
+}) {
+  const clampedPct = clamp(progressPct, 0, 100);
+  const gone = Math.round((clampedPct / 100) * totalUnits);
+  const left = Math.max(0, totalUnits - gone);
+
+  return buildScaleState({
+    title,
+    progressPct: clampedPct,
+    elapsedParts: [
+      { num: gone.toLocaleString() },
+      ` ${pluralize(gone, unitSingular, unitPlural)} gone`,
+    ],
+    leftParts: [
+      { num: left.toLocaleString() },
+      ` ${pluralize(left, unitSingular, unitPlural)} left`,
+    ],
+    periodText: "Lifetime",
+  });
 }
 
 /** Return the number of calendar days in a given zero-based month. */
@@ -306,7 +298,16 @@ export function generateOmenSequence(startPct) {
 export const MEMENTO_SCALES = Object.freeze([
   {
     id: "day",
-    compute(now) {
+    compute(now, config, _yearSnapshot, _lifeOverridePct = null, lifetimeModePct = null) {
+      if (lifetimeModePct !== null) {
+        return buildLifetimeScaleState({
+          title: "day",
+          progressPct: lifetimeModePct,
+          totalUnits: getLifetimeTotals(config).day,
+          unitSingular: "day",
+        });
+      }
+
       const hour = now.getHours();
       const minute = now.getMinutes();
       const elapsedHours = hour + minute / 60;
@@ -335,7 +336,16 @@ export const MEMENTO_SCALES = Object.freeze([
   },
   {
     id: "week",
-    compute(now) {
+    compute(now, config, _yearSnapshot, _lifeOverridePct = null, lifetimeModePct = null) {
+      if (lifetimeModePct !== null) {
+        return buildLifetimeScaleState({
+          title: "week",
+          progressPct: lifetimeModePct,
+          totalUnits: getLifetimeTotals(config).week,
+          unitSingular: "week",
+        });
+      }
+
       const dayIndex = (now.getDay() + 6) % 7; // Monday = 0 .. Sunday = 6
       const dayFraction = (now.getHours() + now.getMinutes() / 60) / 24;
       const elapsedDays = dayIndex + dayFraction;
@@ -352,7 +362,16 @@ export const MEMENTO_SCALES = Object.freeze([
   },
   {
     id: "month",
-    compute(now) {
+    compute(now, config, _yearSnapshot, _lifeOverridePct = null, lifetimeModePct = null) {
+      if (lifetimeModePct !== null) {
+        return buildLifetimeScaleState({
+          title: "month",
+          progressPct: lifetimeModePct,
+          totalUnits: getLifetimeTotals(config).month,
+          unitSingular: "month",
+        });
+      }
+
       const daysInMonth = getDaysInMonth(now.getFullYear(), now.getMonth());
       const date = now.getDate();
       const elapsedDaysCount = date - 1;
@@ -455,6 +474,7 @@ export const MEMENTO_SCALES = Object.freeze([
 
 let mountedCards = null;
 let lifeCardRefs = null;
+let activePresetId = null;
 let lifeOverridePct = null;
 let deathSequenceTimerId = null;
 let tickTimerId = null;
@@ -488,6 +508,53 @@ const ARC_PATH_D = buildArcPathD(
   ARC_START_DEG,
   ARC_SWEEP_DEG,
 );
+const ARC_START_PT = polarToCartesian(
+  ARC_CX,
+  ARC_CY,
+  ARC_RADIUS,
+  ARC_START_DEG,
+);
+
+/** Interpolate an RGB triple along `TIME_COLOR_STOPS` for a completion percentage. */
+function sampleProgressRgb(pct) {
+  const clamped = clamp(pct, 0, 100);
+  for (let i = 1; i < TIME_COLOR_STOPS.length; i++) {
+    const prev = TIME_COLOR_STOPS[i - 1];
+    const next = TIME_COLOR_STOPS[i];
+    if (clamped <= next.pct) {
+      const t = (clamped - prev.pct) / (next.pct - prev.pct);
+      return [
+        Math.round(prev.rgb[0] + (next.rgb[0] - prev.rgb[0]) * t),
+        Math.round(prev.rgb[1] + (next.rgb[1] - prev.rgb[1]) * t),
+        Math.round(prev.rgb[2] + (next.rgb[2] - prev.rgb[2]) * t),
+      ];
+    }
+  }
+  return [...TIME_COLOR_STOPS[TIME_COLOR_STOPS.length - 1].rgb];
+}
+
+function rgbToHex([r, g, b]) {
+  return `#${pad2(r.toString(16))}${pad2(g.toString(16))}${pad2(b.toString(16))}`;
+}
+
+/**
+ * Compute start/mid/end hex stops and tip glow color representing how much
+ * time has passed (`0%` calm mint/green -> `70%` amber -> `86%` coral -> `95%+` crimson).
+ */
+export function getProgressArcColors(progressPct) {
+  const pct = clamp(progressPct, 0, 100);
+  const startRgb = sampleProgressRgb(pct - 16);
+  const midRgb = sampleProgressRgb(pct - 8);
+  const endRgb = sampleProgressRgb(pct);
+  const glowAlpha = pct >= 90 ? 0.5 : pct >= 75 ? 0.34 : 0.22;
+
+  return {
+    startColor: rgbToHex(startRgb),
+    midColor: rgbToHex(midRgb),
+    endColor: rgbToHex(endRgb),
+    glowRgba: `rgba(${endRgb[0]}, ${endRgb[1]}, ${endRgb[2]}, ${glowAlpha})`,
+  };
+}
 
 /** Create an SVG element with an optional attribute map. */
 function createSvgEl(tag, attrs = {}) {
@@ -498,25 +565,7 @@ function createSvgEl(tag, attrs = {}) {
   return el;
 }
 
-/** Build a `<linearGradient>` node in user-space coordinates for a radial arc stroke. */
-function createArcGradient(id, spec) {
-  const grad = createSvgEl("linearGradient", {
-    id,
-    gradientUnits: "userSpaceOnUse",
-    x1: spec.x1,
-    y1: spec.y1,
-    x2: spec.x2,
-    y2: spec.y2,
-  });
-  for (const stop of spec.stops) {
-    grad.appendChild(
-      createSvgEl("stop", { offset: stop.offset, "stop-color": stop.color }),
-    );
-  }
-  return grad;
-}
-
-/** Build the decorative radial arc SVG (track + gradient fill) for a single scale card. */
+/** Build the decorative radial arc SVG (track + dynamic completeness gradient) for a card. */
 function createRadialArcSvg(scaleId) {
   const svg = createSvgEl("svg", {
     class: "mori-arc-svg",
@@ -527,14 +576,26 @@ function createRadialArcSvg(scaleId) {
 
   const defs = createSvgEl("defs");
   const gradId = `mori-arc-grad-${scaleId}`;
-  defs.appendChild(
-    createArcGradient(gradId, SCALE_GRADIENTS[scaleId] ?? COOL_ARC_GRADIENT),
-  );
-  if (scaleId === "life") {
-    defs.appendChild(
-      createArcGradient("mori-arc-grad-life-alert", LIFE_ALERT_GRADIENT),
-    );
-  }
+  const grad = createSvgEl("linearGradient", {
+    id: gradId,
+    gradientUnits: "userSpaceOnUse",
+    x1: ARC_START_PT.x.toFixed(2),
+    y1: ARC_START_PT.y.toFixed(2),
+    x2: "60",
+    y2: "11",
+  });
+
+  const stopEls = ["0%", "50%", "100%"].map((offset) => {
+    const stop = createSvgEl("stop", {
+      class: "mori-arc-stop",
+      offset,
+      "stop-color": "#47e5b8",
+    });
+    grad.appendChild(stop);
+    return stop;
+  });
+
+  defs.appendChild(grad);
 
   const trackPath = createSvgEl("path", {
     class: "mori-arc-track",
@@ -547,7 +608,7 @@ function createRadialArcSvg(scaleId) {
   });
 
   svg.append(defs, trackPath, fillPath);
-  return { svg, fillPath };
+  return { svg, grad, stopEls };
 }
 
 /** Cancel any queued two-frame entrance animation callbacks. */
@@ -562,25 +623,12 @@ function cancelPendingAnimationFrames() {
   }
 }
 
-/** Keep the life arc stroke synchronized with omen and critical (>= 90%) states. */
-function syncLifeArcAppearance() {
-  if (!lifeCardRefs) return;
-  const isAlert =
-    lifeCardRefs.cardEl.dataset.omen === "true" ||
-    lifeCardRefs.cardEl.dataset.critical === "true";
-  lifeCardRefs.fillEl.setAttribute(
-    "stroke",
-    isAlert ? "url(#mori-arc-grad-life-alert)" : "url(#mori-arc-grad-life)",
-  );
-}
-
 /** Remove transient omen glow and arc-easing CSS overrides from the life card. */
 function clearOmenVisuals() {
   if (!lifeCardRefs) return;
   delete lifeCardRefs.cardEl.dataset.omen;
   lifeCardRefs.stageEl.style.removeProperty("--arc-duration");
   lifeCardRefs.stageEl.style.removeProperty("--arc-ease");
-  syncLifeArcAppearance();
 }
 
 /** Abort any running "Death at any moment" timer sequence. */
@@ -592,11 +640,11 @@ function cancelDeathSequence() {
   clearOmenVisuals();
 }
 
-/** Restore the life card back to live "Now" tracking. */
+/** Restore all cards back to live calendar and age tracking with no button highlighted. */
 function resetLifePreset() {
   cancelDeathSequence();
   lifeOverridePct = null;
-  setActivePresetId("now");
+  setActivePresetId(null);
 }
 
 /** Render mixed plain-text and emphasized numeric segments inside a metric container. */
@@ -646,7 +694,7 @@ function createCardElement(scale, index) {
   stageEl.setAttribute("aria-valuenow", "0");
   stageEl.setAttribute("aria-labelledby", titleId);
 
-  const { svg: arcSvgEl, fillPath: fillEl } = createRadialArcSvg(scale.id);
+  const { svg: arcSvgEl, grad: gradEl, stopEls } = createRadialArcSvg(scale.id);
 
   const pctEl = document.createElement("span");
   pctEl.className = "mori-arc-pct";
@@ -681,7 +729,8 @@ function createCardElement(scale, index) {
     elapsedCopyEl,
     leftCopyEl,
     stageEl,
-    fillEl,
+    gradEl,
+    stopEls,
   };
 }
 
@@ -703,9 +752,10 @@ function buildLifePresets(onSelect) {
     return { btn, preset };
   });
 
-  setActivePresetId = (activeId) => {
+  setActivePresetId = (nextId) => {
+    activePresetId = nextId ?? null;
     for (const entry of buttons) {
-      const active = entry.preset.id === activeId;
+      const active = entry.preset.id === activePresetId;
       entry.btn.classList.toggle("is-active", active);
       entry.btn.setAttribute("aria-pressed", String(active));
     }
@@ -719,11 +769,11 @@ function buildLifePresets(onSelect) {
         const now = new Date();
         const config = getMementoConfig();
         const livePct = getLiveLifePct(now, config, getYearSnapshot(now));
+        lifeOverridePct = null;
         setActivePresetId("death");
 
         if (lifeCardRefs) {
           lifeCardRefs.cardEl.dataset.omen = "true";
-          syncLifeArcAppearance();
         }
 
         if (prefersReducedMotion()) {
@@ -733,7 +783,7 @@ function buildLifePresets(onSelect) {
             deathSequenceTimerId = null;
             lifeOverridePct = null;
             clearOmenVisuals();
-            setActivePresetId("now");
+            setActivePresetId(null);
             onSelect();
           }, 1200);
           return;
@@ -759,7 +809,7 @@ function buildLifePresets(onSelect) {
           if (!step.isFinal && stepIndex < steps.length) {
             deathSequenceTimerId = window.setTimeout(runStep, step.waitMs);
           } else {
-            setActivePresetId("now");
+            setActivePresetId(null);
             deathSequenceTimerId = window.setTimeout(() => {
               deathSequenceTimerId = null;
               clearOmenVisuals();
@@ -771,14 +821,34 @@ function buildLifePresets(onSelect) {
         return;
       }
 
-      lifeOverridePct = preset.pct;
-      setActivePresetId(preset.id);
+      if (activePresetId === preset.id) {
+        lifeOverridePct = null;
+        setActivePresetId(null);
+      } else {
+        lifeOverridePct = preset.pct;
+        setActivePresetId(preset.id);
+      }
       onSelect();
     });
   }
 
-  setActivePresetId("now");
+  setActivePresetId(null);
   return group;
+}
+
+/** Update a card's gradient stops, vector, and glow to reflect its completion percentage. */
+function applyStageColors(card, pct) {
+  const { startColor, midColor, endColor, glowRgba } =
+    getProgressArcColors(pct);
+  const tipAngle = ARC_START_DEG + (Math.max(4, pct) / 100) * ARC_SWEEP_DEG;
+  const tipPt = polarToCartesian(ARC_CX, ARC_CY, ARC_RADIUS, tipAngle);
+
+  card.gradEl.setAttribute("x2", tipPt.x.toFixed(2));
+  card.gradEl.setAttribute("y2", tipPt.y.toFixed(2));
+  card.stopEls[0].setAttribute("stop-color", startColor);
+  card.stopEls[1].setAttribute("stop-color", midColor);
+  card.stopEls[2].setAttribute("stop-color", endColor);
+  card.stageEl.style.setProperty("--arc-glow", glowRgba);
 }
 
 /** Apply progress value and empty-cap visibility to a radial arc stage. */
@@ -789,21 +859,45 @@ function applyStageProgress(stageEl, pct) {
   stageEl.style.setProperty("--arc-offset", offset.toFixed(3));
 }
 
-/** Recompute and apply live timeline metrics across all mounted cards. */
-function renderAll(now, { animate = false } = {}) {
+/** Resolve the active lifetime percentage used for Day/Week/Month simulation, or null for live calendar metrics. */
+function getActiveLifetimeModePct(now, config, yearSnapshot) {
+  if (activePresetId === "now") {
+    return getLiveLifePct(now, config, yearSnapshot);
+  }
+  if (
+    activePresetId !== null &&
+    activePresetId !== "death" &&
+    lifeOverridePct !== null
+  ) {
+    return lifeOverridePct;
+  }
+  return null;
+}
+
+/** Recompute and apply timeline metrics across all mounted cards (or a filtered subset of scale IDs). */
+function renderAll(now, { animate = false, includeIds = null } = {}) {
   if (!mountedCards) return;
   const config = getMementoConfig();
   const yearSnapshot = getYearSnapshot(now);
+  const lifetimeModePct = getActiveLifetimeModePct(now, config, yearSnapshot);
   const pendingProgress = [];
 
   for (const card of mountedCards) {
-    const state = card.scale.compute(now, config, yearSnapshot, lifeOverridePct);
+    if (includeIds && !includeIds.has(card.scale.id)) continue;
+
+    const state = card.scale.compute(
+      now,
+      config,
+      yearSnapshot,
+      lifeOverridePct,
+      lifetimeModePct,
+    );
 
     card.titleEl.textContent = state.title;
     card.periodEl.textContent = state.periodText;
     card.pctEl.textContent = state.pctText;
     card.cardEl.dataset.critical = state.isCritical ? "true" : "false";
-    if (card.scale.id === "life") syncLifeArcAppearance();
+    applyStageColors(card, state.progressPct);
 
     renderMetricParts(card.elapsedCopyEl, state.elapsedParts);
     renderMetricParts(card.leftCopyEl, state.leftParts);
@@ -930,6 +1024,8 @@ function bindSettingsMenu({ onBackHome }) {
   syncSettingsInputs();
 }
 
+const PRESET_AFFECTED_SCALES = new Set(["day", "week", "month", "life"]);
+
 /** Initialize the Memento mori cards, settings tray, and visibility sync once. */
 export function initMementoView({ onBackHome } = {}) {
   if (initialized) return;
@@ -945,7 +1041,11 @@ export function initMementoView({ onBackHome } = {}) {
     const refs = createCardElement(scale, index);
     if (scale.id === "life") {
       lifeCardRefs = refs;
-      refs.cardEl.appendChild(buildLifePresets(() => renderAll(new Date())));
+      refs.cardEl.appendChild(
+        buildLifePresets(() =>
+          renderAll(new Date(), { includeIds: PRESET_AFFECTED_SCALES }),
+        ),
+      );
     }
     mountedCards.push(refs);
     fragment.appendChild(refs.cardEl);
@@ -1002,8 +1102,13 @@ export function deactivateMementoView() {
       card.stageEl.classList.remove("is-resetting");
     }
   }
-  if (lifeOverridePct !== null || deathSequenceTimerId !== null) {
+  if (
+    activePresetId !== null ||
+    lifeOverridePct !== null ||
+    deathSequenceTimerId !== null
+  ) {
     resetLifePreset();
+    renderAll(new Date());
   } else {
     clearOmenVisuals();
   }

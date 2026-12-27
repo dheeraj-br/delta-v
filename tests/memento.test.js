@@ -12,6 +12,7 @@ import {
   getDayPeriod,
   getDaysInMonth,
   getLiveLifePct,
+  getProgressArcColors,
   getYearSnapshot,
   initMementoView,
   parseBoundedIntInput,
@@ -42,7 +43,6 @@ function createFakeDom(ids = []) {
       children: [],
       childNodes: [],
       dataset: {},
-      textContent: "",
       value: "",
       attrs,
       styleProps,
@@ -124,6 +124,16 @@ function createFakeDom(ids = []) {
         for (const cls of String(val).split(/\s+/).filter(Boolean)) {
           classes.add(cls);
         }
+      },
+    });
+    Object.defineProperty(node, "textContent", {
+      get: () => node.childNodes.map((c) => c.textContent ?? "").join(""),
+      set: (val) => {
+        const text = String(val ?? "");
+        node.children = [];
+        node.childNodes = text
+          ? [{ tagName: "#text", textContent: text, children: [] }]
+          : [];
       },
     });
     return node;
@@ -296,6 +306,24 @@ test("mementoView uses 2-column radial arc cards and removes obsolete slider rul
   assert.equal(css.includes("--z-needle"), false);
 });
 
+test("getProgressArcColors maps completion percentage from mint/green through amber to crimson red", () => {
+  const early = getProgressArcColors(10);
+  const mid = getProgressArcColors(72);
+  const late = getProgressArcColors(86);
+  const critical = getProgressArcColors(96);
+
+  // Early (10%): dominant green/mint channel
+  assert.equal(early.endColor, "#4ee0ae");
+  // Mid (72%): amber gold (high red & green, low blue)
+  assert.equal(mid.endColor, "#eab348");
+  // Late (86%): coral orange
+  assert.equal(late.endColor, "#f47c55");
+  // Critical (96%): rose-crimson red with stronger glow alpha
+  assert.ok(critical.endColor.startsWith("#ff"));
+  assert.ok(critical.glowRgba.endsWith("0.5)"));
+  assert.ok(early.glowRgba.endsWith("0.22)"));
+});
+
 test("initMementoView renders radial arc SVGs, progressbar attributes, and interactive life presets", () => {
   const prevDoc = globalThis.document;
   const prevWin = globalThis.window;
@@ -329,7 +357,7 @@ test("initMementoView renders radial arc SVGs, progressbar attributes, and inter
       ["day", "week", "month", "year", "life"],
     );
 
-    const dayCard = container.children[0];
+    const [dayCard, weekCard, monthCard, yearCard, lifeCard] = container.children;
     const dayStage = dayCard.querySelector(".mori-arc-stage");
     assert.equal(dayStage.getAttribute("role"), "progressbar");
     assert.ok(dayStage.querySelector(".mori-arc-svg"));
@@ -340,26 +368,113 @@ test("initMementoView renders radial arc SVGs, progressbar attributes, and inter
     );
     assert.ok(Number(dayStage.styleProps.get("--arc-length")) > 200);
 
-    // Life card has 7 preset buttons and switches to alert gradient at >= 90%
-    const lifeCard = container.children[4];
+    const getPeriod = (card) => card.querySelector(".mori-period-label")?.textContent;
+    const getPct = (card) => card.querySelector(".mori-arc-pct")?.textContent;
+    const getElapsedText = (card) => card.querySelector(".is-elapsed")?.textContent;
+    const getLeftText = (card) => card.querySelector(".is-left")?.textContent;
+
+    const initialDayPeriod = getPeriod(dayCard);
+    const initialWeekPeriod = getPeriod(weekCard);
+    const initialMonthPeriod = getPeriod(monthCard);
+    const initialYearSnapshot = {
+      title: yearCard.querySelector(".mori-card-title")?.textContent,
+      period: getPeriod(yearCard),
+      pct: getPct(yearCard),
+      elapsed: getElapsedText(yearCard),
+      left: getLeftText(yearCard),
+    };
+    const initialLifePct = getPct(lifeCard);
+
+    // 1. All 7 preset buttons start unchecked on initial load
     const lifeStage = lifeCard.querySelector(".mori-arc-stage");
-    const lifeFill = lifeCard.querySelector(".mori-arc-fill");
+    const lifeStops = lifeCard.querySelectorAll(".mori-arc-stop");
+    assert.equal(lifeStops.length, 3);
     const presets = lifeCard.querySelectorAll(".mori-preset-btn");
     assert.equal(presets.length, 7);
+    for (const btn of presets) {
+      assert.equal(btn.classList.contains("is-active"), false);
+      assert.equal(btn.getAttribute("aria-pressed"), "false");
+    }
+    assert.notEqual(initialDayPeriod, "Lifetime");
+    assert.notEqual(initialWeekPeriod, "Lifetime");
+    assert.notEqual(initialMonthPeriod, "Lifetime");
 
+    const preset10 = presets.find((b) => b.textContent === "10%");
     const preset90 = presets.find((b) => b.textContent === "90%");
     const presetNow = presets.find((b) => b.textContent === "Now");
-    assert.ok(preset90 && presetNow);
+    const presetDeath = presets.find((b) => b.textContent === "Death at any moment");
+    assert.ok(preset10 && preset90 && presetNow && presetDeath);
 
+    // 2. Pressing Now highlights Now and switches Day/Week/Month to live lifetime metrics; Year stays unchanged
+    presetNow.listeners.get("click")();
+    assert.equal(presetNow.classList.contains("is-active"), true);
+    assert.equal(getPeriod(dayCard), "Lifetime");
+    assert.equal(getPeriod(weekCard), "Lifetime");
+    assert.equal(getPeriod(monthCard), "Lifetime");
+    assert.match(getElapsedText(dayCard), /days? gone/);
+    assert.match(getElapsedText(weekCard), /weeks? gone/);
+    assert.match(getElapsedText(monthCard), /months? gone/);
+    assert.equal(getPct(lifeCard), initialLifePct);
+    assert.equal(getPeriod(yearCard), initialYearSnapshot.period);
+    assert.equal(getPct(yearCard), initialYearSnapshot.pct);
+
+    // Pressing Now again unhighlights it and reverts Day/Week/Month to current calendar metrics
+    presetNow.listeners.get("click")();
+    assert.equal(presetNow.classList.contains("is-active"), false);
+    assert.equal(getPeriod(dayCard), initialDayPeriod);
+    assert.equal(getPeriod(weekCard), initialWeekPeriod);
+    assert.equal(getPeriod(monthCard), initialMonthPeriod);
+
+    // 3. Pressing 10% simulates 10% lifetime across Day/Week/Month/Life while Year stays untouched
+    preset10.listeners.get("click")();
+    assert.equal(preset10.classList.contains("is-active"), true);
+    assert.equal(lifeCard.dataset.critical, "false");
+    assert.equal(lifeStops[2].getAttribute("stop-color"), getProgressArcColors(10).endColor);
+    assert.equal(getPct(dayCard), "10%");
+    assert.equal(getPct(weekCard), "10%");
+    assert.equal(getPct(monthCard), "10%");
+    assert.equal(getPct(lifeCard), "10%");
+    assert.equal(getElapsedText(dayCard), `${(2922).toLocaleString()} days gone`);
+    assert.equal(getLeftText(dayCard), `${(26297).toLocaleString()} days left`);
+    assert.equal(getElapsedText(weekCard), `${(417).toLocaleString()} weeks gone`);
+    assert.equal(getLeftText(weekCard), `${(3757).toLocaleString()} weeks left`);
+    assert.equal(getElapsedText(monthCard), `${(96).toLocaleString()} months gone`);
+    assert.equal(getLeftText(monthCard), `${(864).toLocaleString()} months left`);
+    assert.equal(getPeriod(yearCard), initialYearSnapshot.period);
+    assert.equal(getElapsedText(yearCard), initialYearSnapshot.elapsed);
+
+    // Pressing 10% again unhighlights it and returns to live current metrics
+    preset10.listeners.get("click")();
+    assert.equal(preset10.classList.contains("is-active"), false);
+    assert.equal(getPeriod(dayCard), initialDayPeriod);
+    assert.equal(getPct(lifeCard), initialLifePct);
+
+    // 4. Switching directly to 90% triggers critical state & alert stops
     preset90.listeners.get("click")();
+    assert.equal(preset90.classList.contains("is-active"), true);
     assert.equal(lifeCard.dataset.critical, "true");
     assert.equal(lifeStage.getAttribute("aria-valuenow"), "90");
-    assert.equal(lifeFill.getAttribute("stroke"), "url(#mori-arc-grad-life-alert)");
+    assert.equal(lifeStops[2].getAttribute("stop-color"), getProgressArcColors(90).endColor);
     assert.equal(lifeStage.dataset.empty, "false");
 
-    presetNow.listeners.get("click")();
-    assert.equal(lifeCard.dataset.critical, "false");
-    assert.equal(lifeFill.getAttribute("stroke"), "url(#mori-arc-grad-life)");
+    // 5. Death at any moment clears lifetime metrics on Day/Week/Month immediately and resets unchecked
+    let scheduledDeathReset = null;
+    globalThis.window.setTimeout = (fn) => {
+      scheduledDeathReset = fn;
+      return 1;
+    };
+    presetDeath.listeners.get("click")();
+    assert.equal(presetDeath.classList.contains("is-active"), true);
+    assert.equal(getPeriod(dayCard), initialDayPeriod);
+    assert.equal(getPeriod(weekCard), initialWeekPeriod);
+    assert.equal(getPeriod(monthCard), initialMonthPeriod);
+    assert.equal(getPeriod(yearCard), initialYearSnapshot.period);
+    assert.ok(typeof scheduledDeathReset === "function");
+    scheduledDeathReset();
+    for (const btn of presets) {
+      assert.equal(btn.classList.contains("is-active"), false);
+    }
+    assert.equal(getPct(lifeCard), initialLifePct);
 
     activateMementoView();
     deactivateMementoView();
