@@ -1,7 +1,7 @@
 /**
  * Memento mori timeline view: pure calendar progress calculations,
- * live minute-synced card rendering, life presets (including the omen
- * animation), and top-down auto-saving life parameters tray.
+ * live minute-synced radial arc card rendering, life presets (including
+ * the omen animation), and top-down auto-saving life parameters tray.
  */
 
 import { MEMENTO_BOUNDS } from "./constants.js";
@@ -13,15 +13,71 @@ import { $, pad2, prefersReducedMotion } from "./utils.js";
 const MS_PER_MINUTE = 60_000;
 const MS_PER_DAY = 86_400_000;
 
-const DAY_SHORT_LABELS = Object.freeze([
-  "MON",
-  "TUE",
-  "WED",
-  "THU",
-  "FRI",
-  "SAT",
-  "SUN",
-]);
+const SVG_NS = "http://www.w3.org/2000/svg";
+const ARC_VIEWBOX = "0 0 120 100";
+const ARC_CX = 60;
+const ARC_CY = 56;
+const ARC_RADIUS = 45;
+const ARC_START_DEG = 140;
+const ARC_SWEEP_DEG = 260;
+const ARC_LENGTH = (ARC_SWEEP_DEG / 360) * 2 * Math.PI * ARC_RADIUS;
+
+const COOL_ARC_GRADIENT = Object.freeze({
+  x1: 18,
+  y1: 86,
+  x2: 102,
+  y2: 24,
+  stops: Object.freeze([
+    Object.freeze({ offset: "0%", color: "#3de0b8" }),
+    Object.freeze({ offset: "45%", color: "#6b8cff" }),
+    Object.freeze({ offset: "100%", color: "#9678ff" }),
+  ]),
+});
+
+const WARM_ARC_GRADIENT = Object.freeze({
+  x1: 18,
+  y1: 86,
+  x2: 104,
+  y2: 52,
+  stops: Object.freeze([
+    Object.freeze({ offset: "0%", color: "#ff8694" }),
+    Object.freeze({ offset: "52%", color: "#ff5f7e" }),
+    Object.freeze({ offset: "100%", color: "#f44978" }),
+  ]),
+});
+
+const LIFE_ARC_GRADIENT = Object.freeze({
+  x1: 18,
+  y1: 86,
+  x2: 102,
+  y2: 26,
+  stops: Object.freeze([
+    Object.freeze({ offset: "0%", color: "#38bdf8" }),
+    Object.freeze({ offset: "52%", color: "#2dd4bf" }),
+    Object.freeze({ offset: "100%", color: "#47e5b8" }),
+  ]),
+});
+
+const LIFE_ALERT_GRADIENT = Object.freeze({
+  x1: 18,
+  y1: 86,
+  x2: 104,
+  y2: 44,
+  stops: Object.freeze([
+    Object.freeze({ offset: "0%", color: "#fb7185" }),
+    Object.freeze({ offset: "55%", color: "#ff5f7e" }),
+    Object.freeze({ offset: "100%", color: "#ff6b78" }),
+  ]),
+});
+
+const SCALE_GRADIENTS = Object.freeze({
+  day: COOL_ARC_GRADIENT,
+  week: COOL_ARC_GRADIENT,
+  month: WARM_ARC_GRADIENT,
+  year: WARM_ARC_GRADIENT,
+  life: LIFE_ARC_GRADIENT,
+});
+
 const DAY_FULL_NAMES = Object.freeze([
   "Monday",
   "Tuesday",
@@ -45,20 +101,6 @@ const MONTH_FULL_NAMES = Object.freeze([
   "November",
   "December",
 ]);
-const YEAR_BOUNDARY_LABELS = Object.freeze([
-  "JAN",
-  "APR",
-  "JUL",
-  "OCT",
-  "DEC",
-]);
-const HOUR_BOUNDARY_LABELS = Object.freeze([
-  "00",
-  "06",
-  "12",
-  "18",
-  "24",
-]);
 
 const LIFE_PRESETS = Object.freeze([
   { id: "10", label: "10%", pct: 10 },
@@ -81,8 +123,6 @@ export function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
 
-export { pad2 };
-
 /** Select singular or plural form for a count. */
 export function pluralize(count, singular, plural = `${singular}s`) {
   return count === 1 ? singular : plural;
@@ -96,6 +136,45 @@ function randomBetween(min, max) {
 /** Join mixed text/numeric metric parts into a single accessible label string. */
 function partsToText(parts) {
   return parts.map((part) => (typeof part === "string" ? part : String(part.num))).join("");
+}
+
+/** Format a remaining fractional day count as `X days Y hours left` parts. */
+function formatDaysHoursLeft(remainingDays) {
+  const totalMinutesLeft = Math.max(
+    0,
+    Math.round(remainingDays * 24 * 60),
+  );
+  const remDays = Math.floor(totalMinutesLeft / (24 * 60));
+  const remHours = Math.floor((totalMinutesLeft % (24 * 60)) / 60);
+  return [
+    { num: remDays },
+    ` ${pluralize(remDays, "day")} `,
+    { num: remHours },
+    ` ${pluralize(remHours, "hour")} left`,
+  ];
+}
+
+/** Build the standardized computed state object returned by each timescale definition. */
+function buildScaleState({
+  title,
+  progressPct,
+  elapsedParts,
+  leftParts,
+  periodText,
+  isCritical = false,
+}) {
+  const roundedPct = Math.round(progressPct);
+  return {
+    title,
+    progressPct,
+    roundedPct,
+    pctText: `${roundedPct}%`,
+    elapsedParts,
+    leftParts,
+    periodText,
+    isCritical,
+    valueText: `${partsToText(elapsedParts)}, ${roundedPct}% elapsed, ${periodText}, ${partsToText(leftParts)}`,
+  };
 }
 
 /** Return the number of calendar days in a given zero-based month. */
@@ -128,13 +207,17 @@ export function getYearSnapshot(now) {
   };
 }
 
+/** Compute clamped fractional years lived for the given date and config. */
+function getExactLivedYears(now, config, yearSnapshot = getYearSnapshot(now)) {
+  const rawYears = now.getFullYear() - config.birthYear;
+  return rawYears < 0
+    ? 0
+    : clamp(rawYears + yearSnapshot.fraction, 0, config.lifeExpectancy);
+}
+
 /** Compute live percentage of life expectancy elapsed for the given date and config. */
 export function getLiveLifePct(now, config, yearSnapshot = getYearSnapshot(now)) {
-  const rawYears = now.getFullYear() - config.birthYear;
-  const exactLivedYears =
-    rawYears < 0
-      ? 0
-      : clamp(rawYears + yearSnapshot.fraction, 0, config.lifeExpectancy);
+  const exactLivedYears = getExactLivedYears(now, config, yearSnapshot);
   return clamp((exactLivedYears / config.lifeExpectancy) * 100, 0, 100);
 }
 
@@ -143,26 +226,6 @@ export function getDayPeriod(hour) {
   if (hour < 12) return "Morning";
   if (hour < 18) return "Afternoon";
   return "Evening";
-}
-
-/** Build evenly spaced milestone ticks aligned across the full track width. */
-export function buildBoundaryMilestones(labels) {
-  const count = labels.length;
-  return labels.map((label, index) => ({
-    label,
-    positionPct: count > 1 ? (index / (count - 1)) * 100 : 0,
-    align: index === 0 ? "start" : index === count - 1 ? "end" : "center",
-  }));
-}
-
-/** Build milestone labels centered inside each equal-width slot. */
-export function buildSlotCenterMilestones(labels) {
-  const count = labels.length;
-  return labels.map((label, index) => ({
-    label,
-    positionPct: ((index + 0.5) / count) * 100,
-    align: "center",
-  }));
 }
 
 /** Strictly parse a non-negative integer input string within `[min, max]`. */
@@ -243,23 +306,17 @@ export function generateOmenSequence(startPct) {
 export const MEMENTO_SCALES = Object.freeze([
   {
     id: "day",
-    getSlots: () => 24,
-    majorInterval: 6,
-    getMilestones: () => buildBoundaryMilestones(HOUR_BOUNDARY_LABELS),
     compute(now) {
       const hour = now.getHours();
       const minute = now.getMinutes();
       const elapsedHours = hour + minute / 60;
       const progressPct = clamp((elapsedHours / 24) * 100, 0, 100);
-      const roundedPct = Math.round(progressPct);
 
       const totalMinutesLeft = Math.max(0, 24 * 60 - (hour * 60 + minute));
       const remHours = Math.floor(totalMinutesLeft / 60);
       const remMinutes = totalMinutesLeft % 60;
 
-      const timeStr = `${pad2(hour)}:${pad2(minute)}`;
-      const elapsedParts = [{ num: timeStr }, " hours gone"];
-
+      const elapsedParts = [{ num: `${pad2(hour)}:${pad2(minute)}` }, " hours gone"];
       const leftParts =
         remHours === 0
           ? [{ num: remMinutes }, ` ${pluralize(remMinutes, "min")} left`]
@@ -267,122 +324,56 @@ export const MEMENTO_SCALES = Object.freeze([
             ? [{ num: remHours }, ` ${pluralize(remHours, "hour")} left`]
             : [{ num: `${remHours}h ${pad2(remMinutes)}m` }, " left"];
 
-      const periodText = getDayPeriod(hour);
-
-      return {
+      return buildScaleState({
         title: "day",
         progressPct,
-        roundedPct,
-        pctText: `${roundedPct}%`,
         elapsedParts,
         leftParts,
-        periodText,
-        valueText: `${partsToText(elapsedParts)}, ${roundedPct}% elapsed, ${periodText}, ${partsToText(leftParts)}`,
-      };
+        periodText: getDayPeriod(hour),
+      });
     },
   },
   {
     id: "week",
-    getSlots: () => 7,
-    majorInterval: null,
-    getMilestones: () => buildSlotCenterMilestones(DAY_SHORT_LABELS),
     compute(now) {
       const dayIndex = (now.getDay() + 6) % 7; // Monday = 0 .. Sunday = 6
       const dayFraction = (now.getHours() + now.getMinutes() / 60) / 24;
       const elapsedDays = dayIndex + dayFraction;
       const progressPct = clamp((elapsedDays / 7) * 100, 0, 100);
-      const roundedPct = Math.round(progressPct);
 
-      const totalMinutesLeft = Math.max(
-        0,
-        Math.round((7 - elapsedDays) * 24 * 60),
-      );
-      const remDays = Math.floor(totalMinutesLeft / (24 * 60));
-      const remHours = Math.floor((totalMinutesLeft % (24 * 60)) / 60);
-
-      const elapsedParts = [
-        { num: dayIndex },
-        ` ${pluralize(dayIndex, "day")} gone`,
-      ];
-      const leftParts = [
-        { num: remDays },
-        ` ${pluralize(remDays, "day")} `,
-        { num: remHours },
-        ` ${pluralize(remHours, "hour")} left`,
-      ];
-      const periodText = DAY_FULL_NAMES[dayIndex];
-
-      return {
+      return buildScaleState({
         title: "week",
         progressPct,
-        roundedPct,
-        pctText: `${roundedPct}%`,
-        elapsedParts,
-        leftParts,
-        periodText,
-        valueText: `${partsToText(elapsedParts)}, ${roundedPct}% elapsed, ${periodText}, ${partsToText(leftParts)}`,
-      };
+        elapsedParts: [{ num: dayIndex }, ` ${pluralize(dayIndex, "day")} gone`],
+        leftParts: formatDaysHoursLeft(7 - elapsedDays),
+        periodText: DAY_FULL_NAMES[dayIndex],
+      });
     },
   },
   {
     id: "month",
-    getSlots: (_config, now) =>
-      getDaysInMonth(now.getFullYear(), now.getMonth()),
-    majorInterval: 7,
-    getMilestones(_config, now) {
-      const daysInMonth = getDaysInMonth(now.getFullYear(), now.getMonth());
-      const labels = [0, 0.25, 0.5, 0.75, 1].map((fraction) =>
-        pad2(Math.round(fraction * daysInMonth)),
-      );
-      return buildBoundaryMilestones(labels);
-    },
     compute(now) {
-      const year = now.getFullYear();
-      const monthIndex = now.getMonth();
-      const daysInMonth = getDaysInMonth(year, monthIndex);
+      const daysInMonth = getDaysInMonth(now.getFullYear(), now.getMonth());
       const date = now.getDate();
       const elapsedDaysCount = date - 1;
       const dayFraction = (now.getHours() + now.getMinutes() / 60) / 24;
       const exactElapsedDays = elapsedDaysCount + dayFraction;
       const progressPct = clamp((exactElapsedDays / daysInMonth) * 100, 0, 100);
-      const roundedPct = Math.round(progressPct);
 
-      const totalMinutesLeft = Math.max(
-        0,
-        Math.round((daysInMonth - exactElapsedDays) * 24 * 60),
-      );
-      const remDays = Math.floor(totalMinutesLeft / (24 * 60));
-      const remHours = Math.floor((totalMinutesLeft % (24 * 60)) / 60);
-
-      const elapsedParts = [
-        { num: elapsedDaysCount },
-        ` ${pluralize(elapsedDaysCount, "day")} gone`,
-      ];
-      const leftParts = [
-        { num: remDays },
-        ` ${pluralize(remDays, "day")} `,
-        { num: remHours },
-        ` ${pluralize(remHours, "hour")} left`,
-      ];
-      const periodText = `Day ${date}`;
-
-      return {
+      return buildScaleState({
         title: "month",
         progressPct,
-        roundedPct,
-        pctText: `${roundedPct}%`,
-        elapsedParts,
-        leftParts,
-        periodText,
-        valueText: `${partsToText(elapsedParts)}, ${roundedPct}% elapsed, ${periodText}, ${partsToText(leftParts)}`,
-      };
+        elapsedParts: [
+          { num: elapsedDaysCount },
+          ` ${pluralize(elapsedDaysCount, "day")} gone`,
+        ],
+        leftParts: formatDaysHoursLeft(daysInMonth - exactElapsedDays),
+        periodText: `Day ${date}`,
+      });
     },
   },
   {
     id: "year",
-    getSlots: () => 12,
-    majorInterval: null,
-    getMilestones: () => buildBoundaryMilestones(YEAR_BOUNDARY_LABELS),
     compute(now, _config, yearSnapshot) {
       const year = now.getFullYear();
       const monthIndex = now.getMonth();
@@ -393,7 +384,6 @@ export const MEMENTO_SCALES = Object.freeze([
 
       const elapsedMonths = monthIndex + monthFraction;
       const progressPct = clamp((elapsedMonths / 12) * 100, 0, 100);
-      const roundedPct = Math.round(progressPct);
 
       const remMonths = Math.floor(yearSnapshot.daysLeft / 30);
       const remDays = yearSnapshot.daysLeft % 30;
@@ -407,30 +397,18 @@ export const MEMENTO_SCALES = Object.freeze([
         { num: remDays },
         ` ${pluralize(remDays, "day")} left`,
       ];
-      const periodText = MONTH_FULL_NAMES[monthIndex];
 
-      return {
+      return buildScaleState({
         title: `${year}`,
         progressPct,
-        roundedPct,
-        pctText: `${roundedPct}%`,
         elapsedParts,
         leftParts,
-        periodText,
-        valueText: `${partsToText(elapsedParts)}, ${roundedPct}% elapsed, ${periodText}, ${partsToText(leftParts)}`,
-      };
+        periodText: MONTH_FULL_NAMES[monthIndex],
+      });
     },
   },
   {
     id: "life",
-    getSlots: (config) => config.lifeExpectancy,
-    majorInterval: 10,
-    getMilestones(config) {
-      const labels = [0, 0.25, 0.5, 0.75, 1].map((fraction) =>
-        pad2(Math.round(fraction * config.lifeExpectancy)),
-      );
-      return buildBoundaryMilestones(labels);
-    },
     compute(now, config, yearSnapshot, lifeOverridePct = null) {
       const isPreset = lifeOverridePct !== null;
       const rawYears = now.getFullYear() - config.birthYear;
@@ -440,9 +418,7 @@ export const MEMENTO_SCALES = Object.freeze([
             0,
             config.lifeExpectancy,
           )
-        : rawYears < 0
-          ? 0
-          : clamp(rawYears + yearSnapshot.fraction, 0, config.lifeExpectancy);
+        : getExactLivedYears(now, config, yearSnapshot);
 
       const livedYears = isPreset
         ? clamp(Math.floor(exactLivedYears), 0, config.lifeExpectancy)
@@ -451,7 +427,6 @@ export const MEMENTO_SCALES = Object.freeze([
       const progressPct = isPreset
         ? clamp(lifeOverridePct, 0, 100)
         : clamp((exactLivedYears / config.lifeExpectancy) * 100, 0, 100);
-      const roundedPct = Math.round(progressPct);
 
       const totalDecades = Math.ceil(config.lifeExpectancy / 10);
       const decadeNumber = Math.min(
@@ -460,27 +435,20 @@ export const MEMENTO_SCALES = Object.freeze([
       );
       const remainingYears = Math.max(0, config.lifeExpectancy - livedYears);
 
-      const elapsedParts = [
-        { num: livedYears },
-        ` ${pluralize(livedYears, "year")} gone`,
-      ];
-      const leftParts = [
-        { num: remainingYears },
-        ` ${pluralize(remainingYears, "year")} left`,
-      ];
-      const periodText = `Decade ${decadeNumber}`;
-
-      return {
+      return buildScaleState({
         title: "life",
         progressPct,
-        roundedPct,
-        pctText: `${roundedPct}%`,
-        elapsedParts,
-        leftParts,
-        periodText,
+        elapsedParts: [
+          { num: livedYears },
+          ` ${pluralize(livedYears, "year")} gone`,
+        ],
+        leftParts: [
+          { num: remainingYears },
+          ` ${pluralize(remainingYears, "year")} left`,
+        ],
+        periodText: `Decade ${decadeNumber}`,
         isCritical: progressPct >= 90,
-        valueText: `${partsToText(elapsedParts)}, ${roundedPct}% elapsed, ${periodText}, ${partsToText(leftParts)}`,
-      };
+      });
     },
   },
 ]);
@@ -496,6 +464,92 @@ let isActive = false;
 let initialized = false;
 let setActivePresetId = () => {};
 
+/** Convert polar coordinates (angle in degrees, clockwise from +X) to SVG XY coordinates. */
+function polarToCartesian(cx, cy, radius, angleDeg) {
+  const rad = (angleDeg * Math.PI) / 180;
+  return {
+    x: cx + radius * Math.cos(rad),
+    y: cy + radius * Math.sin(rad),
+  };
+}
+
+/** Build an SVG path `d` string for a clockwise circular arc. */
+function buildArcPathD(cx, cy, radius, startDeg, sweepDeg) {
+  const start = polarToCartesian(cx, cy, radius, startDeg);
+  const end = polarToCartesian(cx, cy, radius, startDeg + sweepDeg);
+  const largeArc = sweepDeg > 180 ? 1 : 0;
+  return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${radius} ${radius} 0 ${largeArc} 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
+}
+
+const ARC_PATH_D = buildArcPathD(
+  ARC_CX,
+  ARC_CY,
+  ARC_RADIUS,
+  ARC_START_DEG,
+  ARC_SWEEP_DEG,
+);
+
+/** Create an SVG element with an optional attribute map. */
+function createSvgEl(tag, attrs = {}) {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    el.setAttribute(key, String(value));
+  }
+  return el;
+}
+
+/** Build a `<linearGradient>` node in user-space coordinates for a radial arc stroke. */
+function createArcGradient(id, spec) {
+  const grad = createSvgEl("linearGradient", {
+    id,
+    gradientUnits: "userSpaceOnUse",
+    x1: spec.x1,
+    y1: spec.y1,
+    x2: spec.x2,
+    y2: spec.y2,
+  });
+  for (const stop of spec.stops) {
+    grad.appendChild(
+      createSvgEl("stop", { offset: stop.offset, "stop-color": stop.color }),
+    );
+  }
+  return grad;
+}
+
+/** Build the decorative radial arc SVG (track + gradient fill) for a single scale card. */
+function createRadialArcSvg(scaleId) {
+  const svg = createSvgEl("svg", {
+    class: "mori-arc-svg",
+    viewBox: ARC_VIEWBOX,
+    "aria-hidden": "true",
+    focusable: "false",
+  });
+
+  const defs = createSvgEl("defs");
+  const gradId = `mori-arc-grad-${scaleId}`;
+  defs.appendChild(
+    createArcGradient(gradId, SCALE_GRADIENTS[scaleId] ?? COOL_ARC_GRADIENT),
+  );
+  if (scaleId === "life") {
+    defs.appendChild(
+      createArcGradient("mori-arc-grad-life-alert", LIFE_ALERT_GRADIENT),
+    );
+  }
+
+  const trackPath = createSvgEl("path", {
+    class: "mori-arc-track",
+    d: ARC_PATH_D,
+  });
+  const fillPath = createSvgEl("path", {
+    class: "mori-arc-fill",
+    d: ARC_PATH_D,
+    stroke: `url(#${gradId})`,
+  });
+
+  svg.append(defs, trackPath, fillPath);
+  return { svg, fillPath };
+}
+
 /** Cancel any queued two-frame entrance animation callbacks. */
 function cancelPendingAnimationFrames() {
   if (animFrameOuterId !== null) {
@@ -508,12 +562,25 @@ function cancelPendingAnimationFrames() {
   }
 }
 
-/** Remove transient omen glow and needle-easing CSS overrides from the life card. */
+/** Keep the life arc stroke synchronized with omen and critical (>= 90%) states. */
+function syncLifeArcAppearance() {
+  if (!lifeCardRefs) return;
+  const isAlert =
+    lifeCardRefs.cardEl.dataset.omen === "true" ||
+    lifeCardRefs.cardEl.dataset.critical === "true";
+  lifeCardRefs.fillEl.setAttribute(
+    "stroke",
+    isAlert ? "url(#mori-arc-grad-life-alert)" : "url(#mori-arc-grad-life)",
+  );
+}
+
+/** Remove transient omen glow and arc-easing CSS overrides from the life card. */
 function clearOmenVisuals() {
   if (!lifeCardRefs) return;
   delete lifeCardRefs.cardEl.dataset.omen;
-  lifeCardRefs.stageEl.style.removeProperty("--slide-duration");
-  lifeCardRefs.stageEl.style.removeProperty("--slide-ease");
+  lifeCardRefs.stageEl.style.removeProperty("--arc-duration");
+  lifeCardRefs.stageEl.style.removeProperty("--arc-ease");
+  syncLifeArcAppearance();
 }
 
 /** Abort any running "Death at any moment" timer sequence. */
@@ -548,34 +615,8 @@ function renderMetricParts(container, parts) {
   container.replaceChildren(fragment);
 }
 
-/** Populate milestone tick labels below a ribbon track. */
-function populateMilestones(container, milestones) {
-  const fragment = document.createDocumentFragment();
-  for (const item of milestones) {
-    const span = document.createElement("span");
-    span.className = "mori-ribbon-milestone";
-    span.dataset.align = item.align;
-    span.style.left = `${item.positionPct}%`;
-    span.textContent = item.label;
-    fragment.appendChild(span);
-  }
-  container.replaceChildren(fragment);
-}
-
-/** Populate segmented slot dividers inside a ribbon track. */
-function populateGrid(container, slotCount, majorInterval) {
-  const fragment = document.createDocumentFragment();
-  for (let i = 0; i < slotCount; i++) {
-    const slot = document.createElement("div");
-    const isMajor = majorInterval !== null && i > 0 && i % majorInterval === 0;
-    slot.className = isMajor ? "mori-ribbon-slot is-major" : "mori-ribbon-slot";
-    fragment.appendChild(slot);
-  }
-  container.replaceChildren(fragment);
-}
-
 /** Construct DOM nodes and cached element references for a single timescale card. */
-function createCardElement(scale, index, config, now) {
+function createCardElement(scale, index) {
   const cardEl = document.createElement("section");
   const titleId = `mori-scale-title-${scale.id}`;
   cardEl.className = "mori-card";
@@ -586,57 +627,32 @@ function createCardElement(scale, index, config, now) {
   const topEl = document.createElement("div");
   topEl.className = "mori-card-top";
 
-  const headingEl = document.createElement("div");
-  headingEl.className = "mori-card-heading";
-
   const titleEl = document.createElement("h2");
   titleEl.className = "mori-card-title";
   titleEl.id = titleId;
 
-  const pctEl = document.createElement("span");
-  pctEl.className = "mori-card-pct";
-  pctEl.setAttribute("aria-hidden", "true");
-
   const periodEl = document.createElement("span");
   periodEl.className = "mori-period-label";
 
-  headingEl.append(titleEl, pctEl);
-  topEl.append(headingEl, periodEl);
-
-  const ribbonWrapEl = document.createElement("div");
-  ribbonWrapEl.className = "mori-ribbon-wrap";
+  topEl.append(titleEl, periodEl);
 
   const stageEl = document.createElement("div");
-  stageEl.className = "mori-ribbon-stage";
+  stageEl.className = "mori-arc-stage";
+  stageEl.style.setProperty("--arc-length", ARC_LENGTH.toFixed(3));
+  stageEl.style.setProperty("--arc-offset", ARC_LENGTH.toFixed(3));
+  stageEl.setAttribute("role", "progressbar");
+  stageEl.setAttribute("aria-valuemin", "0");
+  stageEl.setAttribute("aria-valuemax", "100");
+  stageEl.setAttribute("aria-valuenow", "0");
+  stageEl.setAttribute("aria-labelledby", titleId);
 
-  const trackEl = document.createElement("div");
-  trackEl.className = "mori-ribbon-track";
-  trackEl.setAttribute("role", "progressbar");
-  trackEl.setAttribute("aria-valuemin", "0");
-  trackEl.setAttribute("aria-valuemax", "100");
-  trackEl.setAttribute("aria-valuenow", "0");
-  trackEl.setAttribute("aria-labelledby", titleId);
+  const { svg: arcSvgEl, fillPath: fillEl } = createRadialArcSvg(scale.id);
 
-  const fillEl = document.createElement("div");
-  fillEl.className = "mori-ribbon-fill";
-  fillEl.setAttribute("aria-hidden", "true");
+  const pctEl = document.createElement("span");
+  pctEl.className = "mori-arc-pct";
+  pctEl.setAttribute("aria-hidden", "true");
 
-  const gridEl = document.createElement("div");
-  gridEl.className = "mori-ribbon-grid";
-  gridEl.setAttribute("aria-hidden", "true");
-
-  const needleEl = document.createElement("div");
-  needleEl.className = "mori-ribbon-needle";
-  needleEl.setAttribute("aria-hidden", "true");
-
-  trackEl.append(fillEl, gridEl);
-  stageEl.append(trackEl, needleEl);
-
-  const milestonesEl = document.createElement("div");
-  milestonesEl.className = "mori-ribbon-milestones";
-  milestonesEl.setAttribute("aria-hidden", "true");
-
-  ribbonWrapEl.append(stageEl, milestonesEl);
+  stageEl.append(arcSvgEl, pctEl);
 
   const metricsEl = document.createElement("div");
   metricsEl.className = "mori-card-metrics";
@@ -654,26 +670,18 @@ function createCardElement(scale, index, config, now) {
   leftItemEl.appendChild(leftCopyEl);
 
   metricsEl.append(elapsedItemEl, leftItemEl);
-  cardEl.append(topEl, ribbonWrapEl, metricsEl);
-
-  const slots = scale.getSlots(config, now);
-  gridEl.style.setProperty("--slots", String(slots));
-  populateMilestones(milestonesEl, scale.getMilestones(config, now));
-  populateGrid(gridEl, slots, scale.majorInterval);
+  cardEl.append(topEl, stageEl, metricsEl);
 
   return {
     scale,
-    slots,
     cardEl,
     titleEl,
     periodEl,
     pctEl,
     elapsedCopyEl,
     leftCopyEl,
-    milestonesEl,
-    gridEl,
     stageEl,
-    trackEl,
+    fillEl,
   };
 }
 
@@ -715,6 +723,7 @@ function buildLifePresets(onSelect) {
 
         if (lifeCardRefs) {
           lifeCardRefs.cardEl.dataset.omen = "true";
+          syncLifeArcAppearance();
         }
 
         if (prefersReducedMotion()) {
@@ -737,10 +746,10 @@ function buildLifePresets(onSelect) {
           const step = steps[stepIndex];
           if (lifeCardRefs) {
             lifeCardRefs.stageEl.style.setProperty(
-              "--slide-duration",
+              "--arc-duration",
               `${step.durationMs}ms`,
             );
-            lifeCardRefs.stageEl.style.setProperty("--slide-ease", step.ease);
+            lifeCardRefs.stageEl.style.setProperty("--arc-ease", step.ease);
           }
 
           lifeOverridePct = step.pct;
@@ -772,6 +781,14 @@ function buildLifePresets(onSelect) {
   return group;
 }
 
+/** Apply progress value and empty-cap visibility to a radial arc stage. */
+function applyStageProgress(stageEl, pct) {
+  const clamped = clamp(pct, 0, 100);
+  const offset = ARC_LENGTH * (1 - clamped / 100);
+  stageEl.dataset.empty = clamped <= 0 ? "true" : "false";
+  stageEl.style.setProperty("--arc-offset", offset.toFixed(3));
+}
+
 /** Recompute and apply live timeline metrics across all mounted cards. */
 function renderAll(now, { animate = false } = {}) {
   if (!mountedCards) return;
@@ -780,29 +797,19 @@ function renderAll(now, { animate = false } = {}) {
   const pendingProgress = [];
 
   for (const card of mountedCards) {
-    const slots = card.scale.getSlots(config, now);
-    if (slots !== card.slots) {
-      card.slots = slots;
-      card.gridEl.style.setProperty("--slots", String(slots));
-      populateMilestones(
-        card.milestonesEl,
-        card.scale.getMilestones(config, now),
-      );
-      populateGrid(card.gridEl, slots, card.scale.majorInterval);
-    }
-
     const state = card.scale.compute(now, config, yearSnapshot, lifeOverridePct);
 
     card.titleEl.textContent = state.title;
     card.periodEl.textContent = state.periodText;
     card.pctEl.textContent = state.pctText;
     card.cardEl.dataset.critical = state.isCritical ? "true" : "false";
+    if (card.scale.id === "life") syncLifeArcAppearance();
 
     renderMetricParts(card.elapsedCopyEl, state.elapsedParts);
     renderMetricParts(card.leftCopyEl, state.leftParts);
 
-    card.trackEl.setAttribute("aria-valuenow", String(state.roundedPct));
-    card.trackEl.setAttribute("aria-valuetext", state.valueText);
+    card.stageEl.setAttribute("aria-valuenow", String(state.roundedPct));
+    card.stageEl.setAttribute("aria-valuetext", state.valueText);
 
     if (animate) {
       pendingProgress.push({
@@ -810,7 +817,7 @@ function renderAll(now, { animate = false } = {}) {
         pct: state.progressPct,
       });
     } else {
-      card.stageEl.style.setProperty("--progress", `${state.progressPct}%`);
+      applyStageProgress(card.stageEl, state.progressPct);
     }
   }
 
@@ -818,10 +825,13 @@ function renderAll(now, { animate = false } = {}) {
     cancelPendingAnimationFrames();
     animFrameOuterId = requestAnimationFrame(() => {
       animFrameOuterId = null;
+      for (const entry of pendingProgress) {
+        entry.stageEl.classList.remove("is-resetting");
+      }
       animFrameInnerId = requestAnimationFrame(() => {
         animFrameInnerId = null;
         for (const entry of pendingProgress) {
-          entry.stageEl.style.setProperty("--progress", `${entry.pct}%`);
+          applyStageProgress(entry.stageEl, entry.pct);
         }
       });
     });
@@ -928,12 +938,11 @@ export function initMementoView({ onBackHome } = {}) {
 
   initialized = true;
   const now = new Date();
-  const config = getMementoConfig();
   const fragment = document.createDocumentFragment();
   mountedCards = [];
 
   MEMENTO_SCALES.forEach((scale, index) => {
-    const refs = createCardElement(scale, index, config, now);
+    const refs = createCardElement(scale, index);
     if (scale.id === "life") {
       lifeCardRefs = refs;
       refs.cardEl.appendChild(buildLifePresets(() => renderAll(new Date())));
@@ -962,7 +971,7 @@ export function initMementoView({ onBackHome } = {}) {
   });
 }
 
-/** Activate the Memento mori view, animating bars in and starting the minute clock. */
+/** Activate the Memento mori view, animating radial arcs in and starting the minute clock. */
 export function activateMementoView() {
   isActive = true;
   if (!mountedCards) return;
@@ -974,7 +983,8 @@ export function activateMementoView() {
     renderAll(now, { animate: false });
   } else {
     for (const card of mountedCards) {
-      card.stageEl.style.setProperty("--progress", "0%");
+      card.stageEl.classList.add("is-resetting");
+      applyStageProgress(card.stageEl, 0);
     }
     renderAll(now, { animate: true });
   }
@@ -987,6 +997,11 @@ export function deactivateMementoView() {
   cancelPendingAnimationFrames();
   clearTimeout(tickTimerId);
   tickTimerId = null;
+  if (mountedCards) {
+    for (const card of mountedCards) {
+      card.stageEl.classList.remove("is-resetting");
+    }
+  }
   if (lifeOverridePct !== null || deathSequenceTimerId !== null) {
     resetLifePreset();
   } else {
