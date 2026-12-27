@@ -95,7 +95,7 @@ Legacy `#workspace=<id>` and `#ws-stats=<id>` hashes redirect transparently to `
 | `delta-v-reorder-layout` | `"true"` / `"false"` | Main list reorder mode |
 | `delta-v-collapsed-cats` | `string[]` | Main list collapsed category IDs |
 | `delta-v-workspaces` | `Workspace[]` | Isolated workspace scopes (`archived`, `tasks`, `categories`, etc.) |
-| `delta-v-memento-config` | `{ birthYear, lifeExpectancy }` | Memento mori parameters |
+| `delta-v-memento-config` | `{ birthDate, birthYear, lifeExpectancy }` | Memento mori parameters |
 | `delta-v-habits` | `HabitChain[]` | Habit chains with `{ [YYYY-MM-DD]: "done" \| "skipped" \| "wont" }` |
 | `delta-v-countdowns` | `Countdown[]` | Target date/time events (`YYYY-MM-DDTHH:mm`) |
 | `delta-v-cards` | `RoutineCard[]` | Routine cards with `createdDate` and `{ [YYYY-MM-DD]: true }` |

@@ -668,6 +668,27 @@ export function restoreMenuOrderSnapshot(jsonStr) {
   menuOrder = normalizeMenuOrder(jsonStr);
 }
 
+function clampBirthDateYear(dateStr) {
+  if (typeof dateStr !== "string") return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+  if (!match) return null;
+  const [, rawY, rawM, rawD] = match;
+  const origYear = Number(rawY);
+  const month = Number(rawM);
+  const day = Number(rawD);
+  if (month < 1 || month > 12 || day < 1) return null;
+  const origMaxDay = new Date(origYear, month, 0).getDate();
+  if (day > origMaxDay) return null;
+
+  const year = Math.min(
+    MEMENTO_BOUNDS.birthYear.max,
+    Math.max(MEMENTO_BOUNDS.birthYear.min, origYear),
+  );
+  const maxDay = new Date(year, month, 0).getDate();
+  const clampedDay = Math.min(day, maxDay);
+  return `${String(year).padStart(4, "0")}-${rawM}-${String(clampedDay).padStart(2, "0")}`;
+}
+
 export function normalizeMementoConfig(raw) {
   let parsed = raw;
   if (typeof raw === "string") {
@@ -686,12 +707,19 @@ export function normalizeMementoConfig(raw) {
     return Math.min(bounds.max, Math.max(bounds.min, Math.round(value)));
   };
 
+  const normalizedBirthDate = clampBirthDateYear(parsed.birthDate);
+  const birthYear = normalizedBirthDate
+    ? Number(normalizedBirthDate.slice(0, 4))
+    : normalizeBoundedInt(
+        parsed.birthYear,
+        MEMENTO_BOUNDS.birthYear,
+        MEMENTO_DEFAULTS.birthYear,
+      );
+  const birthDate = normalizedBirthDate ?? `${birthYear}-01-01`;
+
   return {
-    birthYear: normalizeBoundedInt(
-      parsed.birthYear,
-      MEMENTO_BOUNDS.birthYear,
-      MEMENTO_DEFAULTS.birthYear,
-    ),
+    birthDate,
+    birthYear,
     lifeExpectancy: normalizeBoundedInt(
       parsed.lifeExpectancy,
       MEMENTO_BOUNDS.lifeExpectancy,

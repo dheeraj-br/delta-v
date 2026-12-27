@@ -154,12 +154,14 @@ export const TASK_STATUS_META = Object.freeze({
   }),
 });
 
-/** Default Memento mori life parameters and accepted integer bounds. */
+/** Default Memento mori life parameters and accepted bounds. */
 export const MEMENTO_DEFAULTS = Object.freeze({
+  birthDate: "1996-01-01",
   birthYear: 1996,
   lifeExpectancy: 80,
 });
 export const MEMENTO_BOUNDS = Object.freeze({
+  birthDate: Object.freeze({ min: "1900-01-01", max: "2100-12-31" }),
   birthYear: Object.freeze({ min: 1900, max: 2100 }),
   lifeExpectancy: Object.freeze({ min: 10, max: 120 }),
 });

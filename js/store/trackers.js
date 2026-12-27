@@ -56,19 +56,56 @@ function validateBoundedInt(value, { min, max }, label) {
   return { ok: true };
 }
 
+/** Validate a `YYYY-MM-DD` calendar date string within `MEMENTO_BOUNDS.birthDate`. */
+function validateBirthDate(value) {
+  if (typeof value !== "string") {
+    return { ok: false, error: "Birthday must be a valid YYYY-MM-DD date" };
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) {
+    return { ok: false, error: "Birthday must be a valid YYYY-MM-DD date" };
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const yearCheck = validateBoundedInt(year, MEMENTO_BOUNDS.birthYear, "Birth year");
+  if (!yearCheck.ok) return yearCheck;
+  if (month < 1 || month > 12) {
+    return { ok: false, error: "Birthday must be a valid calendar date" };
+  }
+  const maxDay = new Date(year, month, 0).getDate();
+  if (day < 1 || day > maxDay) {
+    return { ok: false, error: "Birthday must be a valid calendar date" };
+  }
+  return { ok: true };
+}
+
 /** Validate, update, and persist Memento mori parameters with rollback on failure. */
 export function updateMementoConfig(updates = {}) {
   const prev = getMementoConfigRef();
   const next = { ...prev };
 
-  if (updates.birthYear !== undefined) {
+  if (updates.birthDate !== undefined) {
+    const check = validateBirthDate(updates.birthDate);
+    if (!check.ok) return check;
+    next.birthDate = updates.birthDate;
+    next.birthYear = Number(updates.birthDate.slice(0, 4));
+  } else if (updates.birthYear !== undefined) {
     const check = validateBoundedInt(
       updates.birthYear,
       MEMENTO_BOUNDS.birthYear,
       "Birth year",
     );
     if (!check.ok) return check;
+    const suffix =
+      typeof prev.birthDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(prev.birthDate)
+        ? prev.birthDate.slice(4)
+        : "-01-01";
+    const month = Number(suffix.slice(1, 3));
+    const day = Number(suffix.slice(4, 6));
+    const maxDay = new Date(updates.birthYear, month, 0).getDate();
     next.birthYear = updates.birthYear;
+    next.birthDate = `${String(updates.birthYear).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(Math.min(day, maxDay)).padStart(2, "0")}`;
   }
 
   if (updates.lifeExpectancy !== undefined) {

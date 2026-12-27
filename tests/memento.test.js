@@ -11,10 +11,12 @@ import {
   generateOmenSequence,
   getDayPeriod,
   getDaysInMonth,
+  getLifeSnapshot,
   getLiveLifePct,
   getProgressArcColors,
   getYearSnapshot,
   initMementoView,
+  parseBirthDateInput,
   parseBoundedIntInput,
 } from "../js/memento.js";
 import { loadState } from "../js/store.js";
@@ -176,6 +178,17 @@ test("parseBoundedIntInput accepts strictly valid bounded integers only", () => 
   assert.equal(parseBoundedIntInput("10", MEMENTO_BOUNDS.lifeExpectancy), 10);
   assert.equal(parseBoundedIntInput("120", MEMENTO_BOUNDS.lifeExpectancy), 120);
   assert.equal(parseBoundedIntInput("121", MEMENTO_BOUNDS.lifeExpectancy), null);
+
+  assert.deepEqual(parseBirthDateInput("1996-02-29"), {
+    dateStr: "1996-02-29",
+    year: 1996,
+    monthIndex: 1,
+    day: 29,
+  });
+  assert.equal(parseBirthDateInput("1997-02-29"), null);
+  assert.equal(parseBirthDateInput("1899-12-31"), null);
+  assert.equal(parseBirthDateInput("2101-01-01"), null);
+  assert.equal(parseBirthDateInput("1996-13-01"), null);
 });
 
 test("calendar helpers handle leap years and day periods accurately", () => {
@@ -220,6 +233,8 @@ test("MEMENTO_SCALES compute day, week, month, year, and life snapshots", () => 
   assert.equal(year.title, "2026");
   assert.equal(year.periodText, "January");
   assert.equal(year.elapsedParts[0].num, 0);
+  assert.equal(year.leftParts[0].num, 11);
+  assert.equal(year.leftParts[2].num, 30);
 
   const life = byId.life.compute(sample, config, yearSnapshot, null);
   assert.equal(life.title, "life");
@@ -237,10 +252,53 @@ test("MEMENTO_SCALES compute day, week, month, year, and life snapshots", () => 
 
   const futureBirth = getLiveLifePct(
     sample,
-    { birthYear: 2050, lifeExpectancy: 80 },
+    { birthDate: "2050-01-01", birthYear: 2050, lifeExpectancy: 80 },
     yearSnapshot,
   );
   assert.equal(futureBirth, 0);
+});
+
+test("getLifeSnapshot computes exact age, calendar months, weeks, and days from birthday", () => {
+  const dec27 = new Date(2026, 11, 27, 17, 19, 0, 0);
+
+  // Born Dec 30, 1996 -> still 29 on Dec 27, 2026 (3 days before 30th birthday)
+  const beforeBirthday = getLifeSnapshot(dec27, {
+    birthDate: "1996-12-30",
+    birthYear: 1996,
+    lifeExpectancy: 80,
+  });
+  assert.equal(beforeBirthday.livedYears, 29);
+  assert.equal(beforeBirthday.remainingYears, 51);
+  assert.equal(beforeBirthday.monthsGone, 359);
+  assert.equal(beforeBirthday.monthsLeft, 601);
+  assert.equal(beforeBirthday.totalDays, 29220);
+  assert.equal(beforeBirthday.daysGone, 10954);
+  assert.equal(beforeBirthday.daysLeft, 18266);
+  assert.equal(beforeBirthday.weeksGone, 1564);
+  assert.equal(Math.round(beforeBirthday.progressPct), 37);
+
+  // Born Dec 27, 1996 -> turns 30 today on Dec 27, 2026
+  const onBirthday = getLifeSnapshot(dec27, {
+    birthDate: "1996-12-27",
+    birthYear: 1996,
+    lifeExpectancy: 80,
+  });
+  assert.equal(onBirthday.livedYears, 30);
+  assert.equal(onBirthday.remainingYears, 50);
+  assert.equal(onBirthday.monthsGone, 360);
+  assert.equal(onBirthday.monthsLeft, 600);
+  assert.equal(onBirthday.daysGone, 10957);
+  assert.equal(onBirthday.daysLeft, 18263);
+  assert.equal(onBirthday.weeksGone, 1565);
+
+  // Born Feb 29, 1996 with expectancy 79 -> death target safely clamps to 2075-02-28
+  const leapBirth = getLifeSnapshot(new Date(2026, 2, 1, 0, 0, 0, 0), {
+    birthDate: "1996-02-29",
+    birthYear: 1996,
+    lifeExpectancy: 79,
+  });
+  assert.equal(leapBirth.livedYears, 30);
+  assert.equal(leapBirth.monthsGone, 360);
 });
 
 test("generateOmenSequence bounds intermediate steps and settles back to live time", () => {
@@ -337,7 +395,7 @@ test("initMementoView renders radial arc SVGs, progressbar attributes, and inter
     "mementoMenuBtn",
     "mementoMenuSheet",
     "closeMementoMenuSheet",
-    "moriBirthYearInput",
+    "moriBirthDateInput",
     "moriExpectancyInput",
     "moriBackHomeBtn",
   ]);
@@ -435,7 +493,7 @@ test("initMementoView renders radial arc SVGs, progressbar attributes, and inter
     assert.equal(getPct(monthCard), "10%");
     assert.equal(getPct(lifeCard), "10%");
     assert.equal(getElapsedText(dayCard), `${(2922).toLocaleString()} days gone`);
-    assert.equal(getLeftText(dayCard), `${(26297).toLocaleString()} days left`);
+    assert.equal(getLeftText(dayCard), `${(26298).toLocaleString()} days left`);
     assert.equal(getElapsedText(weekCard), `${(417).toLocaleString()} weeks gone`);
     assert.equal(getLeftText(weekCard), `${(3757).toLocaleString()} weeks left`);
     assert.equal(getElapsedText(monthCard), `${(96).toLocaleString()} months gone`);
@@ -475,6 +533,13 @@ test("initMementoView renders radial arc SVGs, progressbar attributes, and inter
       assert.equal(btn.classList.contains("is-active"), false);
     }
     assert.equal(getPct(lifeCard), initialLifePct);
+
+    // 6. Changing #moriBirthDateInput persists exact birthday and re-renders Life metrics
+    const birthInput = fakeDoc.getElementById("moriBirthDateInput");
+    assert.equal(birthInput.value, "1996-01-01");
+    birthInput.value = "2006-06-15";
+    birthInput.listeners.get("change")();
+    assert.equal(getElapsedText(lifeCard), "20 years gone");
 
     activateMementoView();
     deactivateMementoView();

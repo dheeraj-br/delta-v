@@ -12,7 +12,6 @@ import { $, pad2, prefersReducedMotion } from "./utils.js";
 
 const MS_PER_MINUTE = 60_000;
 const MS_PER_DAY = 86_400_000;
-const DAYS_PER_YEAR = 365.2425;
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const ARC_VIEWBOX = "0 0 120 100";
@@ -132,31 +131,18 @@ function buildScaleState({
   };
 }
 
-/** Compute cumulative lifetime days, weeks, and months for a given life expectancy. */
-function getLifetimeTotals(config) {
-  const totalDays = Math.round(config.lifeExpectancy * DAYS_PER_YEAR);
-  return {
-    day: totalDays,
-    week: Math.round(totalDays / 7),
-    month: config.lifeExpectancy * 12,
-  };
-}
-
-/** Build lifetime-scale metrics for the Day, Week, or Month card during preset simulation. */
+/** Build lifetime-scale metrics for the Day, Week, or Month card during Now or percentage preset simulation. */
 function buildLifetimeScaleState({
   title,
   progressPct,
-  totalUnits,
+  gone,
+  left,
   unitSingular,
   unitPlural = `${unitSingular}s`,
 }) {
-  const clampedPct = clamp(progressPct, 0, 100);
-  const gone = Math.round((clampedPct / 100) * totalUnits);
-  const left = Math.max(0, totalUnits - gone);
-
   return buildScaleState({
     title,
-    progressPct: clampedPct,
+    progressPct: clamp(progressPct, 0, 100),
     elapsedParts: [
       { num: gone.toLocaleString() },
       ` ${pluralize(gone, unitSingular, unitPlural)} gone`,
@@ -167,6 +153,22 @@ function buildLifetimeScaleState({
     ],
     periodText: "Lifetime",
   });
+}
+
+/** Resolve exact gone/left counts for a lifetime scale unit in Now or preset mode. */
+function resolveLifetimeUnitCounts(lifetimeContext, unitKey, totalUnits) {
+  if (lifetimeContext.mode === "now") {
+    const snap = lifetimeContext.lifeSnapshot;
+    const map = {
+      day: { gone: snap.daysGone, left: snap.daysLeft, pct: snap.progressPct },
+      week: { gone: snap.weeksGone, left: snap.weeksLeft, pct: snap.progressPct },
+      month: { gone: snap.monthsGone, left: snap.monthsLeft, pct: snap.progressPct },
+    };
+    return map[unitKey];
+  }
+  const pct = clamp(lifetimeContext.pct, 0, 100);
+  const gone = Math.round((pct / 100) * totalUnits);
+  return { gone, left: Math.max(0, totalUnits - gone), pct };
 }
 
 /** Return the number of calendar days in a given zero-based month. */
@@ -199,18 +201,161 @@ export function getYearSnapshot(now) {
   };
 }
 
-/** Compute clamped fractional years lived for the given date and config. */
-function getExactLivedYears(now, config, yearSnapshot = getYearSnapshot(now)) {
-  const rawYears = now.getFullYear() - config.birthYear;
-  return rawYears < 0
-    ? 0
-    : clamp(rawYears + yearSnapshot.fraction, 0, config.lifeExpectancy);
+/** Parse a strict `YYYY-MM-DD` calendar date string within `MEMENTO_BOUNDS.birthDate`. */
+export function parseBirthDateInput(raw) {
+  const trimmed = String(raw ?? "").trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (
+    year < MEMENTO_BOUNDS.birthYear.min ||
+    year > MEMENTO_BOUNDS.birthYear.max ||
+    month < 1 ||
+    month > 12
+  ) {
+    return null;
+  }
+  const maxDay = getDaysInMonth(year, month - 1);
+  if (day < 1 || day > maxDay) return null;
+  return {
+    dateStr: trimmed,
+    year,
+    monthIndex: month - 1,
+    day,
+  };
+}
+
+/** Build a local midnight Date for `(year, monthIndex, day)`, clamping Feb 29 on non-leap years. */
+function buildCalendarDate(year, monthIndex, day) {
+  const clampedDay = Math.min(day, getDaysInMonth(year, monthIndex));
+  return new Date(year, monthIndex, clampedDay, 0, 0, 0, 0);
+}
+
+/** Resolve `(year, monthIndex, day)` from `config.birthDate` with fallback to `config.birthYear`. */
+function resolveBirthParts(config) {
+  const parsed = parseBirthDateInput(config?.birthDate);
+  if (parsed) return parsed;
+  const fallbackYear = clamp(
+    Math.round(Number(config?.birthYear) || 1996),
+    MEMENTO_BOUNDS.birthYear.min,
+    MEMENTO_BOUNDS.birthYear.max,
+  );
+  return {
+    dateStr: `${String(fallbackYear).padStart(4, "0")}-01-01`,
+    year: fallbackYear,
+    monthIndex: 0,
+    day: 1,
+  };
+}
+
+/**
+ * Compute exact chronological age, lifespan totals, and live elapsed/remaining
+ * years, months, weeks, and days from `config.birthDate` to `now`.
+ */
+export function getLifeSnapshot(now, config) {
+  const birth = resolveBirthParts(config);
+  const expectancy = config.lifeExpectancy;
+  const birthStart = buildCalendarDate(birth.year, birth.monthIndex, birth.day);
+  const deathEnd = buildCalendarDate(
+    birth.year + expectancy,
+    birth.monthIndex,
+    birth.day,
+  );
+
+  const totalLifeMs = getDstSafeElapsedMs(birthStart, deathEnd);
+  const totalDays = Math.max(1, Math.round(totalLifeMs / MS_PER_DAY));
+  const totalWeeks = Math.round(totalDays / 7);
+  const totalMonths = expectancy * 12;
+
+  if (now < birthStart) {
+    return {
+      totalDays,
+      totalWeeks,
+      totalMonths,
+      livedYears: 0,
+      remainingYears: expectancy,
+      daysGone: 0,
+      daysLeft: totalDays,
+      weeksGone: 0,
+      weeksLeft: totalWeeks,
+      monthsGone: 0,
+      monthsLeft: totalMonths,
+      progressPct: 0,
+    };
+  }
+
+  if (now >= deathEnd) {
+    return {
+      totalDays,
+      totalWeeks,
+      totalMonths,
+      livedYears: expectancy,
+      remainingYears: 0,
+      daysGone: totalDays,
+      daysLeft: 0,
+      weeksGone: totalWeeks,
+      weeksLeft: 0,
+      monthsGone: totalMonths,
+      monthsLeft: 0,
+      progressPct: 100,
+    };
+  }
+
+  const elapsedLifeMs = getDstSafeElapsedMs(birthStart, now);
+  const progressPct = clamp((elapsedLifeMs / totalLifeMs) * 100, 0, 100);
+
+  let livedYears = now.getFullYear() - birth.year;
+  const thisYearBirthday = buildCalendarDate(
+    now.getFullYear(),
+    birth.monthIndex,
+    birth.day,
+  );
+  if (now < thisYearBirthday) {
+    livedYears -= 1;
+  }
+  livedYears = clamp(livedYears, 0, expectancy);
+  const remainingYears = Math.max(0, expectancy - livedYears);
+
+  const daysGone = clamp(Math.floor(elapsedLifeMs / MS_PER_DAY), 0, totalDays);
+  const daysLeft = Math.max(0, totalDays - daysGone);
+
+  const weeksGone = clamp(Math.floor(daysGone / 7), 0, totalWeeks);
+  const weeksLeft = Math.max(0, totalWeeks - weeksGone);
+
+  let monthsGone =
+    (now.getFullYear() - birth.year) * 12 +
+    (now.getMonth() - birth.monthIndex);
+  const currentMonthAnniversaryDay = Math.min(
+    birth.day,
+    getDaysInMonth(now.getFullYear(), now.getMonth()),
+  );
+  if (now.getDate() < currentMonthAnniversaryDay) {
+    monthsGone -= 1;
+  }
+  monthsGone = clamp(monthsGone, 0, totalMonths);
+  const monthsLeft = Math.max(0, totalMonths - monthsGone);
+
+  return {
+    totalDays,
+    totalWeeks,
+    totalMonths,
+    livedYears,
+    remainingYears,
+    daysGone,
+    daysLeft,
+    weeksGone,
+    weeksLeft,
+    monthsGone,
+    monthsLeft,
+    progressPct,
+  };
 }
 
 /** Compute live percentage of life expectancy elapsed for the given date and config. */
-export function getLiveLifePct(now, config, yearSnapshot = getYearSnapshot(now)) {
-  const exactLivedYears = getExactLivedYears(now, config, yearSnapshot);
-  return clamp((exactLivedYears / config.lifeExpectancy) * 100, 0, 100);
+export function getLiveLifePct(now, config) {
+  return getLifeSnapshot(now, config).progressPct;
 }
 
 /** Return the time-of-day label for a 24-hour clock hour. */
@@ -298,12 +443,18 @@ export function generateOmenSequence(startPct) {
 export const MEMENTO_SCALES = Object.freeze([
   {
     id: "day",
-    compute(now, config, _yearSnapshot, _lifeOverridePct = null, lifetimeModePct = null) {
-      if (lifetimeModePct !== null) {
+    compute(now, config, _yearSnapshot, _lifeOverridePct = null, lifetimeContext = null) {
+      if (lifetimeContext) {
+        const { gone, left, pct } = resolveLifetimeUnitCounts(
+          lifetimeContext,
+          "day",
+          lifetimeContext.lifeSnapshot.totalDays,
+        );
         return buildLifetimeScaleState({
           title: "day",
-          progressPct: lifetimeModePct,
-          totalUnits: getLifetimeTotals(config).day,
+          progressPct: pct,
+          gone,
+          left,
           unitSingular: "day",
         });
       }
@@ -336,12 +487,18 @@ export const MEMENTO_SCALES = Object.freeze([
   },
   {
     id: "week",
-    compute(now, config, _yearSnapshot, _lifeOverridePct = null, lifetimeModePct = null) {
-      if (lifetimeModePct !== null) {
+    compute(now, config, _yearSnapshot, _lifeOverridePct = null, lifetimeContext = null) {
+      if (lifetimeContext) {
+        const { gone, left, pct } = resolveLifetimeUnitCounts(
+          lifetimeContext,
+          "week",
+          lifetimeContext.lifeSnapshot.totalWeeks,
+        );
         return buildLifetimeScaleState({
           title: "week",
-          progressPct: lifetimeModePct,
-          totalUnits: getLifetimeTotals(config).week,
+          progressPct: pct,
+          gone,
+          left,
           unitSingular: "week",
         });
       }
@@ -362,12 +519,18 @@ export const MEMENTO_SCALES = Object.freeze([
   },
   {
     id: "month",
-    compute(now, config, _yearSnapshot, _lifeOverridePct = null, lifetimeModePct = null) {
-      if (lifetimeModePct !== null) {
+    compute(now, config, _yearSnapshot, _lifeOverridePct = null, lifetimeContext = null) {
+      if (lifetimeContext) {
+        const { gone, left, pct } = resolveLifetimeUnitCounts(
+          lifetimeContext,
+          "month",
+          lifetimeContext.lifeSnapshot.totalMonths,
+        );
         return buildLifetimeScaleState({
           title: "month",
-          progressPct: lifetimeModePct,
-          totalUnits: getLifetimeTotals(config).month,
+          progressPct: pct,
+          gone,
+          left,
           unitSingular: "month",
         });
       }
@@ -393,7 +556,7 @@ export const MEMENTO_SCALES = Object.freeze([
   },
   {
     id: "year",
-    compute(now, _config, yearSnapshot) {
+    compute(now) {
       const year = now.getFullYear();
       const monthIndex = now.getMonth();
       const daysInMonth = getDaysInMonth(year, monthIndex);
@@ -404,8 +567,8 @@ export const MEMENTO_SCALES = Object.freeze([
       const elapsedMonths = monthIndex + monthFraction;
       const progressPct = clamp((elapsedMonths / 12) * 100, 0, 100);
 
-      const remMonths = Math.floor(yearSnapshot.daysLeft / 30);
-      const remDays = yearSnapshot.daysLeft % 30;
+      const remMonths = 11 - monthIndex;
+      const remDays = Math.max(0, daysInMonth - now.getDate());
       const elapsedParts = [
         { num: monthIndex },
         ` ${pluralize(monthIndex, "month")} gone`,
@@ -428,24 +591,22 @@ export const MEMENTO_SCALES = Object.freeze([
   },
   {
     id: "life",
-    compute(now, config, yearSnapshot, lifeOverridePct = null) {
+    compute(now, config, _yearSnapshot, lifeOverridePct = null, lifetimeContext = null) {
       const isPreset = lifeOverridePct !== null;
-      const rawYears = now.getFullYear() - config.birthYear;
-      const exactLivedYears = isPreset
+      const lifeSnapshot =
+        lifetimeContext?.lifeSnapshot ?? getLifeSnapshot(now, config);
+
+      const livedYears = isPreset
         ? clamp(
-            (lifeOverridePct / 100) * config.lifeExpectancy,
+            Math.floor((lifeOverridePct / 100) * config.lifeExpectancy),
             0,
             config.lifeExpectancy,
           )
-        : getExactLivedYears(now, config, yearSnapshot);
-
-      const livedYears = isPreset
-        ? clamp(Math.floor(exactLivedYears), 0, config.lifeExpectancy)
-        : clamp(rawYears, 0, config.lifeExpectancy);
+        : lifeSnapshot.livedYears;
 
       const progressPct = isPreset
         ? clamp(lifeOverridePct, 0, 100)
-        : clamp((exactLivedYears / config.lifeExpectancy) * 100, 0, 100);
+        : lifeSnapshot.progressPct;
 
       const totalDecades = Math.ceil(config.lifeExpectancy / 10);
       const decadeNumber = Math.min(
@@ -859,17 +1020,17 @@ function applyStageProgress(stageEl, pct) {
   stageEl.style.setProperty("--arc-offset", offset.toFixed(3));
 }
 
-/** Resolve the active lifetime percentage used for Day/Week/Month simulation, or null for live calendar metrics. */
-function getActiveLifetimeModePct(now, config, yearSnapshot) {
+/** Resolve the active lifetime context used for Day/Week/Month simulation, or null for live calendar metrics. */
+function getActiveLifetimeContext(lifeSnapshot) {
   if (activePresetId === "now") {
-    return getLiveLifePct(now, config, yearSnapshot);
+    return { mode: "now", lifeSnapshot };
   }
   if (
     activePresetId !== null &&
     activePresetId !== "death" &&
     lifeOverridePct !== null
   ) {
-    return lifeOverridePct;
+    return { mode: "preset", pct: lifeOverridePct, lifeSnapshot };
   }
   return null;
 }
@@ -879,7 +1040,9 @@ function renderAll(now, { animate = false, includeIds = null } = {}) {
   if (!mountedCards) return;
   const config = getMementoConfig();
   const yearSnapshot = getYearSnapshot(now);
-  const lifetimeModePct = getActiveLifetimeModePct(now, config, yearSnapshot);
+  const lifeSnapshot = getLifeSnapshot(now, config);
+  const lifetimeContext = getActiveLifetimeContext(lifeSnapshot);
+  const lifeComputeContext = lifetimeContext ?? { mode: "live", lifeSnapshot };
   const pendingProgress = [];
 
   for (const card of mountedCards) {
@@ -890,7 +1053,7 @@ function renderAll(now, { animate = false, includeIds = null } = {}) {
       config,
       yearSnapshot,
       lifeOverridePct,
-      lifetimeModePct,
+      card.scale.id === "life" ? lifeComputeContext : lifetimeContext,
     );
 
     card.titleEl.textContent = state.title;
@@ -953,31 +1116,30 @@ function scheduleNextMinuteTick() {
 
 /** Populate life parameter inputs in `#mementoMenuSheet` from the persisted config. */
 function syncSettingsInputs() {
-  const birthYearInput = $("moriBirthYearInput");
+  const birthDateInput = $("moriBirthDateInput");
   const expectancyInput = $("moriExpectancyInput");
   const config = getMementoConfig();
-  if (birthYearInput) birthYearInput.value = String(config.birthYear);
+  if (birthDateInput) {
+    birthDateInput.value = resolveBirthParts(config).dateStr;
+  }
   if (expectancyInput) expectancyInput.value = String(config.lifeExpectancy);
 }
 
 /** Wire `#mementoMenuSheet` parameter auto-save (ignoring partial mid-typing values) and back link. */
 function bindSettingsMenu({ onBackHome }) {
   const menuBtn = $("mementoMenuBtn");
-  const birthYearInput = $("moriBirthYearInput");
+  const birthDateInput = $("moriBirthDateInput");
   const expectancyInput = $("moriExpectancyInput");
   const backHomeBtn = $("moriBackHomeBtn");
-  if (!menuBtn || !birthYearInput || !expectancyInput || !backHomeBtn) return;
+  if (!menuBtn || !birthDateInput || !expectancyInput || !backHomeBtn) return;
 
   const applyInputs = () => {
     const current = getMementoConfig();
     const updates = {};
 
-    const parsedBirth = parseBoundedIntInput(
-      birthYearInput.value,
-      MEMENTO_BOUNDS.birthYear,
-    );
-    if (parsedBirth !== null && parsedBirth !== current.birthYear) {
-      updates.birthYear = parsedBirth;
+    const parsedBirth = parseBirthDateInput(birthDateInput.value);
+    if (parsedBirth && parsedBirth.dateStr !== current.birthDate) {
+      updates.birthDate = parsedBirth.dateStr;
     }
 
     const parsedExpectancy = parseBoundedIntInput(
@@ -1013,7 +1175,8 @@ function bindSettingsMenu({ onBackHome }) {
   });
 
   bindTrayClose("mementoMenuSheet", "closeMementoMenuSheet");
-  birthYearInput.addEventListener("input", applyInputs);
+  birthDateInput.addEventListener("input", applyInputs);
+  birthDateInput.addEventListener("change", applyInputs);
   expectancyInput.addEventListener("input", applyInputs);
 
   backHomeBtn.addEventListener("click", () => {

@@ -393,33 +393,59 @@ test("mementoConfig normalizes, validates, rolls back on write error, and round-
     }),
   });
   assert.deepEqual(getMementoConfig(), {
+    birthDate: "1900-01-01",
     birthYear: 1900,
     lifeExpectancy: 120,
   });
 
+  // Valid birthDate sets birthYear automatically; invalid leap day rolls back to birthYear-01-01.
+  resetStore({
+    [MEMENTO_CONFIG_STORAGE_KEY]: JSON.stringify({
+      birthDate: "1994-07-19",
+      lifeExpectancy: 85,
+    }),
+  });
+  assert.deepEqual(getMementoConfig(), {
+    birthDate: "1994-07-19",
+    birthYear: 1994,
+    lifeExpectancy: 85,
+  });
+
   const nextStorage = resetStore();
   assert.equal(updateMementoConfig({ birthYear: 1800 }).ok, false);
+  assert.equal(updateMementoConfig({ birthDate: "1997-02-29" }).ok, false);
+  assert.equal(updateMementoConfig({ birthDate: "1899-12-31" }).ok, false);
   assert.equal(updateMementoConfig({ lifeExpectancy: 9 }).ok, false);
   assert.equal(updateMementoConfig({ birthYear: 1992.5 }).ok, false);
   assert.deepEqual(getMementoConfig(), MEMENTO_DEFAULTS);
 
   assert.equal(updateMementoConfig({ birthYear: 1992 }).ok, true);
   assert.deepEqual(getMementoConfig(), {
+    birthDate: "1992-01-01",
     birthYear: 1992,
+    lifeExpectancy: 80,
+  });
+
+  assert.equal(updateMementoConfig({ birthDate: "1996-02-29" }).ok, true);
+  assert.deepEqual(getMementoConfig(), {
+    birthDate: "1996-02-29",
+    birthYear: 1996,
     lifeExpectancy: 80,
   });
 
   nextStorage.setFailKey(MEMENTO_CONFIG_STORAGE_KEY);
   assert.equal(updateMementoConfig({ lifeExpectancy: 90 }).ok, false);
   assert.deepEqual(getMementoConfig(), {
-    birthYear: 1992,
+    birthDate: "1996-02-29",
+    birthYear: 1996,
     lifeExpectancy: 80,
   });
   nextStorage.setFailKey(null);
 
   const backup = exportState();
   assert.deepEqual(backup.mementoConfig, {
-    birthYear: 1992,
+    birthDate: "1996-02-29",
+    birthYear: 1996,
     lifeExpectancy: 80,
   });
 
@@ -427,7 +453,8 @@ test("mementoConfig normalizes, validates, rolls back on write error, and round-
   const { mementoConfig: _omitted, ...legacyBackup } = backup;
   assert.equal(importState(legacyBackup).ok, true);
   assert.deepEqual(getMementoConfig(), {
-    birthYear: 1992,
+    birthDate: "1996-02-29",
+    birthYear: 1996,
     lifeExpectancy: 80,
   });
 
@@ -435,7 +462,8 @@ test("mementoConfig normalizes, validates, rolls back on write error, and round-
   assert.deepEqual(getMementoConfig(), MEMENTO_DEFAULTS);
   assert.equal(importState(backup).ok, true);
   assert.deepEqual(getMementoConfig(), {
-    birthYear: 1992,
+    birthDate: "1996-02-29",
+    birthYear: 1996,
     lifeExpectancy: 80,
   });
 });
