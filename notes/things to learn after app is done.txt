@@ -1,0 +1,5 @@
+things to learn after app is done
+
+1). how to make a pwa, all steps and explanation of making a pwa. what each script and code block does
+2). how to reload a pwa automatically after pushing to github. how does this mechanism work
+3). what is happening behind the scenes when a pwa reloads automatically after pushing to github. code block explanation
