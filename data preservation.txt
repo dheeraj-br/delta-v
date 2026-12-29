@@ -1,0 +1,25 @@
+Here is a clean, save-ready reference list of all the concepts, techniques, and practices discussed, organized so you can copy it directly into your notes.
+
+Core Concepts & Mental Models
+
+• Data Provenance & Lineage: Tracking the exact origin and history of every piece of data back to its untouched raw source file.
+• Immutable Ground-Truth Ledger: Treating the original input as a permanent, read-only record that is never modified or deleted—only indexed and referenced.
+• Defensive Systems Thinking / Zero-Trust Engineering: Designing workflows under the assumption that tools (especially probabilistic AI) will eventually drop edge cases or alter text, so verification is built into every step.
+• Separation of Deterministic vs. Probabilistic Work: Using strict, rule-based code for clerical tasks (splitting, counting, preserving exact text) and reserving AI strictly for semantic tasks (finding connections across topics).
+• Bottom-Up & First-Principles Thinking: Securing the integrity of the smallest atomic units (sections or lines) first before building higher-level summaries, groupings, or interfaces on top.
+• Empirical / Falsifiable Thinking (Praxis): Demanding a concrete, testable proof (diff check) rather than trusting that an output "looks right" at a glance.
+• Information Theory (Signal Preservation): Ensuring transformations organize data without injecting noise, distortion, or unintended rewording.
+• Double-Entry Bookkeeping Principle: Requiring every output record to balance cleanly against an indexed input source so nothing disappears silently.
+
+Practical Techniques & Practices
+
+• Immutable Identifier Tagging (Barcoding): Assigning permanent, sequential IDs (S1-SEC-01, S2-004) to raw chunks before any grouping or analysis occurs.
+• Bates Numbering: Stamping every individual piece of raw reference material with a unique identifier prior to cross-referencing (standard in legal discovery and archival research).
+• Round-Trip Reconstruction (Lossless ETL Verification): Converting structured data (JSON) back into its original format (Markdown/Text) solely to prove zero data was lost or altered during extraction.
+• Automated Side-by-Side Diff Checking: Running a character-by-character comparison (diff) between the raw source file and the reconstructed output to isolate and audit every single change.
+• Two-Pass Processing (Index First, Link Second): Having AI output only matching IDs and verbatim quotes in separate passes rather than asking it to merge and rewrite text in one step.
+• Zone / Schema Boundary Detection: Auditing input files for structural shifts (like numbering resets or heading inversions) and isolating each structural pattern into its own parsing rule.
+• Quarantining vs. Deleting Noise: Separating non-target text (prompts, filler, transitions) into an auditable bucket rather than blindly discarding it before verification.
+If you want to save this alongside your existing notes, let me know if you'd like me to:
+• Format this list as a JSON card matching your adhd.md and reality.txt schema
+• Move on to building the cross-linker or card-reader website using your verified JSON files
