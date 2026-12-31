@@ -386,8 +386,11 @@ export function buildMonthlySvgMarkup(
 ) {
   const safeW = Math.max(compact ? 140 : 260, Math.round(width));
   const safeH = Math.max(compact ? 72 : 180, Math.round(height));
+  const isFullWidthCompact = compact && safeW >= 260;
   const pad = compact
-    ? { top: 8, right: 8, bottom: 18, left: 8 }
+    ? isFullWidthCompact
+      ? { top: 10, right: 12, bottom: 22, left: 12 }
+      : { top: 8, right: 8, bottom: 18, left: 8 }
     : { top: 16, right: 14, bottom: 26, left: 14 };
   const plotW = Math.max(1, safeW - pad.left - pad.right);
   const plotH = Math.max(1, safeH - pad.top - pad.bottom);
@@ -398,10 +401,12 @@ export function buildMonthlySvgMarkup(
   const avgPlanY = pad.top + plotH - (avgPlanned / maxVal) * plotH;
   const step = plotW / n;
   const barW = compact
-    ? Math.max(2.5, Math.min(8, step * 0.72))
+    ? isFullWidthCompact
+      ? Math.max(3.5, Math.min(14, step * 0.76))
+      : Math.max(2.5, Math.min(8, step * 0.72))
     : Math.max(4, Math.min(18, step * 0.78));
-  const minBarH = compact ? 2 : 3;
-  const barRx = compact ? 1.2 : 2;
+  const minBarH = compact && !isFullWidthCompact ? 2 : 3;
+  const barRx = compact && !isFullWidthCompact ? 1.2 : 2;
 
   const gridSvg = [0, 0.5, 1]
     .map((t) => {
@@ -439,12 +444,13 @@ export function buildMonthlySvgMarkup(
         height="${h}"
         rx="${barRx}"
       />`;
-      const showCompactTick =
-        item.dayNum === todayDay ||
-        ((item.dayNum === 1 || item.dayNum === n) &&
-          Math.abs(item.dayNum - todayDay) > 2);
-      if (showCompactTick) {
-        labelsSvg += `<text class="stats-svg-label${item.isToday ? " is-today" : ""}" x="${x}" y="${safeH - 4}" text-anchor="middle">${item.dayNum}</text>`;
+      const showTick = isFullWidthCompact
+        ? shouldShowMonthlyLabel(item.dayNum, idx, todayDay, safeW)
+        : item.dayNum === todayDay ||
+          ((item.dayNum === 1 || item.dayNum === n) &&
+            Math.abs(item.dayNum - todayDay) > 2);
+      if (showTick) {
+        labelsSvg += `<text class="stats-svg-label${item.isToday ? " is-today" : ""}" x="${x}" y="${safeH - (isFullWidthCompact ? 5 : 4)}" text-anchor="middle">${item.dayNum}</text>`;
       }
       return;
     }

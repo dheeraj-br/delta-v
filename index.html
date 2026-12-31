@@ -100,8 +100,8 @@
         </div>
 
         <div class="home-tiles-grid" id="homeTilesGrid">
-          <div class="home-tile" data-menu-id="todo">
-            <div class="home-tile-btn home-widget" role="button" tabindex="0" id="menuTodoBtn" aria-label="To-do list">
+          <div class="home-tile home-tile-wide" data-menu-id="todo">
+            <div class="home-tile-btn home-widget is-wide" role="button" tabindex="0" id="menuTodoBtn" aria-label="To-do list">
               <div class="home-widget-head">
                 <span class="home-widget-title-wrap">
                   <span class="home-tile-icon is-mini" aria-hidden="true">
@@ -124,8 +124,8 @@
             </button>
           </div>
 
-          <div class="home-tile" data-menu-id="workspaces">
-            <div class="home-tile-btn home-widget" role="button" tabindex="0" id="menuWorkspacesBtn" aria-label="Workspaces">
+          <div class="home-tile home-tile-wide" data-menu-id="workspaces">
+            <div class="home-tile-btn home-widget is-wide" role="button" tabindex="0" id="menuWorkspacesBtn" aria-label="Workspaces">
               <div class="home-widget-head">
                 <span class="home-widget-title-wrap">
                   <span class="home-tile-icon is-mini" aria-hidden="true">
@@ -200,8 +200,8 @@
             </button>
           </div>
 
-          <div class="home-tile" data-menu-id="countdowns">
-            <div class="home-tile-btn home-widget" role="button" tabindex="0" id="menuCountdownsBtn" aria-label="Countdowns">
+          <div class="home-tile home-tile-wide" data-menu-id="countdowns">
+            <div class="home-tile-btn home-widget is-wide" role="button" tabindex="0" id="menuCountdownsBtn" aria-label="Countdowns">
               <div class="home-widget-head">
                 <span class="home-widget-title-wrap">
                   <span class="home-tile-icon is-mini" aria-hidden="true">
@@ -225,8 +225,8 @@
             </button>
           </div>
 
-          <div class="home-tile" data-menu-id="stats">
-            <div class="home-tile-btn home-widget" role="button" tabindex="0" id="menuStatsBtn" aria-label="Todo list stats">
+          <div class="home-tile home-tile-wide" data-menu-id="stats">
+            <div class="home-tile-btn home-widget is-wide" role="button" tabindex="0" id="menuStatsBtn" aria-label="Todo list stats">
               <div class="home-widget-head">
                 <span class="home-widget-title-wrap">
                   <span class="home-tile-icon is-mini" aria-hidden="true">
@@ -236,7 +236,19 @@
                   </span>
                   <span class="home-tile-label">Todo list stats</span>
                 </span>
-                <span class="home-widget-tag" id="homeStatsMonthTag"></span>
+                <div class="home-stats-head-meta">
+                  <div class="stats-legend-pill home-stats-legend" id="homeStatsLegend">
+                    <span class="stats-legend-item">
+                      <span class="stats-legend-line is-done" aria-hidden="true"></span>
+                      <span id="homeStatsDoneLegend">done 0.0</span>
+                    </span>
+                    <span class="stats-legend-item">
+                      <span class="stats-legend-line is-plan" aria-hidden="true"></span>
+                      <span id="homeStatsPlanLegend">plan 0.0</span>
+                    </span>
+                  </div>
+                  <span class="home-widget-tag" id="homeStatsMonthTag"></span>
+                </div>
               </div>
               <div class="home-widget-body" id="homeStatsWidget">
                 <svg class="home-stats-svg" id="homeStatsSvg" aria-hidden="true"></svg>
@@ -251,8 +263,8 @@
             </button>
           </div>
 
-          <div class="home-tile" data-menu-id="memento">
-            <div class="home-tile-btn home-widget" role="button" tabindex="0" id="menuMementoBtn" aria-label="Memento mori">
+          <div class="home-tile home-tile-wide" data-menu-id="memento">
+            <div class="home-tile-btn home-widget is-wide" role="button" tabindex="0" id="menuMementoBtn" aria-label="Memento mori">
               <div class="home-widget-head">
                 <span class="home-widget-title-wrap">
                   <span class="home-tile-icon is-mini" aria-hidden="true">

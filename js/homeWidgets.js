@@ -8,7 +8,11 @@ import {
   HOME_WIDGET_SLIDES_STORAGE_KEY,
   TASK_STATUS_META,
 } from "./constants.js";
-import { computeCountdownParts, STATE_META } from "./countdowns.js";
+import {
+  computeCountdownParts,
+  formatCountdownDateTime,
+  STATE_META,
+} from "./countdowns.js";
 import { isoDate, renderWeekGridHTML } from "./habits.js";
 import {
   buildMementoArcSVGHTML,
@@ -35,6 +39,7 @@ const MAX_VISIBLE_DOTS = 7;
 let initialized = false;
 let homeTickerId = null;
 let renderedDayKey = null;
+let renderedMinuteKey = null;
 let resizeObserver = null;
 const restoringPagers = new WeakSet();
 
@@ -278,7 +283,7 @@ export function buildHomeRoutinesWidgetHTML(
   return buildHorizontalPagerHTML("routines", slides, "No routines yet");
 }
 
-/** Build HTML for the Countdowns vertical-scroll widget (title, badge, Days & Hours). */
+/** Build HTML for the Countdowns horizontal-scroll widget (title, badge, date/time, full D/H/M/S). */
 export function buildHomeCountdownsWidgetHTML(
   countdowns = getCountdowns(),
   nowMs = Date.now(),
@@ -287,15 +292,19 @@ export function buildHomeCountdownsWidgetHTML(
     .map((cd) => {
       const parts = computeCountdownParts(cd?.targetAt, nowMs);
       if (!parts) return null;
+      const dateText = formatCountdownDateTime(cd.targetAt);
       const stateClass = STATE_META[parts.state].className;
       return {
         key: cd.id,
         html: `<div class="home-cd-slide" data-cd-id="${esc(cd.id)}">
-          <span class="countdown-status-pill home-cd-pill ${stateClass}">
-            <span class="countdown-live-dot" aria-hidden="true"></span>
-            <span class="countdown-status-label">${esc(parts.statusLabel)}</span>
-          </span>
-          <h3 class="home-cd-title" title="${esc(cd.title)}">${esc(cd.title)}</h3>
+          <div class="home-cd-meta-row">
+            <span class="countdown-status-pill home-cd-pill ${stateClass}">
+              <span class="countdown-live-dot" aria-hidden="true"></span>
+              <span class="countdown-status-label">${esc(parts.statusLabel)}</span>
+            </span>
+            <p class="home-cd-date">${esc(dateText)}</p>
+          </div>
+          <h3 class="home-cd-title">${esc(cd.title)}</h3>
           <div class="countdown-grid home-cd-grid ${stateClass}">
             <div class="countdown-unit">
               <div class="countdown-unit-val is-days">${esc(parts.daysText)}</div>
@@ -304,6 +313,14 @@ export function buildHomeCountdownsWidgetHTML(
             <div class="countdown-unit">
               <div class="countdown-unit-val is-hours">${esc(parts.hoursText)}</div>
               <div class="countdown-unit-label">Hours</div>
+            </div>
+            <div class="countdown-unit">
+              <div class="countdown-unit-val is-minutes">${esc(parts.minutesText)}</div>
+              <div class="countdown-unit-label">Min</div>
+            </div>
+            <div class="countdown-unit">
+              <div class="countdown-unit-val is-seconds">${esc(parts.secondsText)}</div>
+              <div class="countdown-unit-label">Sec</div>
             </div>
           </div>
         </div>`,
@@ -337,13 +354,15 @@ function buildHomeMementoSlideInnerHTML(scale, now, config, yearSnap) {
       <span class="home-mori-title">${esc(state.title)}</span>
       <span class="home-mori-period">${esc(state.periodText)}</span>
     </div>
-    <div class="home-mori-arc-stage" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${state.roundedPct}" aria-label="${esc(`${state.title}: ${state.valueText}`)}">
-      ${arcMarkup}
-      <span class="home-mori-arc-pct" aria-hidden="true">${esc(state.pctText)}</span>
-    </div>
-    <div class="home-mori-metrics">
-      <span class="home-mori-metric is-elapsed">${esc(elapsedText)}</span>
-      <span class="home-mori-metric is-left">${esc(leftText)}</span>
+    <div class="home-mori-main">
+      <div class="home-mori-arc-stage" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${state.roundedPct}" aria-label="${esc(`${state.title}: ${state.valueText}`)}">
+        ${arcMarkup}
+        <span class="home-mori-arc-pct" aria-hidden="true">${esc(state.pctText)}</span>
+      </div>
+      <div class="home-mori-metrics">
+        <span class="home-mori-metric is-elapsed">${esc(elapsedText)}</span>
+        <span class="home-mori-metric is-left">${esc(leftText)}</span>
+      </div>
     </div>
   </div>`;
 }
@@ -479,20 +498,25 @@ function bindPagerEvents(pager) {
   });
 }
 
-/** Render the compact monthly stats SVG into `#homeStatsSvg`. */
+/** Render the monthly stats SVG into `#homeStatsSvg` and sync header averages. */
 export function renderHomeStatsChart(now = new Date()) {
   const svg = $("homeStatsSvg");
   const monthTag = $("homeStatsMonthTag");
+  const doneLegend = $("homeStatsDoneLegend");
+  const planLegend = $("homeStatsPlanLegend");
   if (monthTag) {
     monthTag.textContent = now.toLocaleDateString(undefined, { month: "short" });
   }
-  if (!svg) return;
 
   const mainScope = getMainScope();
   const stats = buildMonthlyStats(mainScope.tasks || [], now, getRoutines());
+  if (doneLegend) doneLegend.textContent = `done ${stats.avgDone.toFixed(1)}`;
+  if (planLegend) planLegend.textContent = `plan ${stats.avgPlanned.toFixed(1)}`;
+  if (!svg) return;
+
   const rect = svg.getBoundingClientRect?.();
-  const width = rect && rect.width > 40 ? rect.width : 184;
-  const height = rect && rect.height > 40 ? rect.height : 124;
+  const width = rect && rect.width > 40 ? rect.width : 380;
+  const height = rect && rect.height > 40 ? rect.height : 156;
 
   const { viewBox, markup } = buildMonthlySvgMarkup(stats, {
     width,
@@ -503,11 +527,12 @@ export function renderHomeStatsChart(now = new Date()) {
   svg.innerHTML = markup;
 }
 
-/** Render all Home widget bodies cleanly and restore saved vertical scroll positions. */
+/** Render all Home widget bodies cleanly and restore saved horizontal scroll positions. */
 export function renderHomeWidgets(now = new Date()) {
   const nowMs = now.getTime();
   const todayKey = toDayStr(nowMs);
   renderedDayKey = todayKey;
+  renderedMinuteKey = `${todayKey}:${now.getHours()}:${now.getMinutes()}`;
 
   const todoEl = $("homeTodoWidget");
   if (todoEl) todoEl.innerHTML = buildHomeTodoWidgetHTML(getMainScope());
@@ -576,6 +601,8 @@ function tickHomeWidgetsInPlace(now = new Date()) {
       const gridEl = slideEl.querySelector(".countdown-grid");
       const daysEl = slideEl.querySelector(".is-days");
       const hoursEl = slideEl.querySelector(".is-hours");
+      const minsEl = slideEl.querySelector(".is-minutes");
+      const secsEl = slideEl.querySelector(".is-seconds");
 
       for (const el of [pillEl, gridEl]) {
         if (!el?.classList) continue;
@@ -586,11 +613,15 @@ function tickHomeWidgetsInPlace(now = new Date()) {
       if (labelEl) labelEl.textContent = parts.statusLabel;
       if (daysEl) daysEl.textContent = parts.daysText;
       if (hoursEl) hoursEl.textContent = parts.hoursText;
+      if (minsEl) minsEl.textContent = parts.minutesText;
+      if (secsEl) secsEl.textContent = parts.secondsText;
     }
   }
 
+  const minuteKey = `${todayKey}:${now.getHours()}:${now.getMinutes()}`;
   const mementoContainer = $("homeMementoWidget");
-  if (mementoContainer) {
+  if (mementoContainer && minuteKey !== renderedMinuteKey) {
+    renderedMinuteKey = minuteKey;
     const config = getMementoConfig();
     const yearSnap = getYearSnapshot(now);
     const scaleMap = new Map(
@@ -621,7 +652,7 @@ function isHomeViewVisible() {
   );
 }
 
-/** Stop the Home widget minute/countdown ticker cleanly. */
+/** Stop the Home widget countdown/minute ticker cleanly. */
 export function stopHomeWidgetTick() {
   if (homeTickerId !== null) {
     clearTimeout(homeTickerId);
@@ -629,18 +660,14 @@ export function stopHomeWidgetTick() {
   }
 }
 
-/** Schedule the next Home widget live refresh (1s near countdown transitions, else minute-aligned). */
+/** Schedule the next Home widget live refresh (1s when countdowns are present, else minute-aligned). */
 export function scheduleHomeWidgetTick() {
   stopHomeWidgetTick();
   if (typeof setTimeout !== "function" || !isHomeViewVisible()) return;
 
   const nowMs = Date.now();
-  const nearTarget = getCountdowns().some((cd) => {
-    const parts = computeCountdownParts(cd?.targetAt, nowMs);
-    return parts && (parts.state === "now" || (parts.days === 0 && parts.hours === 0 && parts.minutes === 0));
-  });
-
-  const delayMs = nearTarget
+  const hasCountdowns = getCountdowns().length > 0;
+  const delayMs = hasCountdowns
     ? 1000
     : Math.max(50, 60000 - (nowMs % 60000) + 25);
 

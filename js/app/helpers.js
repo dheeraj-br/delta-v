@@ -291,16 +291,15 @@ export function renderHomeTileOrder() {
       ) {
         runLen += 1;
       }
-      if (col > 0 && col + runLen * 2 > 6) {
+      if (col > 0 && col + runLen > 3) {
         tile.classList.add("home-tile-row-start");
-        col = 2;
+        col = 1;
         continue;
       }
-      col = (col + 2) % 6;
+      col = (col + 1) % 3;
       continue;
     }
-    if (col + 3 > 6) col = 0;
-    col = (col + 3) % 6;
+    col = 0;
   }
 
   gridEl.append(...ordered);

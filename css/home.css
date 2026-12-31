@@ -1,5 +1,5 @@
 /* ============================================================================
-   Home Tile Launcher & Widget View
+   Home Tile Launcher & Full-Width Widget View
    ============================================================================ */
 
 .home-view {
@@ -47,7 +47,7 @@
 
 .home-tiles-grid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   padding: 14px 12px 28px;
 }
@@ -56,9 +56,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  grid-column: span 3;
-  height: 212px;
-  min-height: 212px;
+  grid-column: 1 / -1;
   background: var(--surface);
   border: 1px solid
     color-mix(in srgb, var(--tile-accent, var(--blue)) 28%, var(--line-sheet));
@@ -108,18 +106,15 @@
 
 .home-tile-wide {
   grid-column: 1 / -1;
-  height: 140px;
-  min-height: 140px;
 }
 
 .home-tile-third {
-  grid-column: span 2;
-  height: auto;
+  grid-column: span 1;
   min-height: 102px;
 }
 
 .home-tile-third.home-tile-row-start {
-  grid-column: 1 / span 2;
+  grid-column: 1 / span 1;
 }
 
 @media (hover: hover) {
@@ -167,15 +162,10 @@
   justify-content: flex-start;
   align-items: stretch;
   text-align: left;
-  padding: 12px;
-  gap: 8px;
+  padding: 12px 14px;
+  gap: 10px;
   cursor: pointer;
   user-select: none;
-}
-
-.home-tile-btn.home-widget.is-wide {
-  padding: 11px 12px;
-  gap: 6px;
 }
 
 .home-tile-btn.home-widget:active {
@@ -236,7 +226,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
   flex-shrink: 0;
   min-height: 22px;
 }
@@ -244,7 +234,7 @@
 .home-widget-title-wrap {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -267,6 +257,19 @@
   flex-shrink: 0;
 }
 
+.home-stats-head-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.home-stats-legend {
+  min-height: 22px;
+  padding: 3px 8px;
+  gap: 8px;
+}
+
 .home-widget-body {
   position: relative;
   flex: 1;
@@ -284,10 +287,10 @@
   font-size: var(--text-sm);
   line-height: 1.35;
   color: var(--muted);
-  padding: 6px;
+  padding: 12px 6px;
 }
 
-/* Horizontal snap pager & bottom dot indicator (leaves vertical swipes for screen scroll) */
+/* Horizontal snap pager & bottom dot indicator */
 .home-widget-pager {
   flex: 1;
   min-height: 0;
@@ -315,14 +318,13 @@
 .home-widget-slide {
   flex: 0 0 100%;
   width: 100%;
-  height: 100%;
+  min-height: 100%;
   scroll-snap-align: start;
   scroll-snap-stop: always;
   display: flex;
   flex-direction: column;
   justify-content: center;
   min-width: 0;
-  overflow: hidden;
 }
 
 .home-widget-dots {
@@ -331,7 +333,7 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  padding-top: 7px;
+  padding-top: 8px;
   flex-shrink: 0;
   pointer-events: none;
 }
@@ -360,14 +362,10 @@
   transform: scale(1.25);
 }
 
-/* 1 & 2. Todo list & Workspaces status pills */
+/* 1 & 2. Todo list & Workspaces 4-column centered status pills */
 .home-status-pills {
-  flex: 1;
-  min-height: 0;
-  height: 100%;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
   width: 100%;
 }
@@ -376,11 +374,12 @@
   --pill-color: var(--status-todo);
   display: flex;
   flex-direction: column;
+  align-items: center;
   justify-content: center;
-  gap: 4px;
+  text-align: center;
+  gap: 3px;
   min-width: 0;
-  height: 100%;
-  padding: 8px 10px;
+  padding: 10px 6px;
   border-radius: 12px;
   border: 1px solid color-mix(in srgb, var(--pill-color) 28%, var(--line));
   background: color-mix(in srgb, var(--pill-color) 10%, var(--surface-deep));
@@ -400,8 +399,9 @@
 }
 
 .home-status-pill-top {
-  display: flex;
+  display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   min-width: 0;
 }
@@ -424,6 +424,7 @@
 }
 
 .home-status-pill-label {
+  max-width: 100%;
   font-size: var(--text-xs);
   line-height: 1.2;
   font-weight: var(--weight-semibold);
@@ -435,32 +436,23 @@
 }
 
 .home-ws-slide {
-  height: 100%;
   display: flex;
   flex-direction: column;
-  justify-content: flex-start;
+  justify-content: center;
   gap: 10px;
 }
 
 .home-ws-name {
   margin: 0;
-  font-size: var(--text-md);
-  line-height: 1.25;
+  font-size: var(--text-base);
+  line-height: 1.3;
   font-weight: var(--weight-bold);
   color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  flex-shrink: 0;
-}
-
-.home-ws-slide .home-status-pills {
-  gap: 7px;
+  overflow-wrap: anywhere;
 }
 
 /* 3. Habit chains full-width weekly widget */
 .home-habit-slide {
-  height: 100%;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -470,7 +462,7 @@
 .home-habit-head {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -486,13 +478,11 @@
 
 .home-habit-name {
   min-width: 0;
-  font-size: var(--text-sm);
-  line-height: 1.25;
+  font-size: var(--text-base);
+  line-height: 1.3;
   font-weight: var(--weight-semibold);
   color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .home-widget-habit-chain .habit-week-grid {
@@ -505,25 +495,24 @@
 
 .home-widget-habit-chain .habit-week-col-head {
   font-size: var(--text-2xs);
-  line-height: 1.15;
+  line-height: 1.2;
 }
 
 .home-widget-habit-chain .habit-chain-cell.is-week {
-  height: 32px;
+  height: 36px;
   padding: 2px;
 }
 
 .home-widget-habit-chain .habit-chain-node.is-week {
-  max-width: 28px;
-  height: 28px;
+  max-width: 32px;
+  height: 32px;
   padding: 0;
-  border-radius: 7px;
+  border-radius: 8px;
   font-size: var(--text-xs);
 }
 
 /* 4. Routines full-width progress widget */
 .home-routine-slide {
-  height: 100%;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -541,13 +530,11 @@
 .home-routine-title {
   margin: 0;
   min-width: 0;
-  font-size: var(--text-md);
+  font-size: var(--text-base);
   line-height: 1.3;
   font-weight: var(--weight-semibold);
   color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .home-routine-count {
@@ -561,105 +548,109 @@
 .home-routine-sub {
   margin: 0;
   font-size: var(--text-xs);
-  line-height: 1.3;
+  line-height: 1.35;
   color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .home-routine-track {
-  margin-top: 4px;
-  height: 6px;
+  margin-top: 2px;
+  height: 4px;
 }
 
 /* 5. Todo list stats monthly SVG widget */
 .home-stats-svg {
   display: block;
   width: 100%;
-  height: 100%;
-  min-height: 0;
+  height: 156px;
   user-select: none;
 }
 
-.home-stats-svg .stats-svg-label {
-  font-size: var(--text-2xs);
-}
-
-/* 6. Countdowns half-width widget (title, badge, Days & Hours) */
+/* 6. Countdowns full-width widget (title, badge, date/time, full D/H/M/S centered) */
 .home-cd-slide {
-  height: 100%;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: center;
   gap: 8px;
 }
 
-.home-cd-pill {
-  align-self: flex-start;
-  max-width: 100%;
-  padding: 4px 9px;
-  gap: 6px;
-  font-size: var(--text-2xs);
-  line-height: 1.25;
+.home-cd-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
 }
 
-.home-cd-pill .countdown-status-label {
-  white-space: normal;
+.home-cd-pill {
+  padding: 4px 10px;
+  gap: 6px;
+  font-size: var(--text-xs);
+  line-height: 1.2;
+}
+
+.home-cd-date {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.3;
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
 }
 
 .home-cd-title {
   margin: 0;
-  font-size: var(--text-md);
+  font-size: var(--text-lg);
   line-height: 1.3;
   font-weight: var(--weight-bold);
+  letter-spacing: -0.015em;
   color: var(--text);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
   overflow-wrap: anywhere;
 }
 
 .home-cd-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   padding: 10px 0;
   border-radius: 12px;
+  text-align: center;
 }
 
 .home-cd-grid .countdown-unit {
+  align-items: center;
+  text-align: center;
   padding: 0 6px;
 }
 
 .home-cd-grid .countdown-unit-val {
   font-size: clamp(1.125rem, 4.8vw, 1.375rem);
+  text-align: center;
 }
 
 .home-cd-grid .countdown-unit-label {
   margin-top: 4px;
   font-size: var(--text-2xs);
+  text-align: center;
 }
 
-/* 7. Memento mori radial arc widget */
+/* 7. Memento mori full-width radial arc widget */
 .home-mori-slide {
-  height: 100%;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 4px;
+  justify-content: center;
+  gap: 8px;
 }
 
 .home-mori-top {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
 }
 
 .home-mori-title {
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-weight: var(--weight-heavy);
-  line-height: 1.15;
+  line-height: 1.2;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--text);
@@ -668,22 +659,24 @@
 
 .home-mori-period {
   min-width: 0;
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  line-height: 1.15;
+  line-height: 1.2;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.home-mori-main {
+  display: flex;
+  align-items: center;
+  gap: 16px;
 }
 
 .home-mori-arc-stage {
   position: relative;
-  width: 86px;
+  width: 96px;
   aspect-ratio: 120 / 100;
-  margin: 0 auto;
   flex-shrink: 0;
 }
 
@@ -706,23 +699,20 @@
 }
 
 .home-mori-metrics {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  text-align: center;
-  min-width: 0;
+  align-items: flex-start;
+  gap: 4px;
 }
 
 .home-mori-metric {
-  max-width: 100%;
-  font-size: var(--text-2xs);
-  line-height: 1.25;
+  font-size: var(--text-sm);
+  line-height: 1.3;
   font-weight: var(--weight-medium);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .home-mori-metric.is-elapsed {
@@ -763,11 +753,15 @@
 
 @media (max-width: 359px) {
   .home-tile-btn.home-widget {
-    padding: 10px;
+    padding: 11px;
+  }
+
+  .home-status-pills {
+    gap: 5px;
   }
 
   .home-status-pill {
-    padding: 6px 8px;
+    padding: 8px 4px;
   }
 
   .home-widget-habit-chain .habit-week-grid {
@@ -775,8 +769,16 @@
   }
 
   .home-widget-habit-chain .habit-chain-node.is-week {
-    max-width: 24px;
-    height: 24px;
+    max-width: 26px;
+    height: 26px;
+  }
+
+  .home-mori-main {
+    gap: 12px;
+  }
+
+  .home-mori-arc-stage {
+    width: 84px;
   }
 }
 

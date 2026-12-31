@@ -153,10 +153,11 @@ test("home Countdowns, Todo list stats, and Memento mori widgets render expected
   assert.match(cdHtml, /Counting Down To/);
   assert.match(cdHtml, /Days since event ended/);
   assert.match(cdHtml, /Launch &lt;V4&gt;/);
+  assert.match(cdHtml, /class="home-cd-date"/);
   assert.match(cdHtml, />Days</);
   assert.match(cdHtml, />Hours</);
-  assert.doesNotMatch(cdHtml, />Min</);
-  assert.doesNotMatch(cdHtml, />Sec</);
+  assert.match(cdHtml, />Min</);
+  assert.match(cdHtml, />Sec</);
 
   const moriHtml = buildHomeMementoWidgetHTML(now);
   assert.match(moriHtml, /data-widget-id="memento" data-has-many="true"/);
@@ -184,17 +185,30 @@ test("home Countdowns, Todo list stats, and Memento mori widgets render expected
   const svgEl = {
     innerHTML: "",
     setAttribute: (k, v) => attrs.set(k, v),
-    getBoundingClientRect: () => ({ width: 180, height: 120 }),
+    getBoundingClientRect: () => ({ width: 380, height: 156 }),
   };
   const tagEl = { textContent: "" };
+  const doneLegendEl = { textContent: "" };
+  const planLegendEl = { textContent: "" };
   globalThis.document = {
     getElementById: (id) =>
-      id === "homeStatsSvg" ? svgEl : id === "homeStatsMonthTag" ? tagEl : null,
+      id === "homeStatsSvg"
+        ? svgEl
+        : id === "homeStatsMonthTag"
+          ? tagEl
+          : id === "homeStatsDoneLegend"
+            ? doneLegendEl
+            : id === "homeStatsPlanLegend"
+              ? planLegendEl
+              : null,
   };
   try {
     renderHomeStatsChart(now);
-    assert.equal(attrs.get("viewBox"), "0 0 180 120");
+    assert.equal(attrs.get("viewBox"), "0 0 380 156");
     assert.match(svgEl.innerHTML, /stats-svg-bar is-on-track/);
+    assert.match(svgEl.innerHTML, /stats-svg-label/);
+    assert.match(doneLegendEl.textContent, /^done \d+\.\d$/);
+    assert.match(planLegendEl.textContent, /^plan \d+\.\d$/);
     assert.ok(tagEl.textContent.length > 0);
   } finally {
     globalThis.document = prevDoc;
@@ -316,14 +330,15 @@ test("renderHomeWidgets binds horizontal scroll handlers that persist active sli
   }
 });
 
-test("renderHomeTileOrder aligns 3-column utility row cleanly after odd half-width tiles", () => {
+test("renderHomeTileOrder keeps full-width widgets and 3-column utility row aligned cleanly", () => {
   resetStore();
 
   const makeTile = (id) => {
     const classes = new Set(["home-tile"]);
-    if (id === "routines" || id === "habits") classes.add("home-tile-wide");
     if (id === "export" || id === "import" || id === "storage") {
       classes.add("home-tile-third");
+    } else {
+      classes.add("home-tile-wide");
     }
     return {
       dataset: { menuId: id },
@@ -360,17 +375,17 @@ test("renderHomeTileOrder aligns 3-column utility row cleanly after odd half-wid
     const exportTile = appended.find((t) => t.dataset.menuId === "export");
     const importTile = appended.find((t) => t.dataset.menuId === "import");
     const storageTile = appended.find((t) => t.dataset.menuId === "storage");
-    // Export starts a fresh 3-column row after odd half-width Memento mori
-    assert.equal(exportTile.classList.contains("home-tile-row-start"), true);
+    // Export, import, storage occupy 1 full 3-column row cleanly
+    assert.equal(exportTile.classList.contains("home-tile-row-start"), false);
     assert.equal(importTile.classList.contains("home-tile-row-start"), false);
     assert.equal(storageTile.classList.contains("home-tile-row-start"), false);
 
-    // Moving the 3 utility tiles to the top drops .home-tile-row-start since col === 0
+    // Splitting utility tiles around a full-width tile triggers .home-tile-row-start on a multi-tile run if needed
     reorderMenuItems([
       "export",
+      "todo",
       "import",
       "storage",
-      "todo",
       "workspaces",
       "routines",
       "habits",
@@ -380,6 +395,7 @@ test("renderHomeTileOrder aligns 3-column utility row cleanly after odd half-wid
     ]);
     renderHomeTileOrder();
     assert.equal(exportTile.classList.contains("home-tile-row-start"), false);
+    assert.equal(importTile.classList.contains("home-tile-row-start"), false);
   } finally {
     globalThis.document = prevDoc;
   }
