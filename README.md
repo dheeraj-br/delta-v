@@ -1,4 +1,4 @@
-# delta-v version 2027
+# delta-v Version 2027
 
 An offline-first, pure OLED mobile-frame Progressive Web App (PWA) for organizing tasks, workspaces, routine cards, habit chains, countdowns, life-progress timelines, statistics, and optional BYOK Gemini AI task reviews.
 
