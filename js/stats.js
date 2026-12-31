@@ -387,7 +387,7 @@ export function buildMonthlySvgMarkup(
   const safeW = Math.max(compact ? 140 : 260, Math.round(width));
   const safeH = Math.max(compact ? 72 : 180, Math.round(height));
   const pad = compact
-    ? { top: 6, right: 6, bottom: 16, left: 6 }
+    ? { top: 8, right: 8, bottom: 18, left: 8 }
     : { top: 16, right: 14, bottom: 26, left: 14 };
   const plotW = Math.max(1, safeW - pad.left - pad.right);
   const plotH = Math.max(1, safeH - pad.top - pad.bottom);
@@ -444,7 +444,7 @@ export function buildMonthlySvgMarkup(
         ((item.dayNum === 1 || item.dayNum === n) &&
           Math.abs(item.dayNum - todayDay) > 2);
       if (showCompactTick) {
-        labelsSvg += `<text class="stats-svg-label${item.isToday ? " is-today" : ""}" x="${x}" y="${safeH - 3}" text-anchor="middle">${item.dayNum}</text>`;
+        labelsSvg += `<text class="stats-svg-label${item.isToday ? " is-today" : ""}" x="${x}" y="${safeH - 4}" text-anchor="middle">${item.dayNum}</text>`;
       }
       return;
     }

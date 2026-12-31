@@ -165,6 +165,12 @@ test("home Countdowns, Todo list stats, and Memento mori widgets render expected
   }
   assert.doesNotMatch(moriHtml, /data-slide-key="life"/);
   assert.equal((moriHtml.match(/class="home-widget-dot(?="| )/g) || []).length, 4);
+  // Regression check: day/week/month render live current counts, NOT lifetime totals
+  assert.match(moriHtml, /14:30 hours gone/);
+  assert.match(moriHtml, /9h 30m left/);
+  assert.match(moriHtml, /3 days gone/);
+  assert.match(moriHtml, /30 days gone/);
+  assert.doesNotMatch(moriHtml, /weeks gone/);
 
   // Stats monthly SVG chart renders cleanly into #homeStatsSvg
   const prevDoc = globalThis.document;
@@ -223,8 +229,8 @@ test("home widget scroll positions persist by slide key and restore across reloa
   }));
   const pager = {
     dataset: { widgetId: "memento" },
-    clientHeight: 120,
-    scrollTop: 0,
+    clientWidth: 160,
+    scrollLeft: 0,
     parentElement: {
       querySelectorAll: (sel) => (sel === ".home-widget-dot" ? dots : []),
     },
@@ -241,7 +247,7 @@ test("home widget scroll positions persist by slide key and restore across reloa
 
   try {
     restoreHomeWidgetScrollPositions();
-    assert.equal(pager.scrollTop, 240);
+    assert.equal(pager.scrollLeft, 320);
     assert.equal(dots[2].classList.contains("is-active"), true);
     assert.equal(dots[0].classList.contains("is-active"), false);
   } finally {
@@ -249,7 +255,7 @@ test("home widget scroll positions persist by slide key and restore across reloa
   }
 });
 
-test("renderHomeWidgets binds scroll handlers that persist active slide immediately", () => {
+test("renderHomeWidgets binds horizontal scroll handlers that persist active slide immediately", () => {
   resetStore();
 
   const prevDoc = globalThis.document;
@@ -268,8 +274,8 @@ test("renderHomeWidgets binds scroll handlers that persist active slide immediat
   }));
   const pager = {
     dataset: { widgetId: "memento" },
-    clientHeight: 100,
-    scrollTop: 0,
+    clientWidth: 160,
+    scrollLeft: 0,
     addEventListener: (ev, fn) => listeners.set(ev, fn),
     parentElement: {
       querySelectorAll: (sel) => (sel === ".home-widget-dot" ? dots : []),
@@ -300,7 +306,7 @@ test("renderHomeWidgets binds scroll handlers that persist active slide immediat
 
   try {
     renderHomeWidgets(new Date(2026, 11, 31, 14, 30, 0, 0));
-    pager.scrollTop = 200; // scrolled to slide index 2 ("month")
+    pager.scrollLeft = 320; // scrolled horizontally to slide index 2 ("month")
     listeners.get("scroll")?.();
     assert.equal(loadSavedHomeWidgetSlides().memento, "month");
     assert.equal(dots[2].classList.contains("is-active"), true);

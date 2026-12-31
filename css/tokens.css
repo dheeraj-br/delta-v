@@ -109,6 +109,12 @@
   --status-done: #16a34a;
   --status-wont-do: #9ca3af;
 
+  /* Stats Completion Band Tokens */
+  --stats-green: var(--green);
+  --stats-amber: var(--amber);
+  --stats-coral: var(--coral);
+  --stats-red: var(--red);
+
   /* Habit Chain Tokens */
   --habit-done: #10b981;
   --habit-done-soft: #34d399;

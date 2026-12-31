@@ -1,5 +1,5 @@
 /**
- * Home launcher widget renderers, persistent vertical snap-scroll position
+ * Home launcher widget renderers, persistent horizontal snap-scroll position
  * memory, live minute/threshold ticks, and compact SVG/chain composition.
  */
 
@@ -13,7 +13,6 @@ import { isoDate, renderWeekGridHTML } from "./habits.js";
 import {
   buildMementoArcSVGHTML,
   clamp,
-  getLifeSnapshot,
   getYearSnapshot,
   MEMENTO_SCALES,
 } from "./memento.js";
@@ -144,8 +143,8 @@ function mapSlideToDotIndex(slideIndex, totalSlides) {
   );
 }
 
-/** Build vertical snap-scroll pager + right-edge dot indicator HTML for `slides`. */
-function buildVerticalPagerHTML(widgetId, slides, emptyMessage) {
+/** Build horizontal snap-scroll pager + bottom dot indicator HTML for `slides`. */
+function buildHorizontalPagerHTML(widgetId, slides, emptyMessage) {
   if (!Array.isArray(slides) || slides.length === 0) {
     return `<div class="home-widget-empty">${esc(emptyMessage)}</div>`;
   }
@@ -211,7 +210,7 @@ export function buildHomeWorkspacesWidgetHTML(
       </div>`,
     };
   });
-  return buildVerticalPagerHTML("workspaces", slides, "No workspaces yet");
+  return buildHorizontalPagerHTML("workspaces", slides, "No workspaces yet");
 }
 
 /** Build HTML for the Habit chains vertical-scroll widget (non-editable weekly chains). */
@@ -240,7 +239,7 @@ export function buildHomeHabitsWidgetHTML(
       </div>`,
     };
   });
-  return buildVerticalPagerHTML("habits", slides, "No habit chains yet");
+  return buildHorizontalPagerHTML("habits", slides, "No habit chains yet");
 }
 
 /** Build HTML for the Routines vertical-scroll widget (non-editable today's progress). */
@@ -276,7 +275,7 @@ export function buildHomeRoutinesWidgetHTML(
       </div>`,
     };
   });
-  return buildVerticalPagerHTML("routines", slides, "No routines yet");
+  return buildHorizontalPagerHTML("routines", slides, "No routines yet");
 }
 
 /** Build HTML for the Countdowns vertical-scroll widget (title, badge, Days & Hours). */
@@ -312,7 +311,7 @@ export function buildHomeCountdownsWidgetHTML(
     })
     .filter(Boolean);
 
-  return buildVerticalPagerHTML("countdowns", slides, "No countdowns yet");
+  return buildHorizontalPagerHTML("countdowns", slides, "No countdowns yet");
 }
 
 /** Format Memento mori metric parts into safe plain text. */
@@ -323,11 +322,9 @@ function formatMetricPartsText(parts) {
 }
 
 /** Build HTML for a single Memento mori scale slide (day, week, month, or year). */
-function buildHomeMementoSlideInnerHTML(scale, now, config, yearSnap, lifeSnap) {
-  const state = scale.compute(now, config, yearSnap, null, {
-    mode: "live",
-    lifeSnapshot: lifeSnap,
-  });
+function buildHomeMementoSlideInnerHTML(scale, now, config, yearSnap) {
+  // Pass null for lifetimeContext so day/week/month render live calendar counts matching the inner view.
+  const state = scale.compute(now, config, yearSnap, null, null);
   const elapsedText = formatMetricPartsText(state.elapsedParts);
   const leftText = formatMetricPartsText(state.leftParts);
   const arcMarkup = buildMementoArcSVGHTML(
@@ -351,40 +348,33 @@ function buildHomeMementoSlideInnerHTML(scale, now, config, yearSnap, lifeSnap) 
   </div>`;
 }
 
-/** Build HTML for the Memento mori vertical-scroll widget (day, week, month, year only). */
+/** Build HTML for the Memento mori horizontal-scroll widget (day, week, month, year only). */
 export function buildHomeMementoWidgetHTML(
   now = new Date(),
   config = getMementoConfig(),
 ) {
   const yearSnap = getYearSnapshot(now);
-  const lifeSnap = getLifeSnapshot(now, config);
   const scales = MEMENTO_SCALES.filter((s) =>
     HOME_MEMENTO_SCALE_IDS.includes(s.id),
   );
   const slides = scales.map((scale) => ({
     key: scale.id,
-    html: buildHomeMementoSlideInnerHTML(
-      scale,
-      now,
-      config,
-      yearSnap,
-      lifeSnap,
-    ),
+    html: buildHomeMementoSlideInnerHTML(scale, now, config, yearSnap),
   }));
-  return buildVerticalPagerHTML("memento", slides, "");
+  return buildHorizontalPagerHTML("memento", slides, "");
 }
 
 /* ── Scroll Restoration & Live Sync ──────────────────────────────────────── */
 
-/** Measure the step height of one full slide inside `pager`. */
-function getSlideStepHeight(pager) {
-  const h = pager?.clientHeight || 0;
-  if (h > 0) return h;
+/** Measure the horizontal step width of one full slide inside `pager`. */
+function getSlideStepWidth(pager) {
+  const w = pager?.clientWidth || 0;
+  if (w > 0) return w;
   const firstRect = pager?.firstElementChild?.getBoundingClientRect?.();
-  return firstRect?.height || 0;
+  return firstRect?.width || 0;
 }
 
-/** Sync right-edge dot indicator inside `pager`'s parent widget body. */
+/** Sync bottom dot indicator inside `pager`'s parent widget body. */
 function syncPagerDots(pager, slideIndex, totalSlides) {
   const body = pager?.parentElement;
   if (!body) return;
@@ -396,7 +386,7 @@ function syncPagerDots(pager, slideIndex, totalSlides) {
   }
 }
 
-/** Restore a single pager's remembered scroll position and active dot. */
+/** Restore a single pager's remembered horizontal scroll position and active dot. */
 function restorePagerPosition(pager, savedMap) {
   const widgetId = pager?.dataset?.widgetId;
   if (!widgetId) return;
@@ -412,18 +402,18 @@ function restorePagerPosition(pager, savedMap) {
   );
 
   syncPagerDots(pager, idx, slides.length);
-  const stepH = getSlideStepHeight(pager);
-  if (stepH <= 0) return;
+  const stepW = getSlideStepWidth(pager);
+  if (stepW <= 0) return;
 
-  const targetTop = idx * stepH;
+  const targetLeft = idx * stepW;
   restoringPagers.add(pager);
-  pager.scrollTop = targetTop;
+  pager.scrollLeft = targetLeft;
 
   const release = () => restoringPagers.delete(pager);
   if (typeof requestAnimationFrame === "function") {
     requestAnimationFrame(() => {
-      const measuredH = getSlideStepHeight(pager);
-      if (measuredH > 0) pager.scrollTop = idx * measuredH;
+      const measuredW = getSlideStepWidth(pager);
+      if (measuredW > 0) pager.scrollLeft = idx * measuredW;
       requestAnimationFrame(release);
     });
   } else {
@@ -443,7 +433,7 @@ export function restoreHomeWidgetScrollPositions() {
   }
 }
 
-/** Bind scroll & swipe guards onto a newly rendered `.home-widget-pager`. */
+/** Bind horizontal scroll & swipe guards onto a newly rendered `.home-widget-pager`. */
 function bindPagerEvents(pager) {
   const widgetId = pager?.dataset?.widgetId;
   if (!widgetId) return;
@@ -454,10 +444,10 @@ function bindPagerEvents(pager) {
       ...(pager.querySelectorAll?.(":scope > .home-widget-slide") || []),
     ];
     if (!slides.length) return;
-    const stepH = getSlideStepHeight(pager);
-    if (stepH <= 0) return;
+    const stepW = getSlideStepWidth(pager);
+    if (stepW <= 0) return;
     const idx = clamp(
-      Math.round(pager.scrollTop / stepH),
+      Math.round(pager.scrollLeft / stepW),
       0,
       slides.length - 1,
     );
@@ -469,17 +459,17 @@ function bindPagerEvents(pager) {
   pager.addEventListener("scroll", commitCurrentSlide);
   pager.addEventListener("scrollend", commitCurrentSlide);
 
-  // Prevent pointer drag/scroll inside a widget from triggering navigation click on mouse release.
-  let startY = 0;
-  let startScrollTop = 0;
+  // Prevent pointer drag/scroll inside a widget from triggering navigation click on release.
+  let startX = 0;
+  let startScrollLeft = 0;
   pager.addEventListener("pointerdown", (e) => {
-    startY = e.clientY;
-    startScrollTop = pager.scrollTop;
+    startX = e.clientX;
+    startScrollLeft = pager.scrollLeft;
   });
   pager.addEventListener("pointerup", (e) => {
     if (
-      Math.abs(e.clientY - startY) > 8 ||
-      Math.abs(pager.scrollTop - startScrollTop) > 4
+      Math.abs(e.clientX - startX) > 8 ||
+      Math.abs(pager.scrollLeft - startScrollLeft) > 4
     ) {
       pager.dataset.suppressClick = "true";
       setTimeout(() => {
@@ -603,7 +593,6 @@ function tickHomeWidgetsInPlace(now = new Date()) {
   if (mementoContainer) {
     const config = getMementoConfig();
     const yearSnap = getYearSnapshot(now);
-    const lifeSnap = getLifeSnapshot(now, config);
     const scaleMap = new Map(
       MEMENTO_SCALES.filter((s) => HOME_MEMENTO_SCALE_IDS.includes(s.id)).map(
         (s) => [s.id, s],
@@ -617,7 +606,6 @@ function tickHomeWidgetsInPlace(now = new Date()) {
         now,
         config,
         yearSnap,
-        lifeSnap,
       );
     }
   }

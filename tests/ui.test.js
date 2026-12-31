@@ -1255,8 +1255,9 @@ test("home tile launcher provides rearrange toggle and gates 2D tile reordering"
   assert.match(tileBlock, /grid-column:\s*span\s*3/);
   assert.match(tileBlock, /box-shadow:/);
   assert.match(wideBlock, /grid-column:\s*1\s*\/\s*-1/);
-  assert.match(wideBlock, /height:\s*112px/);
+  assert.match(wideBlock, /height:\s*140px/);
   assert.match(thirdBlock, /grid-column:\s*span\s*2/);
+  assert.match(css, /:root\s*\{[\s\S]*?--stats-green:\s*var\(--green\)/);
 
   // initHomeTilesDragManager only reorders when rearrange toggle is on (keyboard + pointer 2D grid)
   globalThis.localStorage = createMemoryStorage();
