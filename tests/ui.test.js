@@ -239,8 +239,8 @@ test("index.html puts Add/Reorder/Workspace actions in header, flattens utilitie
     ["menuCountdownsBtn", "Countdowns"],
     ["menuStatsBtn", "Todo list stats"],
     ["menuMementoBtn", "Memento mori"],
-    ["menuImportBtn", "Import backup"],
     ["menuExportBtn", "Export app data"],
+    ["menuImportBtn", "Import backup"],
     ["menuStorageBtn", "App data"],
   ];
   assert.equal(homeHtml.includes('id="menuReviewBtn"'), false);
@@ -1223,29 +1223,40 @@ test("home tile launcher provides rearrange toggle and gates 2D tile reordering"
     /id="homeReorderBtn"[\s\S]*?aria-pressed="false"[\s\S]*?<svg\b[\s\S]*?<\/svg>/,
   );
 
-  // Every tile lives inside #homeTilesGrid with a hidden .tile-drag-handle; App data spans full width
+  // Every tile lives inside #homeTilesGrid with a hidden .tile-drag-handle;
+  // Routines & Habits span full width; Export/Import/App data sit in a 3-column utility row
   assert.ok(homeHtml.includes('id="homeTilesGrid"'));
-  assert.match(homeHtml, /class="home-tile home-tile-wide"\s+data-menu-id="storage"/);
+  assert.match(homeHtml, /class="home-tile home-tile-wide"\s+data-menu-id="routines"/);
+  assert.match(homeHtml, /class="home-tile home-tile-wide"\s+data-menu-id="habits"/);
+  assert.match(homeHtml, /class="home-tile home-tile-third"\s+data-menu-id="export"/);
+  assert.match(homeHtml, /class="home-tile home-tile-third"\s+data-menu-id="import"/);
+  assert.match(homeHtml, /class="home-tile home-tile-third"\s+data-menu-id="storage"/);
   for (const menuId of DEFAULT_MENU_ITEM_ORDER) {
     assert.match(
       homeHtml,
       new RegExp(
-        `class="home-tile(?:\\s+home-tile-wide)?"\\s+data-menu-id="${menuId}"[\\s\\S]*?class="drag-handle card-drag-handle tile-drag-handle hidden"`,
+        `class="home-tile(?:\\s+home-tile-(?:wide|third))?"\\s+data-menu-id="${menuId}"[\\s\\S]*?class="drag-handle card-drag-handle tile-drag-handle hidden"`,
       ),
       `Expected rearrangeable home tile and handle for ${menuId}`,
     );
   }
 
-  // Tiles center icons + labels, App data spans 2 columns, and tiles carry subtle accent glow
+  // 6-column home grid supports 2-column widgets (span 3), full-width widgets (1 / -1), and 3-column utility tiles (span 2)
   const css = readAllCss();
+  const gridBlock = css.match(/^\.home-tiles-grid\s*\{[\s\S]*?\}/m)?.[0] || "";
   const tileBtnBlock = css.match(/^\.home-tile-btn\s*\{[\s\S]*?\}/m)?.[0] || "";
   const tileBlock = css.match(/^\.home-tile\s*\{[\s\S]*?\}/m)?.[0] || "";
   const wideBlock = css.match(/^\.home-tile-wide\s*\{[\s\S]*?\}/m)?.[0] || "";
+  const thirdBlock = css.match(/^\.home-tile-third\s*\{[\s\S]*?\}/m)?.[0] || "";
+  assert.match(gridBlock, /grid-template-columns:\s*repeat\(6,\s*minmax\(0,\s*1fr\)\)/);
   assert.match(tileBtnBlock, /justify-content:\s*center/);
   assert.match(tileBtnBlock, /align-items:\s*center/);
   assert.match(tileBtnBlock, /text-align:\s*center/);
+  assert.match(tileBlock, /grid-column:\s*span\s*3/);
   assert.match(tileBlock, /box-shadow:/);
   assert.match(wideBlock, /grid-column:\s*1\s*\/\s*-1/);
+  assert.match(wideBlock, /height:\s*112px/);
+  assert.match(thirdBlock, /grid-column:\s*span\s*2/);
 
   // initHomeTilesDragManager only reorders when rearrange toggle is on (keyboard + pointer 2D grid)
   globalThis.localStorage = createMemoryStorage();

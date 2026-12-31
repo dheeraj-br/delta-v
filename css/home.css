@@ -1,5 +1,5 @@
 /* ============================================================================
-   Home Tile Launcher View
+   Home Tile Launcher & Widget View
    ============================================================================ */
 
 .home-view {
@@ -47,8 +47,7 @@
 
 .home-tiles-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-flow: dense;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 10px;
   padding: 14px 12px 28px;
 }
@@ -57,11 +56,13 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  min-height: 112px;
+  grid-column: span 3;
+  height: 176px;
+  min-height: 176px;
   background: var(--surface);
   border: 1px solid
     color-mix(in srgb, var(--tile-accent, var(--blue)) 28%, var(--line-sheet));
-  border-radius: 14px;
+  border-radius: 16px;
   box-shadow:
     0 0 18px -6px
       color-mix(in srgb, var(--tile-accent, var(--blue)) 30%, transparent),
@@ -107,6 +108,18 @@
 
 .home-tile-wide {
   grid-column: 1 / -1;
+  height: 112px;
+  min-height: 112px;
+}
+
+.home-tile-third {
+  grid-column: span 2;
+  height: auto;
+  min-height: 98px;
+}
+
+.home-tile-third.home-tile-row-start {
+  grid-column: 1 / span 2;
 }
 
 @media (hover: hover) {
@@ -128,19 +141,21 @@
 .home-tile-btn {
   flex: 1;
   width: 100%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 10px;
-  padding: 14px 12px;
+  gap: 6px;
+  padding: 10px 6px;
   text-align: center;
-  border-radius: 14px;
+  border-radius: inherit;
+  overflow: hidden;
   transition: transform 0.12s ease;
 }
 
 .home-tile-btn:active {
-  transform: scale(0.98);
+  transform: scale(0.985);
 }
 
 .home-tile-btn:focus-visible {
@@ -148,17 +163,36 @@
   outline-offset: -2px;
 }
 
+.home-tile-btn.home-widget {
+  justify-content: flex-start;
+  align-items: stretch;
+  text-align: left;
+  padding: 10px 11px;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.home-tile-btn.home-widget.is-wide {
+  padding: 8px 12px 9px;
+  gap: 4px;
+}
+
+.home-tile-btn.home-widget:active {
+  transform: none;
+}
+
 .home-tile-top {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 36px;
+  min-height: 30px;
 }
 
 .home-tile-icon {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -171,7 +205,15 @@
   );
   border: 1px solid
     color-mix(in srgb, var(--tile-accent, var(--text)) 26%, transparent);
-  box-shadow: 0 0 14px -3px
+  box-shadow: 0 0 12px -3px
+    color-mix(in srgb, var(--tile-accent, var(--text)) 45%, transparent);
+}
+
+.home-tile-icon.is-mini {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  box-shadow: 0 0 10px -3px
     color-mix(in srgb, var(--tile-accent, var(--text)) 45%, transparent);
 }
 
@@ -181,81 +223,569 @@
   );
 }
 
-.home-tile-meta {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.home-tile-badge {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--text-2xs);
-  line-height: 1.3;
-  font-weight: var(--weight-semibold);
-  color: var(--muted);
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  padding: 2px 8px;
-}
-
-.home-tile-badge.is-set {
-  color: var(--green);
-  border-color: color-mix(in srgb, var(--green) 35%, transparent);
-  background: color-mix(in srgb, var(--green) 10%, transparent);
-}
-
 .home-tile-label {
-  font-size: var(--text-md);
-  line-height: 1.28;
+  font-size: var(--text-xs);
+  line-height: 1.22;
   font-weight: var(--weight-semibold);
   letter-spacing: -0.01em;
   color: var(--text);
   overflow-wrap: anywhere;
 }
 
-.home-tile-meter {
+.home-widget-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-shrink: 0;
+  min-height: 20px;
+}
+
+.home-widget-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.home-widget-head .home-tile-label {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+}
+
+.home-widget-tag {
+  font-size: 0.625rem;
+  line-height: 1;
+  font-weight: var(--weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.home-widget-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.home-widget-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: var(--text-xs);
+  line-height: 1.35;
+  color: var(--muted);
+  padding: 4px 6px;
+}
+
+/* Vertical snap pager & Nothing-inspired dot indicator */
+.home-widget-pager {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scroll-snap-type: y mandatory;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  touch-action: pan-y;
+}
+
+.home-widget-pager::-webkit-scrollbar {
+  display: none;
+}
+
+.home-widget-pager[data-has-many="false"] {
+  overflow-y: hidden;
+}
+
+.home-widget-slide {
+  height: 100%;
+  min-height: 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.home-widget-pager[data-has-many="true"] .home-widget-slide {
+  padding-right: 12px;
+}
+
+.home-widget-dots {
+  position: absolute;
+  right: 1px;
+  top: 50%;
+  transform: translateY(-50%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  width: 100%;
+  gap: 4px;
+  pointer-events: none;
+  z-index: var(--z-base);
 }
 
-.home-tile-meter-val {
+.home-widget-dots.is-dense {
+  gap: 3px;
+}
+
+.home-widget-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.24);
+  transition:
+    transform 0.16s ease,
+    background 0.16s ease;
+}
+
+.home-widget-dots.is-dense .home-widget-dot {
+  width: 3.5px;
+  height: 3.5px;
+}
+
+.home-widget-dot.is-active {
+  background: var(--white);
+  transform: scale(1.25);
+}
+
+/* 1 & 2. Todo list & Workspaces status pills */
+.home-status-pills {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+  margin: auto 0;
+}
+
+.home-status-pill {
+  --pill-color: var(--status-todo);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--pill-color) 28%, var(--line));
+  background: color-mix(in srgb, var(--pill-color) 10%, var(--surface-deep));
+}
+
+.home-status-pill.is-todo {
+  --pill-color: var(--status-todo);
+}
+.home-status-pill.is-doing {
+  --pill-color: var(--status-doing);
+}
+.home-status-pill.is-done {
+  --pill-color: var(--status-done);
+}
+.home-status-pill.is-wont-do {
+  --pill-color: var(--status-wont-do);
+}
+
+.home-status-pill-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.home-status-pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--pill-color);
+  box-shadow: 0 0 7px color-mix(in srgb, var(--pill-color) 65%, transparent);
+}
+
+.home-status-pill-count {
+  font-size: var(--text-md);
+  line-height: 1.1;
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.home-status-pill-label {
+  font-size: 0.625rem;
+  line-height: 1.15;
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.01em;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-ws-slide {
+  justify-content: center;
+  gap: 6px;
+}
+
+.home-ws-name {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.25;
+  font-weight: var(--weight-bold);
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-ws-slide .home-status-pills {
+  margin: 0;
+  gap: 5px;
+}
+
+.home-ws-slide .home-status-pill {
+  padding: 4px 7px;
+}
+
+/* 3. Habit chains full-width compact weekly widget */
+.home-habit-slide {
+  justify-content: space-between;
+  gap: 3px;
+  padding-top: 1px;
+}
+
+.home-habit-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.home-habit-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--habit-accent, var(--habit-done));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--habit-accent, var(--habit-done)) 60%, transparent);
+}
+
+.home-habit-name {
+  min-width: 0;
   font-size: var(--text-xs);
   line-height: 1.2;
+  font-weight: var(--weight-semibold);
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-widget-habit-chain .habit-week-grid {
+  gap: 4px;
+}
+
+.home-widget-habit-chain .habit-week-col {
+  gap: 2px;
+}
+
+.home-widget-habit-chain .habit-week-col-head {
+  font-size: 0.625rem;
+  line-height: 1.1;
+}
+
+.home-widget-habit-chain .habit-chain-cell.is-week {
+  height: 32px;
+  padding: 3px 2px;
+}
+
+.home-widget-habit-chain .habit-chain-node.is-week {
+  max-width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 7px;
+  font-size: var(--text-2xs);
+}
+
+/* 4. Routines full-width compact progress widget */
+.home-routine-slide {
+  justify-content: center;
+  gap: 4px;
+}
+
+.home-routine-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.home-routine-title {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--text-sm);
+  line-height: 1.25;
+  font-weight: var(--weight-semibold);
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-routine-count {
+  flex-shrink: 0;
+  font-size: var(--text-2xs);
   font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
 }
 
+.home-routine-sub {
+  margin: 0;
+  font-size: var(--text-2xs);
+  line-height: 1.25;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-routine-track {
+  margin-top: 2px;
+  height: 5px;
+}
+
+/* 5. Todo list stats monthly SVG widget */
+.home-stats-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  user-select: none;
+}
+
+.home-stats-svg .stats-svg-label {
+  font-size: 0.5625rem;
+}
+
+/* 6. Countdowns half-width widget (title, badge, Days & Hours) */
+.home-cd-slide {
+  justify-content: space-between;
+  gap: 4px;
+  padding: 2px 0;
+}
+
+.home-cd-pill {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 3px 8px;
+  gap: 5px;
+  font-size: 0.625rem;
+  line-height: 1.15;
+}
+
+.home-cd-pill .countdown-status-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-cd-title {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.25;
+  font-weight: var(--weight-bold);
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.home-cd-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 8px 0;
+  border-radius: 10px;
+}
+
+.home-cd-grid .countdown-unit {
+  padding: 0 4px;
+}
+
+.home-cd-grid .countdown-unit-val {
+  font-size: clamp(1rem, 4.4vw, 1.25rem);
+}
+
+.home-cd-grid .countdown-unit-label {
+  margin-top: 3px;
+  font-size: 0.5625rem;
+}
+
+/* 7. Memento mori radial arc widget */
+.home-mori-slide {
+  justify-content: space-between;
+  gap: 2px;
+}
+
+.home-mori-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.home-mori-title {
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-heavy);
+  line-height: 1.1;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text);
+  flex-shrink: 0;
+}
+
+.home-mori-period {
+  min-width: 0;
+  font-size: 0.625rem;
+  font-weight: var(--weight-semibold);
+  line-height: 1.1;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-mori-arc-stage {
+  position: relative;
+  width: 78px;
+  aspect-ratio: 120 / 100;
+  margin: 0 auto;
+  flex-shrink: 0;
+}
+
+.home-mori-arc-stage .mori-arc-fill {
+  transition: none;
+}
+
+.home-mori-arc-pct {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  transform: translate(-50%, -50%);
+  font-size: var(--text-base);
+  font-weight: var(--weight-heavy);
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--white);
+  white-space: nowrap;
+}
+
+.home-mori-metrics {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  text-align: center;
+  min-width: 0;
+}
+
+.home-mori-metric {
+  max-width: 100%;
+  font-size: 0.625rem;
+  line-height: 1.2;
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-mori-metric.is-elapsed {
+  color: color-mix(in srgb, var(--red) 82%, #ffb3ba);
+}
+
+.home-mori-metric.is-left {
+  color: var(--brand-mint);
+}
+
+/* 8. Compact 3-column App data meter */
+.home-tile-meter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+
+.home-tile-meter-val {
+  max-width: 100%;
+  font-size: 0.625rem;
+  line-height: 1.15;
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .home-tile-meter-track {
   width: 100%;
-  max-width: 260px;
+  max-width: 84px;
   height: 4px;
 }
 
+@media (max-width: 359px) {
+  .home-tile-btn.home-widget {
+    padding: 9px;
+  }
+
+  .home-status-pill {
+    padding: 5px 6px;
+  }
+
+  .home-widget-habit-chain .habit-week-grid {
+    gap: 2px;
+  }
+
+  .home-widget-habit-chain .habit-chain-node.is-week {
+    max-width: 24px;
+    height: 24px;
+  }
+}
+
+/* Reorder mode */
 .home-tiles-grid.is-reordering .home-tile {
   border-style: dashed;
   border-color: rgba(255, 255, 255, 0.22);
   cursor: grab;
 }
 
-.home-tiles-grid.is-reordering .home-tile-btn {
+.home-tiles-grid.is-reordering .home-tile-btn,
+.home-tiles-grid.is-reordering .home-widget-pager {
   pointer-events: none;
 }
 
 .home-tile .tile-drag-handle {
   position: absolute;
-  top: 9px;
-  right: 9px;
+  top: 7px;
+  right: 7px;
   z-index: var(--z-handle);
   background: var(--surface2);
   border: 1px solid var(--line-sheet);

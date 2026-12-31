@@ -1,4 +1,4 @@
-const CACHE_NAME = "delta-v-49";
+const CACHE_NAME = "delta-v-50";
 const ASSETS = [
   "./",
   "./index.html",
@@ -23,6 +23,7 @@ const ASSETS = [
   "./js/countdowns.js",
   "./js/dragManager.js",
   "./js/habits.js",
+  "./js/homeWidgets.js",
   "./js/memento.js",
   "./js/renderer.js",
   "./js/review.js",

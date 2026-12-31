@@ -167,10 +167,24 @@ export function bindMenus() {
   }
 
   for (const [btnId, routeHash] of STATIC_HOME_ROUTES) {
-    $(btnId)?.addEventListener("click", () => {
+    const el = $(btnId);
+    if (!el) continue;
+    el.addEventListener("click", () => {
       if (isHomeReorderMode()) return;
+      if (el.querySelector?.('.home-widget-pager[data-suppress-click="true"]')) {
+        return;
+      }
       navigate(routeHash);
     });
+    if (el.tagName !== "BUTTON") {
+      el.addEventListener("keydown", (e) => {
+        if (isHomeReorderMode()) return;
+        if (e.key !== "Enter" && e.key !== " ") return;
+        if (e.target.closest(".tile-drag-handle")) return;
+        e.preventDefault();
+        navigate(routeHash);
+      });
+    }
   }
 
   $("homeAiBtn")?.addEventListener("click", () => {

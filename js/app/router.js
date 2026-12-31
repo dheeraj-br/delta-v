@@ -17,6 +17,11 @@ import {
   refreshHabitTrackerView,
 } from "../habits.js";
 import {
+  activateHomeWidgets,
+  renderHomeWidgets,
+  stopHomeWidgetTick,
+} from "../homeWidgets.js";
+import {
   activateRoutineHistoryView,
   activateRoutineRunnerView,
   activateRoutinesOverviewView,
@@ -130,8 +135,13 @@ function scheduleListCountdownTick() {
   listCountdownTimerId.unref?.();
 }
 
-/** Immediately sync visible list countdown labels and restart the minute ticker if active. */
+/** Immediately sync visible list countdown labels / home widgets and restart foreground tickers if active. */
 export function syncRealtimeListRefresh() {
+  if (getActiveRoute().type === "home" && (typeof document === "undefined" || !document.hidden)) {
+    activateHomeWidgets();
+  } else {
+    stopHomeWidgetTick();
+  }
   if (!isListViewActive()) {
     stopListCountdownTick();
     return;
@@ -215,6 +225,9 @@ function showView(viewId) {
   } else {
     stopListCountdownTick();
   }
+  if (viewId !== "homeView") {
+    stopHomeWidgetTick();
+  }
 }
 
 /** Render all views and validate/refresh the active route in place. */
@@ -225,6 +238,10 @@ export function renderApp() {
   renderHomeTileOrder();
   syncAiKeyMenuBadge();
   syncDataUsageUI();
+  renderHomeWidgets();
+  if (activeRoute.type === "home") {
+    activateHomeWidgets();
+  }
   renderTaskList($("list"));
   renderArchivedCategoriesList($("archivedCategoriesList"));
   renderWorkspaceList($("workspacesList"));
@@ -339,6 +356,7 @@ function openHomeView() {
   syncAiKeyMenuBadge();
   syncDataUsageUI();
   showView("homeView");
+  activateHomeWidgets();
   window.scrollTo(0, 0);
 }
 

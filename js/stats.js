@@ -379,39 +379,44 @@ function updateMonthlyHeader(stats) {
   }
 }
 
-/** Render the responsive SVG monthly column chart and interactive bar hit targets. */
-function renderMonthlySvg(stats) {
-  const svg = $("statsMonthlySvg");
-  if (!svg) return;
-
-  const rect = svg.getBoundingClientRect();
-  const width = Math.max(260, Math.round(rect.width || 380));
-  const height = Math.max(180, Math.round(rect.height || 216));
-  const pad = { top: 16, right: 14, bottom: 26, left: 14 };
-  const plotW = Math.max(1, width - pad.left - pad.right);
-  const plotH = Math.max(1, height - pad.top - pad.bottom);
+/** Build the monthly completion SVG inner markup and viewBox dimensions. */
+export function buildMonthlySvgMarkup(
+  stats,
+  { width = 380, height = 216, compact = false, selectedIdx = null } = {},
+) {
+  const safeW = Math.max(compact ? 140 : 260, Math.round(width));
+  const safeH = Math.max(compact ? 72 : 180, Math.round(height));
+  const pad = compact
+    ? { top: 6, right: 6, bottom: 16, left: 6 }
+    : { top: 16, right: 14, bottom: 26, left: 14 };
+  const plotW = Math.max(1, safeW - pad.left - pad.right);
+  const plotH = Math.max(1, safeH - pad.top - pad.bottom);
 
   const { items, todayDay, avgDone, avgPlanned, maxVal } = stats;
   const n = items.length;
   const avgY = pad.top + plotH - (avgDone / maxVal) * plotH;
   const avgPlanY = pad.top + plotH - (avgPlanned / maxVal) * plotH;
   const step = plotW / n;
-  const barW = Math.max(4, Math.min(18, step * 0.78));
+  const barW = compact
+    ? Math.max(2.5, Math.min(8, step * 0.72))
+    : Math.max(4, Math.min(18, step * 0.78));
+  const minBarH = compact ? 2 : 3;
+  const barRx = compact ? 1.2 : 2;
 
   const gridSvg = [0, 0.5, 1]
     .map((t) => {
       const y = pad.top + plotH * (1 - t);
-      return `<line class="stats-svg-grid" x1="${pad.left}" y1="${y}" x2="${width - pad.right}" y2="${y}" />`;
+      return `<line class="stats-svg-grid" x1="${pad.left}" y1="${y}" x2="${safeW - pad.right}" y2="${y}" />`;
     })
     .join("");
 
   const planBaselineSvg =
     avgPlanned > 0
-      ? `<line class="stats-svg-avg-plan" x1="${pad.left}" y1="${avgPlanY}" x2="${width - pad.right}" y2="${avgPlanY}" />`
+      ? `<line class="stats-svg-avg-plan" x1="${pad.left}" y1="${avgPlanY}" x2="${safeW - pad.right}" y2="${avgPlanY}" />`
       : "";
   const doneBaselineSvg =
     avgDone > 0
-      ? `<line class="stats-svg-avg-done" x1="${pad.left}" y1="${avgY}" x2="${width - pad.right}" y2="${avgY}" />`
+      ? `<line class="stats-svg-avg-done" x1="${pad.left}" y1="${avgY}" x2="${safeW - pad.right}" y2="${avgY}" />`
       : "";
   const baselineSvg = planBaselineSvg + doneBaselineSvg;
 
@@ -421,12 +426,31 @@ function renderMonthlySvg(stats) {
   items.forEach((item, idx) => {
     const x = pad.left + idx * step + step / 2;
     const rawH = item.done > 0 ? (item.done / maxVal) * plotH : 0;
-    const h = item.done > 0 ? Math.max(3, rawH) : 0;
+    const h = item.done > 0 ? Math.max(minBarH, rawH) : 0;
     const y = pad.top + plotH - h;
     const risk = classifyCompletion(item.done, item.planned);
-    const isSelected = selectedMonthlyIdx === idx;
-    const ariaLabel = `${item.label}: ${item.planned} planned, ${item.done} actual`;
 
+    if (compact) {
+      barsSvg += `<rect
+        class="stats-svg-bar is-${risk.band}"
+        x="${x - barW / 2}"
+        y="${y}"
+        width="${barW}"
+        height="${h}"
+        rx="${barRx}"
+      />`;
+      const showCompactTick =
+        item.dayNum === todayDay ||
+        ((item.dayNum === 1 || item.dayNum === n) &&
+          Math.abs(item.dayNum - todayDay) > 2);
+      if (showCompactTick) {
+        labelsSvg += `<text class="stats-svg-label${item.isToday ? " is-today" : ""}" x="${x}" y="${safeH - 3}" text-anchor="middle">${item.dayNum}</text>`;
+      }
+      return;
+    }
+
+    const isSelected = selectedIdx === idx;
+    const ariaLabel = `${item.label}: ${item.planned} planned, ${item.done} actual`;
     const selectedGuide = isSelected
       ? `<line class="stats-svg-select-guide" x1="${x}" y1="${pad.top}" x2="${x}" y2="${pad.top + plotH}" />`
       : "";
@@ -456,18 +480,37 @@ function renderMonthlySvg(stats) {
           y="${y}"
           width="${barW}"
           height="${h}"
-          rx="2"
+          rx="${barRx}"
         />
       </g>
     `;
 
-    if (shouldShowMonthlyLabel(item.dayNum, idx, todayDay, width)) {
-      labelsSvg += `<text class="stats-svg-label${item.isToday ? " is-today" : ""}" x="${x}" y="${height - 6}" text-anchor="middle">${item.dayNum}</text>`;
+    if (shouldShowMonthlyLabel(item.dayNum, idx, todayDay, safeW)) {
+      labelsSvg += `<text class="stats-svg-label${item.isToday ? " is-today" : ""}" x="${x}" y="${safeH - 6}" text-anchor="middle">${item.dayNum}</text>`;
     }
   });
 
-  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
-  svg.innerHTML = gridSvg + baselineSvg + barsSvg + labelsSvg;
+  return {
+    viewBox: `0 0 ${safeW} ${safeH}`,
+    markup: gridSvg + baselineSvg + barsSvg + labelsSvg,
+  };
+}
+
+/** Render the responsive SVG monthly column chart and interactive bar hit targets. */
+function renderMonthlySvg(stats) {
+  const svg = $("statsMonthlySvg");
+  if (!svg) return;
+
+  const rect = svg.getBoundingClientRect();
+  const { viewBox, markup } = buildMonthlySvgMarkup(stats, {
+    width: rect.width || 380,
+    height: rect.height || 216,
+    compact: false,
+    selectedIdx: selectedMonthlyIdx,
+  });
+
+  svg.setAttribute("viewBox", viewBox);
+  svg.innerHTML = markup;
   updateMonthlyHeader(stats);
 }
 

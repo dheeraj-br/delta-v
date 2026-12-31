@@ -9,6 +9,7 @@ import {
 } from "./aiSettings.js";
 import { initCountdownsView } from "./countdowns.js";
 import { initHabitsHistoryView, initHabitTrackerView } from "./habits.js";
+import { initHomeWidgets, stopHomeWidgetTick } from "./homeWidgets.js";
 import { initMementoView } from "./memento.js";
 import { renderArchivedCategoriesList, renderTaskList } from "./renderer.js";
 import { initReviewView, refreshReviewView } from "./review.js";
@@ -78,6 +79,7 @@ export function startApp() {
   loadState();
   syncReorderUI();
   renderHomeTileOrder();
+  initHomeWidgets();
   initViewportKeyboardHandler();
   initModalSheets();
   initAiSettingsView({
@@ -207,6 +209,7 @@ export function startApp() {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       stopListCountdownTick();
+      stopHomeWidgetTick();
       return;
     }
     syncRealtimeListRefresh();

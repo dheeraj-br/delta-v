@@ -5,6 +5,7 @@
 
 export {
   getActiveWorkspaceId,
+  getMainScope,
   isReorderMode,
   isReservedCategory,
   loadState,

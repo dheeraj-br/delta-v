@@ -13,6 +13,7 @@ export const HABITS_STORAGE_KEY = "delta-v-habits";
 export const COUNTDOWNS_STORAGE_KEY = "delta-v-countdowns";
 export const ROUTINES_STORAGE_KEY = "delta-v-routines";
 export const MENU_ORDER_STORAGE_KEY = "delta-v-menu-order";
+export const HOME_WIDGET_SLIDES_STORAGE_KEY = "delta-v-home-widget-slides";
 
 /** Default order of tiles on `#homeView` (persisted via `MENU_ORDER_STORAGE_KEY`). */
 export const DEFAULT_MENU_ITEM_ORDER = Object.freeze([
@@ -23,8 +24,8 @@ export const DEFAULT_MENU_ITEM_ORDER = Object.freeze([
   "countdowns",
   "stats",
   "memento",
-  "import",
   "export",
+  "import",
   "storage",
 ]);
 

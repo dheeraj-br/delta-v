@@ -726,6 +726,32 @@ function createSvgEl(tag, attrs = {}) {
   return el;
 }
 
+/** Build SVG markup for a Memento mori radial arc gauge. */
+export function buildMementoArcSVGHTML(gradId, progressPct) {
+  const clamped = clamp(progressPct, 0, 100);
+  const offset = ARC_LENGTH * (1 - clamped / 100);
+  const { startColor, midColor, endColor, glowRgba } =
+    getProgressArcColors(clamped);
+  const tipAngle =
+    ARC_START_DEG + (Math.max(4, clamped) / 100) * ARC_SWEEP_DEG;
+  const tipPt = polarToCartesian(ARC_CX, ARC_CY, ARC_RADIUS, tipAngle);
+  const emptyAttr = clamped <= 0 ? 'data-empty="true"' : 'data-empty="false"';
+  const strokeDashStyle = `--arc-length:${ARC_LENGTH.toFixed(3)};--arc-offset:${offset.toFixed(3)};--arc-glow:${glowRgba}`;
+  const fillOpacity = clamped <= 0 ? ' style="opacity:0"' : "";
+
+  return `<svg class="mori-arc-svg" viewBox="${ARC_VIEWBOX}" aria-hidden="true" focusable="false" style="${strokeDashStyle}" ${emptyAttr}>
+    <defs>
+      <linearGradient id="${gradId}" gradientUnits="userSpaceOnUse" x1="${ARC_START_PT.x.toFixed(2)}" y1="${ARC_START_PT.y.toFixed(2)}" x2="${tipPt.x.toFixed(2)}" y2="${tipPt.y.toFixed(2)}">
+        <stop offset="0%" stop-color="${startColor}" />
+        <stop offset="50%" stop-color="${midColor}" />
+        <stop offset="100%" stop-color="${endColor}" />
+      </linearGradient>
+    </defs>
+    <path class="mori-arc-track" d="${ARC_PATH_D}" />
+    <path class="mori-arc-fill" d="${ARC_PATH_D}" stroke="url(#${gradId})"${fillOpacity} />
+  </svg>`;
+}
+
 /** Build the decorative radial arc SVG (track + dynamic completeness gradient) for a card. */
 function createRadialArcSvg(scaleId) {
   const svg = createSvgEl("svg", {

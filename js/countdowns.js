@@ -10,7 +10,7 @@ import {
 import { getCountdowns } from "./store.js";
 import { $, esc, pad2, parseLocalInput } from "./utils.js";
 
-const STATE_META = Object.freeze({
+export const STATE_META = Object.freeze({
   upcoming: Object.freeze({
     label: "Counting Down To",
     className: "is-upcoming",

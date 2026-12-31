@@ -13,9 +13,11 @@ import {
   AI_SUGGESTIONS_STORAGE_KEY,
   AI_USAGE_STORAGE_KEY,
   ARCHIVE_ICON,
+  HOME_WIDGET_SLIDES_STORAGE_KEY,
   STORAGE_KEYS,
   UNARCHIVE_ICON,
 } from "../constants.js";
+import { restoreHomeWidgetScrollPositions } from "../homeWidgets.js";
 import { askConfirm } from "../sheets/modalSheets.js";
 import { openTray } from "../sheets/trayManager.js";
 import {
@@ -40,6 +42,7 @@ export const SYNC_STORAGE_KEYS = new Set([
   AI_USAGE_STORAGE_KEY,
   AI_SUGGESTIONS_STORAGE_KEY,
   AI_QUERY_STORAGE_KEY,
+  HOME_WIDGET_SLIDES_STORAGE_KEY,
 ]);
 
 const MENU_TRIGGER_IDS = [
@@ -252,7 +255,7 @@ export function syncHomeReorderUI() {
   }
 }
 
-/** Apply the persisted tile order to `#homeTilesGrid` and sync drag handle state. */
+/** Apply the persisted tile order to `#homeTilesGrid`, enforce row alignment for 3-column utility strips, and sync drag handles. */
 export function renderHomeTileOrder() {
   const gridEl = $("homeTilesGrid");
   if (!gridEl) return;
@@ -271,8 +274,38 @@ export function renderHomeTileOrder() {
   for (const tile of byId.values()) {
     ordered.push(tile);
   }
+
+  let col = 0;
+  for (let i = 0; i < ordered.length; i++) {
+    const tile = ordered[i];
+    tile.classList.remove("home-tile-row-start");
+    if (tile.classList.contains("home-tile-wide")) {
+      col = 0;
+      continue;
+    }
+    if (tile.classList.contains("home-tile-third")) {
+      let runLen = 1;
+      while (
+        i + runLen < ordered.length &&
+        ordered[i + runLen].classList.contains("home-tile-third")
+      ) {
+        runLen += 1;
+      }
+      if (col > 0 && col + runLen * 2 > 6) {
+        tile.classList.add("home-tile-row-start");
+        col = 2;
+        continue;
+      }
+      col = (col + 2) % 6;
+      continue;
+    }
+    if (col + 3 > 6) col = 0;
+    col = (col + 3) % 6;
+  }
+
   gridEl.append(...ordered);
   syncHomeReorderUI();
+  restoreHomeWidgetScrollPositions();
 }
 
 /** Update AI key status indicators in headers (`#reviewAiKeyBtn` / `#homeAiBtn`). */

@@ -284,7 +284,7 @@ function renderMonthGridHTML(item, done, today, anchor, options = {}) {
 }
 
 /** Render the current Monday–Sunday week strip with horizontal chain connectors. */
-function renderWeekGridHTML(item, done, today, anchor, options = {}) {
+export function renderWeekGridHTML(item, done, today, anchor, options = {}) {
   const { interactive = true, minDate = "", twoStateOnly = false } = options;
   const dates = weekDates(anchor);
 
