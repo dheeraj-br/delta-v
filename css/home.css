@@ -80,7 +80,7 @@
 .home-tile[data-menu-id="workspaces"] {
   --tile-accent: var(--magenta);
 }
-.home-tile[data-menu-id="cards"] {
+.home-tile[data-menu-id="routines"] {
   --tile-accent: var(--orange);
 }
 .home-tile[data-menu-id="habits"] {

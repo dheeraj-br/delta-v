@@ -6,21 +6,20 @@
 import { DEFAULT_MENU_ITEM_ORDER, STORAGE_KEYS } from "../constants.js";
 import {
   getActiveWorkspaceId,
-  getCardsRef,
   getCountdownsRef,
   getHabitsRef,
   getMainScope,
   getMementoConfigRef,
   getMenuOrderRef,
+  getRoutinesRef,
   getWorkspacesRef,
-  normalizeCardsList,
   normalizeCountdown,
   normalizeHabit,
   normalizeMementoConfig,
   normalizeMenuOrder,
+  normalizeRoutinesList,
   normalizeScopeData,
   normalizeWorkspace,
-  persistCards,
   persistCountdowns,
   persistHabits,
   persistMainCategories,
@@ -29,23 +28,24 @@ import {
   persistMainTasks,
   persistMementoConfig,
   persistMenuOrder,
+  persistRoutines,
   persistWorkspaces,
-  restoreCardsSnapshot,
   restoreCountdownsSnapshot,
   restoreHabitsSnapshot,
   restoreMenuOrderSnapshot,
+  restoreRoutinesSnapshot,
   restoreWorkspacesSnapshot,
-  serializeCard,
   serializeCountdown,
   serializeHabit,
+  serializeRoutine,
   serializeWorkspace,
   setActiveWorkspace,
-  setCardsRef,
   setCountdownsRef,
   setHabitsRef,
   setMainScope,
   setMementoConfigRef,
   setMenuOrderRef,
+  setRoutinesRef,
   setWorkspacesRef,
 } from "./state.js";
 import { getWorkspaceById } from "./workspaces.js";
@@ -77,7 +77,7 @@ export function exportState() {
     workspaces: getWorkspacesRef().map(serializeWorkspace),
     habits: getHabitsRef().map(serializeHabit),
     countdowns: getCountdownsRef().map(serializeCountdown),
-    cards: getCardsRef().map(serializeCard),
+    routines: getRoutinesRef().map(serializeRoutine),
     menuOrder: [...getMenuOrderRef()],
     reorderMode: mainScope.reorderMode,
     collapsedCategories: [...mainScope.collapsedCategories],
@@ -116,7 +116,7 @@ export function importState(raw) {
     workspaces: JSON.stringify(getWorkspacesRef().map(serializeWorkspace)),
     habits: JSON.stringify(getHabitsRef().map(serializeHabit)),
     countdowns: JSON.stringify(getCountdownsRef().map(serializeCountdown)),
-    cards: JSON.stringify(getCardsRef().map(serializeCard)),
+    routines: JSON.stringify(getRoutinesRef().map(serializeRoutine)),
     menuOrder: JSON.stringify(getMenuOrderRef()),
     reorderMode: mainScope.reorderMode,
     collapsedCategories: [...mainScope.collapsedCategories],
@@ -161,12 +161,8 @@ export function importState(raw) {
       : [],
   );
 
-  setCardsRef(
-    raw.cards !== undefined
-      ? normalizeCardsList(raw.cards)
-      : raw.cardsState !== undefined
-        ? normalizeCardsList(raw.cardsState)
-        : [],
+  setRoutinesRef(
+    raw.routines !== undefined ? normalizeRoutinesList(raw.routines) : [],
   );
 
   setMenuOrderRef(
@@ -189,7 +185,7 @@ export function importState(raw) {
     persistWorkspaces(),
     persistHabits(),
     persistCountdowns(),
-    persistCards(),
+    persistRoutines(),
     persistMenuOrder(),
     persistMainReorderMode(),
     persistMainCollapsedCategories(),
@@ -217,7 +213,7 @@ export function importState(raw) {
     restoreWorkspacesSnapshot(previous.workspaces);
     restoreHabitsSnapshot(previous.habits);
     restoreCountdownsSnapshot(previous.countdowns);
-    restoreCardsSnapshot(previous.cards);
+    restoreRoutinesSnapshot(previous.routines);
     restoreMenuOrderSnapshot(previous.menuOrder);
     setActiveWorkspace(previous.activeWorkspaceId);
     setMementoConfigRef(previous.mementoConfig);

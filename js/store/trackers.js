@@ -19,26 +19,26 @@ import {
   toDayStr,
 } from "../utils.js";
 import {
-  commitCardsMutation,
   commitCountdownsMutation,
   commitHabitsMutation,
+  commitRoutinesMutation,
   commitSnapshotMutation,
-  getCardsRef,
   getCountdownsRef,
   getHabitsRef,
   getMementoConfigRef,
   getMenuOrderRef,
+  getRoutinesRef,
   isValidCalendarDayKey,
   normalizeHabitColor,
   persistMementoConfig,
   persistMenuOrder,
   reorderByIds,
   restoreMenuOrderSnapshot,
-  setCardsRef,
   setCountdownsRef,
   setHabitsRef,
   setMementoConfigRef,
   setMenuOrderRef,
+  setRoutinesRef,
 } from "./state.js";
 
 /* ── Memento Mori Configuration ──────────────────────────────────────────── */
@@ -301,88 +301,247 @@ export function reorderCountdowns(orderedCountdownIds) {
   });
 }
 
-/* ── Routine Cards CRUD ──────────────────────────────────────────────────── */
+/* ── Routines CRUD ───────────────────────────────────────────────────────── */
 
-/** Return true if `card` was marked done on `dateKey` (`YYYY-MM-DD`). */
-export function isCardDoneOnDate(card, dateKey = toDayStr(Date.now())) {
-  if (!card || !card.done || !isValidCalendarDayKey(dateKey)) return false;
-  return card.done[dateKey] === true;
+/** Return true if `step` was marked done on `dateKey` (`YYYY-MM-DD`). */
+export function isRoutineStepDoneOnDate(step, dateKey = toDayStr(Date.now())) {
+  if (!step || !step.done || !isValidCalendarDayKey(dateKey)) return false;
+  return step.done[dateKey] === true;
 }
 
-/** Return the in-memory list of routine cards. */
-export function getCards() {
-  return getCardsRef();
+/** Resolve daily progress, active step index, and completion state for `routine` on `dateKey`. */
+export function getRoutineProgressForDate(
+  routine,
+  dateKey = toDayStr(Date.now()),
+) {
+  const steps = Array.isArray(routine?.steps) ? routine.steps : [];
+  const total = steps.length;
+  if (total === 0) {
+    return {
+      total: 0,
+      done: 0,
+      currentIndex: 0,
+      currentStep: null,
+      isCompleteView: false,
+    };
+  }
+
+  let done = 0;
+  for (const step of steps) {
+    if (isRoutineStepDoneOnDate(step, dateKey)) done += 1;
+  }
+
+  const sameSessionDay = routine?.sessionDate === dateKey;
+  let currentIndex = 0;
+  if (sameSessionDay && routine?.activeStepId) {
+    const idx = steps.findIndex((s) => s.id === routine.activeStepId);
+    if (idx !== -1) currentIndex = idx;
+  }
+
+  const isCompleteView = sameSessionDay && Boolean(routine?.isCompleteView);
+  return {
+    total,
+    done,
+    currentIndex,
+    currentStep: steps[currentIndex] || null,
+    isCompleteView,
+  };
 }
 
-/** Find a routine card by ID, or return null if missing. */
-export function getCardById(cardId) {
-  return getCardsRef().find((c) => c.id === cardId) || null;
+/** Return the in-memory list of routines. */
+export function getRoutines() {
+  return getRoutinesRef();
 }
 
-/** Create and persist a new routine card (`createdDate` defaults to today). */
-export function createCard(
-  { title, description = "", createdDate } = {},
+/** Find a routine by ID, or return null if missing. */
+export function getRoutineById(routineId) {
+  return getRoutinesRef().find((r) => r.id === routineId) || null;
+}
+
+/** Find a step inside a routine by IDs, returning `{ routine, step }` or nulls. */
+export function getRoutineStepById(routineId, stepId) {
+  const routine = getRoutineById(routineId);
+  if (!routine) return { routine: null, step: null };
+  const step = (routine.steps || []).find((s) => s.id === stepId) || null;
+  return { routine, step };
+}
+
+/** Create and persist a new routine (`createdDate` defaults to today). */
+export function createRoutine(
+  { title, createdDate } = {},
   nowMs = Date.now(),
 ) {
   const cleanTitle = normalizeSingleLine(title, NAME_MAX);
-  if (!cleanTitle) return { ok: false, error: "Enter a card title" };
+  if (!cleanTitle) return { ok: false, error: "Enter a routine name" };
 
   const todayKey = isValidCalendarDayKey(createdDate)
     ? createdDate
     : toDayStr(nowMs);
-  return commitCardsMutation(() => {
-    const card = {
+  return commitRoutinesMutation(() => {
+    const routine = {
       id: generateId(),
       title: cleanTitle,
-      description: normalizeMultiline(description, DESC_MAX),
       createdDate: todayKey,
-      done: {},
+      steps: [],
+      sessionDate: todayKey,
+      activeStepId: null,
+      isCompleteView: false,
     };
-    getCardsRef().push(card);
-    return { ok: true, card };
+    getRoutinesRef().push(routine);
+    return { ok: true, routine };
   });
 }
 
-/** Update and persist an existing routine card's title and/or description. */
-export function updateCard(cardId, updates = {}) {
-  return commitCardsMutation(() => {
-    const card = getCardById(cardId);
-    if (!card) return { ok: false, error: "Card no longer exists" };
+/** Rename and persist an existing routine. */
+export function updateRoutine(routineId, updates = {}) {
+  return commitRoutinesMutation(() => {
+    const routine = getRoutineById(routineId);
+    if (!routine) return { ok: false, error: "Routine no longer exists" };
 
     if (updates.title !== undefined) {
       const cleanTitle = normalizeSingleLine(updates.title, NAME_MAX);
-      if (!cleanTitle) return { ok: false, error: "Enter a card title" };
-      card.title = cleanTitle;
+      if (!cleanTitle) return { ok: false, error: "Enter a routine name" };
+      routine.title = cleanTitle;
     }
-    if (updates.description !== undefined) {
-      card.description = normalizeMultiline(updates.description, DESC_MAX);
-    }
-    return { ok: true, card };
+    return { ok: true, routine };
   });
 }
 
-/** Delete and persist a routine card. */
-export function deleteCard(cardId) {
-  return commitCardsMutation(() => {
-    const list = getCardsRef();
+/** Delete and persist a routine. */
+export function deleteRoutine(routineId) {
+  return commitRoutinesMutation(() => {
+    const list = getRoutinesRef();
     const prevLen = list.length;
-    setCardsRef(list.filter((c) => c.id !== cardId));
-    if (getCardsRef().length === prevLen) {
-      return { ok: false, error: "Card was already deleted" };
+    setRoutinesRef(list.filter((r) => r.id !== routineId));
+    if (getRoutinesRef().length === prevLen) {
+      return { ok: false, error: "Routine was already deleted" };
     }
     return { ok: true };
   });
 }
 
-/** Set or toggle a routine card's completion state for `nowMs`'s calendar day and persist. */
-export function toggleCardDone(cardId, completed = undefined, nowMs = Date.now()) {
+/** Reorder routines and persist the updated sequence. */
+export function reorderRoutines(orderedRoutineIds) {
+  return commitRoutinesMutation(() => {
+    const check = reorderByIds(getRoutinesRef(), orderedRoutineIds);
+    if (!check.ok) return check;
+    setRoutinesRef(check.reordered);
+    return { ok: true };
+  });
+}
+
+/** Add a new step to `routineId`, activate it in today's session, and persist. */
+export function addRoutineStep(
+  routineId,
+  { title, description = "", createdDate } = {},
+  nowMs = Date.now(),
+) {
+  const cleanTitle = normalizeSingleLine(title, NAME_MAX);
+  if (!cleanTitle) return { ok: false, error: "Enter a step title" };
+
   const todayKey = toDayStr(nowMs);
-  return commitCardsMutation(() => {
-    const card = getCardById(cardId);
-    if (!card) return { ok: false, error: "Card no longer exists" };
+  const stepCreated = isValidCalendarDayKey(createdDate)
+    ? createdDate
+    : todayKey;
+
+  return commitRoutinesMutation(() => {
+    const routine = getRoutineById(routineId);
+    if (!routine) return { ok: false, error: "Routine no longer exists" };
+
+    const step = {
+      id: generateId(),
+      title: cleanTitle,
+      description: normalizeMultiline(description, DESC_MAX),
+      createdDate: stepCreated,
+      done: {},
+    };
+    routine.steps.push(step);
+    routine.sessionDate = todayKey;
+    routine.activeStepId = step.id;
+    routine.isCompleteView = false;
+    return { ok: true, routine, step };
+  });
+}
+
+/** Update an existing step's title and/or description and persist. */
+export function updateRoutineStep(routineId, stepId, updates = {}) {
+  return commitRoutinesMutation(() => {
+    const { routine, step } = getRoutineStepById(routineId, stepId);
+    if (!routine || !step) {
+      return { ok: false, error: "Step no longer exists" };
+    }
+
+    if (updates.title !== undefined) {
+      const cleanTitle = normalizeSingleLine(updates.title, NAME_MAX);
+      if (!cleanTitle) return { ok: false, error: "Enter a step title" };
+      step.title = cleanTitle;
+    }
+    if (updates.description !== undefined) {
+      step.description = normalizeMultiline(updates.description, DESC_MAX);
+    }
+    return { ok: true, routine, step };
+  });
+}
+
+/** Delete a step from a routine, adjusting today's active step safely, and persist. */
+export function deleteRoutineStep(routineId, stepId, nowMs = Date.now()) {
+  const todayKey = toDayStr(nowMs);
+  return commitRoutinesMutation(() => {
+    const routine = getRoutineById(routineId);
+    if (!routine) return { ok: false, error: "Routine no longer exists" };
+
+    const idx = routine.steps.findIndex((s) => s.id === stepId);
+    if (idx === -1) return { ok: false, error: "Step was already deleted" };
+
+    routine.steps.splice(idx, 1);
+
+    if (routine.steps.length === 0) {
+      routine.sessionDate = todayKey;
+      routine.activeStepId = null;
+      routine.isCompleteView = false;
+    } else if (routine.sessionDate !== todayKey) {
+      routine.sessionDate = todayKey;
+      routine.activeStepId = routine.steps[0].id;
+      routine.isCompleteView = false;
+    } else if (routine.activeStepId === stepId) {
+      const nextStep = routine.steps[Math.min(idx, routine.steps.length - 1)];
+      routine.activeStepId = nextStep.id;
+      routine.isCompleteView = false;
+    }
+
+    return { ok: true, routine };
+  });
+}
+
+/** Reorder steps inside a routine and persist. */
+export function reorderRoutineSteps(routineId, orderedStepIds) {
+  return commitRoutinesMutation(() => {
+    const routine = getRoutineById(routineId);
+    if (!routine) return { ok: false, error: "Routine no longer exists" };
+
+    const check = reorderByIds(routine.steps, orderedStepIds);
+    if (!check.ok) return check;
+    routine.steps = check.reordered;
+    return { ok: true, routine };
+  });
+}
+
+/** Set or toggle a routine step's completion state for `nowMs`'s calendar day and persist. */
+export function toggleRoutineStepDone(
+  routineId,
+  stepId,
+  completed = undefined,
+  nowMs = Date.now(),
+) {
+  const todayKey = toDayStr(nowMs);
+  return commitRoutinesMutation(() => {
+    const { routine, step } = getRoutineStepById(routineId, stepId);
+    if (!routine || !step) {
+      return { ok: false, error: "Step no longer exists" };
+    }
 
     const doneMap =
-      card.done && typeof card.done === "object" ? { ...card.done } : {};
+      step.done && typeof step.done === "object" ? { ...step.done } : {};
     const wasDone = doneMap[todayKey] === true;
     const nextDone = completed === undefined ? !wasDone : Boolean(completed);
     if (nextDone) {
@@ -390,8 +549,63 @@ export function toggleCardDone(cardId, completed = undefined, nowMs = Date.now()
     } else {
       delete doneMap[todayKey];
     }
-    card.done = doneMap;
-    return { ok: true, completed: nextDone, dateKey: todayKey, card };
+    step.done = doneMap;
+    return { ok: true, completed: nextDone, dateKey: todayKey, routine, step };
+  });
+}
+
+/** Update and persist the current runner position / completion view for today. */
+export function setRoutineSessionState(
+  routineId,
+  { activeStepId, isCompleteView } = {},
+  nowMs = Date.now(),
+) {
+  const todayKey = toDayStr(nowMs);
+  return commitRoutinesMutation(() => {
+    const routine = getRoutineById(routineId);
+    if (!routine) return { ok: false, error: "Routine no longer exists" };
+
+    routine.sessionDate = todayKey;
+    if (routine.steps.length === 0) {
+      routine.activeStepId = null;
+      routine.isCompleteView = false;
+      return { ok: true, routine };
+    }
+
+    if (activeStepId !== undefined) {
+      const valid = routine.steps.some((s) => s.id === activeStepId);
+      routine.activeStepId = valid ? activeStepId : routine.steps[0].id;
+    } else if (
+      !routine.activeStepId ||
+      !routine.steps.some((s) => s.id === routine.activeStepId)
+    ) {
+      routine.activeStepId = routine.steps[0].id;
+    }
+
+    if (isCompleteView !== undefined) {
+      routine.isCompleteView = Boolean(isCompleteView);
+    }
+
+    return { ok: true, routine };
+  });
+}
+
+/** Clear today's done marks across all steps of `routineId` and reset runner to Step 1. */
+export function resetRoutineTodayProgress(routineId, nowMs = Date.now()) {
+  const todayKey = toDayStr(nowMs);
+  return commitRoutinesMutation(() => {
+    const routine = getRoutineById(routineId);
+    if (!routine) return { ok: false, error: "Routine no longer exists" };
+
+    for (const step of routine.steps) {
+      if (step.done && typeof step.done === "object") {
+        delete step.done[todayKey];
+      }
+    }
+    routine.sessionDate = todayKey;
+    routine.activeStepId = routine.steps[0]?.id || null;
+    routine.isCompleteView = false;
+    return { ok: true, routine };
   });
 }
 

@@ -11,14 +11,14 @@ export const WORKSPACES_STORAGE_KEY = "delta-v-workspaces";
 export const MEMENTO_CONFIG_STORAGE_KEY = "delta-v-memento-config";
 export const HABITS_STORAGE_KEY = "delta-v-habits";
 export const COUNTDOWNS_STORAGE_KEY = "delta-v-countdowns";
-export const CARDS_STORAGE_KEY = "delta-v-cards";
+export const ROUTINES_STORAGE_KEY = "delta-v-routines";
 export const MENU_ORDER_STORAGE_KEY = "delta-v-menu-order";
 
 /** Default order of tiles on `#homeView` (persisted via `MENU_ORDER_STORAGE_KEY`). */
 export const DEFAULT_MENU_ITEM_ORDER = Object.freeze([
   "todo",
   "workspaces",
-  "cards",
+  "routines",
   "habits",
   "countdowns",
   "stats",
@@ -65,7 +65,7 @@ export const STORAGE_KEYS = [
   MEMENTO_CONFIG_STORAGE_KEY,
   HABITS_STORAGE_KEY,
   COUNTDOWNS_STORAGE_KEY,
-  CARDS_STORAGE_KEY,
+  ROUTINES_STORAGE_KEY,
   MENU_ORDER_STORAGE_KEY,
 ];
 

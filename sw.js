@@ -1,4 +1,4 @@
-const CACHE_NAME = "delta-v-48";
+const CACHE_NAME = "delta-v-49";
 const ASSETS = [
   "./",
   "./index.html",
@@ -19,7 +19,6 @@ const ASSETS = [
   "./js/app/detailView.js",
   "./js/app/helpers.js",
   "./js/app/router.js",
-  "./js/cards.js",
   "./js/constants.js",
   "./js/countdowns.js",
   "./js/dragManager.js",
@@ -27,6 +26,7 @@ const ASSETS = [
   "./js/memento.js",
   "./js/renderer.js",
   "./js/review.js",
+  "./js/routines.js",
   "./js/stats.js",
   "./js/store.js",
   "./js/store/backup.js",
@@ -37,12 +37,12 @@ const ASSETS = [
   "./js/store/trackers.js",
   "./js/store/workspaces.js",
   "./js/utils.js",
-  "./js/sheets/cardSheet.js",
   "./js/sheets/categorySheet.js",
   "./js/sheets/countdownSheet.js",
   "./js/sheets/habitSheet.js",
   "./js/sheets/modalSheets.js",
   "./js/sheets/pickerSheet.js",
+  "./js/sheets/routineSheet.js",
   "./js/sheets/taskSheet.js",
   "./js/sheets/trayManager.js",
   "./js/sheets/workspaceSheet.js",

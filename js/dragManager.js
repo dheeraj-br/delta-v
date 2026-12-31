@@ -20,6 +20,8 @@ import {
   reorderCountdowns,
   reorderHabits,
   reorderMenuItems,
+  reorderRoutineSteps,
+  reorderRoutines,
   reorderSubtasks,
   reorderTasksInCategory,
   reorderWorkspaces,
@@ -108,6 +110,8 @@ function placeIndicator(indicatorEl, container, siblings, index) {
   const isEmptyAddSub = anchorEl.classList.contains("add-sub");
   const isCardList =
     container.id === "countdownsList" ||
+    container.id === "routinesList" ||
+    container.id === "routineQueueList" ||
     container.classList.contains("workspace-list");
   const taskRect = isEmptyAddSub
     ? anchorEl.closest(".task")?.getBoundingClientRect()
@@ -887,6 +891,35 @@ export function initHabitDragManager(listEl, onRender) {
     datasetKey: "habitId",
     dataAttr: "data-habit-id",
     onReorder: reorderHabits,
+  });
+}
+
+/** Initialize pointer drag-and-drop and keyboard reordering for `#routinesList`. */
+export function initRoutineDragManager(listEl, onRender) {
+  return createCardListDragManager(listEl, onRender, {
+    kind: "routine",
+    cardClass: "routine-home-card",
+    handleClass: "routine-drag-handle",
+    datasetKey: "routineId",
+    dataAttr: "data-routine-id",
+    onReorder: reorderRoutines,
+  });
+}
+
+/** Initialize pointer drag-and-drop and keyboard reordering for `#routineQueueList`. */
+export function initRoutineStepDragManager(listEl, getRoutineId, onRender) {
+  return createCardListDragManager(listEl, onRender, {
+    kind: "routine-step",
+    cardClass: "routine-queue-item",
+    handleClass: "routine-step-drag-handle",
+    datasetKey: "stepId",
+    dataAttr: "data-step-id",
+    onReorder: (orderedStepIds) => {
+      const routineId = typeof getRoutineId === "function" ? getRoutineId() : null;
+      if (!routineId) return { ok: false, error: "Routine no longer exists" };
+      return reorderRoutineSteps(routineId, orderedStepIds);
+    },
+    canDrag: () => Boolean(typeof getRoutineId === "function" && getRoutineId()),
   });
 }
 

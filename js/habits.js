@@ -5,7 +5,7 @@
 
 import { HABIT_DEFAULT_COLOR } from "./constants.js";
 import { toast } from "./sheets/modalSheets.js";
-import { cycleHabitDayStatus, getHabitById } from "./store.js";
+import { cycleHabitDayStatus, getHabitById, getHabits } from "./store.js";
 import { $, esc, normalizeHabitStatus, toDayStr } from "./utils.js";
 
 const MONTH_WEEKDAY_HEADERS = Object.freeze([
@@ -26,6 +26,15 @@ const WEEK_DAY_LABELS = Object.freeze([
   "Sat",
   "Sun",
 ]);
+const OVERVIEW_WEEK_LABELS = Object.freeze([
+  "Mo",
+  "Tu",
+  "We",
+  "Th",
+  "Fr",
+  "Sa",
+  "Su",
+]);
 
 const STATUS_META = Object.freeze({
   done: Object.freeze({ label: "Done" }),
@@ -38,6 +47,12 @@ let visibilityBound = false;
 let activeHabitId = null;
 let renderedDayKey = null;
 let midnightTimerId = null;
+
+let historyInitialized = false;
+let historyActive = false;
+let historyMode = "weekly"; // "weekly" | "monthly"
+let historyDayKey = null;
+let historyMidnightTimerId = null;
 
 /** Format a local Date as `"YYYY-MM-DD"`. */
 export function isoDate(date) {
@@ -388,25 +403,151 @@ export function renderHabitTrackerHTML(habit, anchor = new Date()) {
   });
 }
 
-/** Build non-editable Monthly/Weekly tracker HTML for a routine card's history view. */
-export function renderCardHistoryTrackerHTML(card, anchor = new Date()) {
+/** Build non-editable Monthly/Weekly tracker HTML for a routine's history view. */
+export function renderRoutineHistoryTrackerHTML(routine, anchor = new Date()) {
+  const todayKey = isoDate(anchor);
+  const steps = Array.isArray(routine?.steps) ? routine.steps : [];
+  const derivedDone = {};
+
+  if (steps.length > 0) {
+    const candidateDates = new Set([
+      ...weekDates(anchor),
+      ...monthCells(anchor).filter(Boolean),
+    ]);
+    for (const step of steps) {
+      if (!step?.done || typeof step.done !== "object") continue;
+      for (const [k, v] of Object.entries(step.done)) {
+        if (v === true && /^\d{4}-\d{2}-\d{2}$/.test(k)) {
+          candidateDates.add(k);
+        }
+      }
+    }
+
+    for (const dayKey of candidateDates) {
+      if (dayKey > todayKey) continue;
+      const activeStepsOnDay = steps.filter(
+        (step) =>
+          (!step.createdDate || step.createdDate <= dayKey) ||
+          step.done?.[dayKey] === true,
+      );
+      if (
+        activeStepsOnDay.length > 0 &&
+        activeStepsOnDay.every((step) => step.done?.[dayKey] === true)
+      ) {
+        derivedDone[dayKey] = true;
+      }
+    }
+  }
+
   return buildTrackerCardHTML(
     {
-      id: card?.id || "",
+      id: routine?.id || "",
       color: HABIT_DEFAULT_COLOR,
-      done: card?.done || {},
+      done: derivedDone,
     },
     anchor,
     {
       interactive: false,
-      minDate: card?.createdDate || "",
+      minDate: routine?.createdDate || "",
       twoStateOnly: true,
       showAllStatusPills: false,
     },
   );
 }
 
-/** Cancel the pending midnight rollover timeout if scheduled. */
+/** Render a single read-only day square for the combined Habits History views. */
+function renderOverviewSquareHTML(habitName, date, status, isFuture, sizeClass) {
+  const label = isFuture
+    ? "Future date"
+    : status
+      ? STATUS_META[status]?.label || "Done"
+      : "Unset";
+  const statusClass = isFuture
+    ? "is-future"
+    : status
+      ? `is-${status}`
+      : "is-unset";
+
+  return `<span class="habit-overview-square ${sizeClass} ${statusClass}" title="${esc(label)}" aria-label="${esc(`${habitName} — ${date}: ${label}`)}"></span>`;
+}
+
+/** Build read-only combined Weekly view HTML for all habit chains (Mo–Su, no badges, no wrapping). */
+export function renderHabitsWeeklyHistoryHTML(habits, anchor = new Date()) {
+  if (!Array.isArray(habits) || habits.length === 0) {
+    return '<div class="empty">No habit chains yet. Tap <strong>+</strong> to add your first habit chain.</div>';
+  }
+
+  const today = isoDate(anchor);
+  const dates = weekDates(anchor);
+  const headHTML = `<div class="habit-weekly-head">
+    <span class="habit-weekly-head-spacer" aria-hidden="true"></span>
+    ${OVERVIEW_WEEK_LABELS.map((day) => `<span class="habit-weekly-col-head">${day}</span>`).join("")}
+  </div>`;
+
+  const rowsHTML = habits
+    .map((habit) => {
+      const done = habit?.done || {};
+      const name = String(habit?.name ?? "");
+      const cellsHTML = dates
+        .map((date) => {
+          const isFuture = date > today;
+          const status = isFuture ? null : normalizeNodeStatus(done[date]);
+          return renderOverviewSquareHTML(name, date, status, isFuture, "is-week");
+        })
+        .join("");
+
+      return `<div class="habit-weekly-row">
+        <span class="habit-weekly-name" title="${esc(name)}">${esc(name)}</span>
+        ${cellsHTML}
+      </div>`;
+    })
+    .join("");
+
+  return `<div class="habit-weekly-table">${headHTML}${rowsHTML}</div>`;
+}
+
+/** Build read-only combined Monthly view HTML (2-column grid, current month only, no badges, no wrapping). */
+export function renderHabitsMonthlyHistoryHTML(habits, anchor = new Date()) {
+  if (!Array.isArray(habits) || habits.length === 0) {
+    return '<div class="empty">No habit chains yet. Tap <strong>+</strong> to add your first habit chain.</div>';
+  }
+
+  const today = isoDate(anchor);
+  const cells = monthCells(anchor);
+  const monthLabel = anchor.toLocaleDateString(undefined, {
+    month: "long",
+    year: "numeric",
+  });
+
+  const cardsHTML = habits
+    .map((habit) => {
+      const done = habit?.done || {};
+      const name = String(habit?.name ?? "");
+      const squaresHTML = cells
+        .map((date) => {
+          if (!date) {
+            return '<span class="habit-overview-blank" aria-hidden="true"></span>';
+          }
+          const isFuture = date > today;
+          const status = isFuture ? null : normalizeNodeStatus(done[date]);
+          return renderOverviewSquareHTML(name, date, status, isFuture, "is-month");
+        })
+        .join("");
+
+      return `<article class="habit-monthly-card">
+        <h2 class="habit-monthly-name" title="${esc(name)}">${esc(name)}</h2>
+        <div class="habit-monthly-cells">${squaresHTML}</div>
+      </article>`;
+    })
+    .join("");
+
+  return `<div class="habit-monthly-wrap">
+    <div class="habit-monthly-caption">${esc(monthLabel)}</div>
+    <div class="habit-monthly-grid">${cardsHTML}</div>
+  </div>`;
+}
+
+/** Cancel the pending midnight rollover timeout for the single-habit tracker. */
 function clearMidnightTimer() {
   if (midnightTimerId !== null) {
     clearTimeout(midnightTimerId);
@@ -414,10 +555,22 @@ function clearMidnightTimer() {
   }
 }
 
-/** Schedule an automatic re-render shortly after local midnight so "today" advances cleanly. */
-function scheduleMidnightRefresh() {
-  clearMidnightTimer();
-  if (!activeHabitId || typeof setTimeout !== "function") return;
+/** Cancel the pending midnight rollover timeout for the combined history view. */
+function clearHistoryMidnightTimer() {
+  if (historyMidnightTimerId !== null) {
+    clearTimeout(historyMidnightTimerId);
+    historyMidnightTimerId = null;
+  }
+}
+
+/** Schedule an automatic re-render shortly after local midnight when a view is active. */
+function scheduleNextMidnight(isStillActive, getTimerId, setTimerId, onMidnight) {
+  const prevId = getTimerId();
+  if (prevId !== null) {
+    clearTimeout(prevId);
+    setTimerId(null);
+  }
+  if (!isStillActive() || typeof setTimeout !== "function") return;
   if (typeof document !== "undefined" && document.hidden) return;
 
   const now = new Date();
@@ -432,23 +585,107 @@ function scheduleMidnightRefresh() {
   );
   const targetMs = nextMidnight.getTime();
   const arm = () => {
-    if (!activeHabitId) {
-      midnightTimerId = null;
+    if (!isStillActive()) {
+      setTimerId(null);
       return;
     }
     const remainingMs = targetMs - Date.now();
     if (remainingMs > 25) {
-      midnightTimerId = setTimeout(arm, remainingMs);
-      midnightTimerId.unref?.();
+      const id = setTimeout(arm, remainingMs);
+      id.unref?.();
+      setTimerId(id);
       return;
     }
-    midnightTimerId = null;
-    renderActiveHabit(new Date());
-    scheduleMidnightRefresh();
+    setTimerId(null);
+    onMidnight(new Date());
+    scheduleNextMidnight(isStillActive, getTimerId, setTimerId, onMidnight);
   };
 
-  midnightTimerId = setTimeout(arm, Math.max(1000, targetMs - now.getTime()));
-  midnightTimerId.unref?.();
+  const id = setTimeout(arm, Math.max(1000, targetMs - now.getTime()));
+  id.unref?.();
+  setTimerId(id);
+}
+
+/** Schedule an automatic re-render shortly after local midnight so "today" advances cleanly. */
+function scheduleMidnightRefresh() {
+  scheduleNextMidnight(
+    () => Boolean(activeHabitId),
+    () => midnightTimerId,
+    (id) => {
+      midnightTimerId = id;
+    },
+    (now) => renderActiveHabit(now),
+  );
+}
+
+/** Schedule midnight refresh for the combined Habits History view. */
+function scheduleHistoryMidnightRefresh() {
+  scheduleNextMidnight(
+    () => historyActive,
+    () => historyMidnightTimerId,
+    (id) => {
+      historyMidnightTimerId = id;
+    },
+    (now) => renderHabitsHistory(now),
+  );
+}
+
+/** Render the combined Habits History view in its active weekly or monthly mode. */
+function renderHabitsHistory(now = new Date()) {
+  if (!historyActive) return;
+  const container = $("habitsHistoryContainer");
+  const toggleBtn = $("habitsHistoryToggleBtn");
+  const isMonthly = historyMode === "monthly";
+
+  if (toggleBtn) {
+    toggleBtn.textContent = isMonthly ? "Weekly" : "Monthly";
+    toggleBtn.setAttribute("aria-pressed", String(isMonthly));
+    toggleBtn.setAttribute(
+      "aria-label",
+      isMonthly ? "Show weekly view" : "Show monthly view",
+    );
+  }
+
+  if (!container) return;
+  historyDayKey = isoDate(now);
+  const habits = getHabits();
+  container.innerHTML = isMonthly
+    ? renderHabitsMonthlyHistoryHTML(habits, now)
+    : renderHabitsWeeklyHistoryHTML(habits, now);
+}
+
+/** Bind shared visibility / focus day-rollover listeners once. */
+function bindDayRolloverListeners() {
+  if (
+    visibilityBound ||
+    typeof document === "undefined" ||
+    typeof document.addEventListener !== "function"
+  ) {
+    return;
+  }
+  visibilityBound = true;
+  const syncDayRollover = () => {
+    if (document.hidden) {
+      clearMidnightTimer();
+      clearHistoryMidnightTimer();
+      return;
+    }
+    const now = new Date();
+    const todayKey = isoDate(now);
+    if (activeHabitId) {
+      if (todayKey !== renderedDayKey) renderActiveHabit(now);
+      scheduleMidnightRefresh();
+    }
+    if (historyActive) {
+      if (todayKey !== historyDayKey) renderHabitsHistory(now);
+      scheduleHistoryMidnightRefresh();
+    }
+  };
+  document.addEventListener("visibilitychange", syncDayRollover);
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("focus", syncDayRollover);
+    window.addEventListener("pageshow", syncDayRollover);
+  }
 }
 
 /** Render the active habit tracker card and preserve keyboard focus across day-button updates. */
@@ -521,30 +758,43 @@ export function initHabitTrackerView() {
     });
   }
 
-  if (
-    !visibilityBound &&
-    typeof document !== "undefined" &&
-    typeof document.addEventListener === "function"
-  ) {
-    visibilityBound = true;
-    const syncDayRollover = () => {
-      if (document.hidden) {
-        clearMidnightTimer();
-        return;
-      }
-      if (!activeHabitId) return;
-      const now = new Date();
-      if (isoDate(now) !== renderedDayKey) {
-        renderActiveHabit(now);
-      }
-      scheduleMidnightRefresh();
-    };
-    document.addEventListener("visibilitychange", syncDayRollover);
-    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
-      window.addEventListener("focus", syncDayRollover);
-      window.addEventListener("pageshow", syncDayRollover);
-    }
-  }
+  bindDayRolloverListeners();
+}
+
+/** Initialize header toggle listener and rollover handlers for `#habitsHistoryView`. */
+export function initHabitsHistoryView() {
+  if (historyInitialized) return;
+  historyInitialized = true;
+  $("habitsHistoryToggleBtn")?.addEventListener("click", () => {
+    if (!historyActive) return;
+    historyMode = historyMode === "weekly" ? "monthly" : "weekly";
+    renderHabitsHistory(new Date());
+  });
+  bindDayRolloverListeners();
+}
+
+/** Activate the combined Habits History view (always starting in Weekly mode). */
+export function activateHabitsHistoryView() {
+  historyActive = true;
+  historyMode = "weekly";
+  renderHabitsHistory(new Date());
+  scheduleHistoryMidnightRefresh();
+}
+
+/** Clear active combined Habits History state and timer when leaving `#habitsHistoryView`. */
+export function deactivateHabitsHistoryView() {
+  historyActive = false;
+  historyMode = "weekly";
+  historyDayKey = null;
+  clearHistoryMidnightTimer();
+  const container = $("habitsHistoryContainer");
+  if (container) container.innerHTML = "";
+}
+
+/** Re-render the combined Habits History view if currently visible. */
+export function refreshHabitsHistoryView() {
+  if (!historyActive) return;
+  renderHabitsHistory(new Date());
 }
 
 /** Activate the dedicated habit tracker view for `habitId`. */

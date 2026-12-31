@@ -807,10 +807,16 @@
   .sheet-menu-item,
   .data-usage-fill,
   .toast,
-  .cards-progress-fill,
-  .cards-item,
-  .cards-item-title,
-  .cards-pill-btn,
+  .routine-home-card,
+  .routine-home-fill,
+  .routine-queue-btn,
+  .routine-segment,
+  .routine-step-edit-btn,
+  .routine-complete-primary-btn,
+  .routine-nav-btn,
+  .routine-done-btn,
+  .routine-next-btn,
+  .routine-queue-item,
   .review-suggest-toggle,
   .review-suggest-dot,
   .ai-key-dropdown-chev,
@@ -823,6 +829,12 @@
   .priority-option,
   .popout-suggest-option {
     transition: none;
+  }
+
+  .routine-step-card.is-anim-next,
+  .routine-step-card.is-anim-prev,
+  .routine-complete-card.is-anim-next {
+    animation: none;
   }
 
   .habit-chain-node:hover,

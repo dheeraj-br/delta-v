@@ -4,7 +4,6 @@
  */
 
 import {
-  CARDS_STORAGE_KEY,
   CAT_MAX,
   CATEGORIES_STORAGE_KEY,
   COLLAPSED_CATS_STORAGE_KEY,
@@ -21,6 +20,7 @@ import {
   MENU_ORDER_STORAGE_KEY,
   NAME_MAX,
   REORDER_LAYOUT_STORAGE_KEY,
+  ROUTINES_STORAGE_KEY,
   TASKS_STORAGE_KEY,
   UNCATEGORIZED_COLOR,
   UNCATEGORIZED_ID,
@@ -56,7 +56,7 @@ let activeWorkspaceId = null;
 let mementoConfig = { ...MEMENTO_DEFAULTS };
 let habits = [];
 let countdowns = [];
-let cards = [];
+let routines = [];
 let menuOrder = [...DEFAULT_MENU_ITEM_ORDER];
 
 export function getMainScope() {
@@ -99,12 +99,12 @@ export function setCountdownsRef(next) {
   countdowns = next;
 }
 
-export function getCardsRef() {
-  return cards;
+export function getRoutinesRef() {
+  return routines;
 }
 
-export function setCardsRef(next) {
-  cards = next;
+export function setRoutinesRef(next) {
+  routines = next;
 }
 
 export function getMenuOrderRef() {
@@ -598,7 +598,7 @@ export function restoreCountdownsSnapshot(jsonStr) {
   }));
 }
 
-function normalizeCardDoneMap(rawDone) {
+function normalizeRoutineStepDoneMap(rawDone) {
   if (!rawDone || typeof rawDone !== "object" || Array.isArray(rawDone)) {
     return {};
   }
@@ -612,7 +612,11 @@ function normalizeCardDoneMap(rawDone) {
   return clean;
 }
 
-function normalizeCard(raw, seenCardIds, fallbackDate = toDayStr(Date.now())) {
+function normalizeRoutineStep(
+  raw,
+  seenStepIds,
+  fallbackDate = toDayStr(Date.now()),
+) {
   if (!raw || typeof raw !== "object") return null;
   const title = normalizeSingleLine(raw.title, NAME_MAX);
   if (!title) return null;
@@ -624,25 +628,82 @@ function normalizeCard(raw, seenCardIds, fallbackDate = toDayStr(Date.now())) {
     : fallbackDate;
 
   return {
-    id: ensureUniqueId(raw.id, seenCardIds),
+    id: ensureUniqueId(raw.id, seenStepIds),
     title,
     description: normalizeMultiline(raw.description, DESC_MAX),
     createdDate,
-    done: normalizeCardDoneMap(raw.done),
+    done: normalizeRoutineStepDoneMap(raw.done),
   };
 }
 
-export function serializeCard(card) {
+function normalizeRoutine(
+  raw,
+  seenRoutineIds,
+  fallbackDate = toDayStr(Date.now()),
+) {
+  if (!raw || typeof raw !== "object") return null;
+  const title = normalizeSingleLine(raw.title, NAME_MAX);
+  if (!title) return null;
+
+  const rawCreated =
+    typeof raw.createdDate === "string" ? raw.createdDate.trim() : "";
+  const createdDate = isValidCalendarDayKey(rawCreated)
+    ? rawCreated
+    : fallbackDate;
+
+  const stepIds = new Set();
+  const steps = Array.isArray(raw.steps)
+    ? raw.steps
+        .map((s) => normalizeRoutineStep(s, stepIds, createdDate))
+        .filter(Boolean)
+    : [];
+
+  const rawSessionDate =
+    typeof raw.sessionDate === "string" ? raw.sessionDate.trim() : "";
+  const sessionDate = isValidCalendarDayKey(rawSessionDate)
+    ? rawSessionDate
+    : fallbackDate;
+  const rawActiveId =
+    typeof raw.activeStepId === "string" ? raw.activeStepId.trim() : "";
+  const activeStepId = steps.some((s) => s.id === rawActiveId)
+    ? rawActiveId
+    : steps[0]?.id || null;
+  const isCompleteView = steps.length > 0 && Boolean(raw.isCompleteView);
+
   return {
-    id: card.id,
-    title: card.title,
-    description: card.description,
-    createdDate: card.createdDate,
-    done: { ...(card.done || {}) },
+    id: ensureUniqueId(raw.id, seenRoutineIds),
+    title,
+    createdDate,
+    steps,
+    sessionDate,
+    activeStepId,
+    isCompleteView,
   };
 }
 
-export function normalizeCardsList(raw, fallbackDate = toDayStr(Date.now())) {
+export function serializeRoutineStep(step) {
+  return {
+    id: step.id,
+    title: step.title,
+    description: step.description,
+    createdDate: step.createdDate,
+    done: { ...(step.done || {}) },
+  };
+}
+
+export function serializeRoutine(routine) {
+  return {
+    id: routine.id,
+    title: routine.title,
+    createdDate: routine.createdDate,
+    steps: (routine.steps || []).map(serializeRoutineStep),
+    sessionDate: routine.sessionDate,
+    activeStepId: routine.activeStepId,
+    isCompleteView: Boolean(routine.isCompleteView),
+  };
+}
+
+export function normalizeRoutinesList(raw, fallbackDate = toDayStr(Date.now())) {
   let parsed = raw;
   if (typeof raw === "string") {
     try {
@@ -653,18 +714,18 @@ export function normalizeCardsList(raw, fallbackDate = toDayStr(Date.now())) {
   }
   const rawArr = Array.isArray(parsed)
     ? parsed
-    : parsed && typeof parsed === "object" && Array.isArray(parsed.cards)
-      ? parsed.cards
+    : parsed && typeof parsed === "object" && Array.isArray(parsed.routines)
+      ? parsed.routines
       : [];
 
-  const cardIds = new Set();
+  const routineIds = new Set();
   return rawArr
-    .map((c) => normalizeCard(c, cardIds, fallbackDate))
+    .map((r) => normalizeRoutine(r, routineIds, fallbackDate))
     .filter(Boolean);
 }
 
-export function restoreCardsSnapshot(jsonStr) {
-  cards = normalizeCardsList(jsonStr);
+export function restoreRoutinesSnapshot(jsonStr) {
+  routines = normalizeRoutinesList(jsonStr);
 }
 
 export function normalizeMenuOrder(raw) {
@@ -682,7 +743,8 @@ export function normalizeMenuOrder(raw) {
   const allowed = new Set(DEFAULT_MENU_ITEM_ORDER);
   const seen = new Set();
   const ordered = [];
-  for (const id of parsed) {
+  for (const rawId of parsed) {
+    const id = rawId === "cards" ? "routines" : rawId;
     if (typeof id !== "string" || !allowed.has(id) || seen.has(id)) continue;
     seen.add(id);
     ordered.push(id);
@@ -842,12 +904,12 @@ export function persistCountdowns() {
   );
 }
 
-export function persistCards() {
+export function persistRoutines() {
   return persistItem(
-    CARDS_STORAGE_KEY,
-    JSON.stringify(cards.map(serializeCard)),
-    "cards",
-    "Could not save cards to device storage",
+    ROUTINES_STORAGE_KEY,
+    JSON.stringify(routines.map(serializeRoutine)),
+    "routines",
+    "Could not save routines to device storage",
   );
 }
 
@@ -1051,11 +1113,11 @@ export function commitCountdownsMutation(mutate) {
   });
 }
 
-export function commitCardsMutation(mutate) {
+export function commitRoutinesMutation(mutate) {
   return commitSnapshotMutation({
-    snapshot: () => JSON.stringify(cards.map(serializeCard)),
-    restore: restoreCardsSnapshot,
-    persist: persistCards,
+    snapshot: () => JSON.stringify(routines.map(serializeRoutine)),
+    restore: restoreRoutinesSnapshot,
+    persist: persistRoutines,
     mutate,
   });
 }
@@ -1141,7 +1203,7 @@ export function loadState() {
     .map((c) => normalizeCountdown(c, countdownIds))
     .filter(Boolean);
 
-  cards = normalizeCardsList(readStorageItem(CARDS_STORAGE_KEY, null));
+  routines = normalizeRoutinesList(readStorageItem(ROUTINES_STORAGE_KEY, null));
   menuOrder = normalizeMenuOrder(readStorageItem(MENU_ORDER_STORAGE_KEY, null));
 }
 

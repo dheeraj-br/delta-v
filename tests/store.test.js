@@ -1254,7 +1254,7 @@ test("menu order normalizes, validates permutations, rolls back on write error, 
   assert.deepEqual(getMenuOrder(), [...DEFAULT_MENU_ITEM_ORDER]);
 
   // Rejects invalid permutations (missing items, duplicates, unknown IDs)
-  assert.equal(reorderMenuItems(["cards"]).ok, false);
+  assert.equal(reorderMenuItems(["routines"]).ok, false);
   assert.equal(
     reorderMenuItems([DEFAULT_MENU_ITEM_ORDER[0], ...DEFAULT_MENU_ITEM_ORDER.slice(0, -1)]).ok,
     false,
@@ -1304,7 +1304,7 @@ test("menu order normalizes, validates permutations, rolls back on write error, 
   );
   loadState();
   assert.equal(getMenuOrder()[0], "habits");
-  assert.equal(getMenuOrder()[1], "cards");
+  assert.equal(getMenuOrder()[1], "routines");
   assert.equal(getMenuOrder().includes("review"), false);
   assert.equal(getMenuOrder().includes("ai-key"), false);
   assert.equal(getMenuOrder().length, DEFAULT_MENU_ITEM_ORDER.length);

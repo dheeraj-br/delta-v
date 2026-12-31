@@ -134,7 +134,7 @@ const ASK_RESULT_SCHEMA = {
                 text: {
                   type: "string",
                   description:
-                    "Clear point referencing specific tasks, scopes, dates, statuses, comments, routine cards, or habits when relevant. Use **bold** for key task/topic lead-ins and `code` for statuses or short tags.",
+                    "Clear point referencing specific tasks, scopes, dates, statuses, comments, routines, or habits when relevant. Use **bold** for key task/topic lead-ins and `code` for statuses or short tags.",
                 },
                 subpoints: {
                   type: "array",
@@ -800,8 +800,8 @@ export function buildCompactWeeklyPayload(snapshot) {
     };
   });
 
-  const compactCards = Array.isArray(snapshot?.cards)
-    ? snapshot.cards.map(({ todayDone: _omitted, ...card }) => card)
+  const compactRoutines = Array.isArray(snapshot?.routines)
+    ? snapshot.routines
     : [];
 
   return {
@@ -812,7 +812,7 @@ export function buildCompactWeeklyPayload(snapshot) {
     counts: snapshot?.counts || {},
     activeScopes: snapshot?.activeScopes || [],
     items: compactItems,
-    cards: compactCards,
+    routines: compactRoutines,
     habits: Array.isArray(snapshot?.habits) ? snapshot.habits : [],
   };
 }
@@ -891,7 +891,7 @@ export async function suggestTasksWithGemini({
   const parsed = await callGeminiStructured({
     model: activeModel,
     systemInstruction:
-      "You suggest actionable tasks or subtasks for a personal todo app strictly relevant to the user's question, using their 7-day context (Tasks, Subtasks, Routine Cards, Habit Chains). " +
+      "You suggest actionable tasks or subtasks for a personal todo app strictly relevant to the user's question, using their 7-day context (Tasks, Subtasks, Routines, Habit Chains). " +
       "Do NOT write a review, summary, or descriptive text answer. Return ONLY task/subtask suggestions relevant to what was asked. " +
       "If no tasks or subtasks are relevant to the question asked (e.g. a purely informational/unrelated question or nothing actionable applies), return suggestions: [] and a short 1-sentence emptyMessage stating no tasks are relevant to the question. " +
       "When suggestions apply, return 1-6 concrete items: set kind='subtask' with parentTaskId matching an existing non-archived task id from 'items' (and matching targetScope) when the suggestion is a step under that task; otherwise kind='task' with targetScope from activeScopes (fallback 'main') and parentTaskId=''. Keep title <= 150 chars, description <= 1000 chars, and reason to 1 short sentence.",
@@ -1035,12 +1035,12 @@ export async function queryWeeklyTasksWithGemini({
     systemInstruction:
       "You are the user's knowledgeable assistant with full context of their last 7 days: " +
       "Tasks and Subtasks (created or completed in the last 7 days, all items currently in progress 'doing', and scheduled or multi-week items overlapping the last 7 days — across main list, workspaces, and archived scopes/categories — sent with full parent, subtask, comment/reply, and YYYY-MM-DDTHH:mm timestamp context; 'inWindow' distinguishes matched items from context-only parent/sibling items), " +
-      "Routine Cards (all new & existing cards, past 7 days from creation), and Habit Chains (all new & existing habits, past 7 days). " +
+      "Routines (all new & existing routines and steps, past 7 days from creation), and Habit Chains (all new & existing habits, past 7 days). " +
       "Never write a wall of text. Return JSON with: " +
       "1) 'summary': a direct 1-3 sentence takeaway answering the question clearly up front. " +
       "2) 'sections': 1-5 logical sections (use 1 focused section for simple questions; 2-5 for broader questions). " +
       "Each section has a short 'heading', 'style' ('numbered' for ordered or prioritized steps, 'bullets' otherwise), and 'points' array. " +
-      "Each point has 'text' (specific, thorough detail referencing exact task titles, workspaces/scopes, statuses, dates/times, comments, routine cards, or habits where relevant; use **bold** lead-ins and `code` tags cleanly) and 'subpoints' (nested details for subtasks, comments, or steps, or [] if unnecessary).",
+      "Each point has 'text' (specific, thorough detail referencing exact task titles, workspaces/scopes, statuses, dates/times, comments, routines, or habits where relevant; use **bold** lead-ins and `code` tags cleanly) and 'subpoints' (nested details for subtasks, comments, or steps, or [] if unnecessary).",
     input: JSON.stringify(payload),
     schema: ASK_RESULT_SCHEMA,
     signal,

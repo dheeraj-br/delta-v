@@ -9,22 +9,25 @@ import {
   refreshAiSettingsView,
 } from "../aiSettings.js";
 import {
-  activateCardHistoryView,
-  activateCardsFocusView,
-  activateCardsOverviewView,
-  deactivateCardsView,
-  refreshCardsView,
-} from "../cards.js";
+  activateHabitsHistoryView,
+  activateHabitTrackerView,
+  deactivateHabitsHistoryView,
+  deactivateHabitTrackerView,
+  refreshHabitsHistoryView,
+  refreshHabitTrackerView,
+} from "../habits.js";
+import {
+  activateRoutineHistoryView,
+  activateRoutineRunnerView,
+  activateRoutinesOverviewView,
+  deactivateRoutinesView,
+  refreshRoutinesView,
+} from "../routines.js";
 import {
   activateCountdownsView,
   deactivateCountdownsView,
   refreshCountdownsView,
 } from "../countdowns.js";
-import {
-  activateHabitTrackerView,
-  deactivateHabitTrackerView,
-  refreshHabitTrackerView,
-} from "../habits.js";
 import {
   activateMementoView,
   deactivateMementoView,
@@ -191,14 +194,15 @@ const VIEW_IDS = [
   "workspacesView",
   "archivedWorkspacesView",
   "habitsView",
+  "habitsHistoryView",
   "habitDetailView",
   "countdownsView",
   "mementoView",
   "statsView",
   "reviewView",
   "aiKeyView",
-  "cardsView",
-  "cardHistoryView",
+  "routinesView",
+  "routineHistoryView",
 ];
 
 /** Show only the requested top-level view section. */
@@ -226,13 +230,14 @@ export function renderApp() {
   renderWorkspaceList($("workspacesList"));
   renderArchivedWorkspaceList($("archivedWorkspacesList"));
   renderHabitList($("habitsList"));
+  refreshHabitsHistoryView();
   refreshHabitTrackerView();
   refreshCountdownsView();
   refreshMementoView();
   refreshStatsView();
   refreshReviewView();
   refreshAiSettingsView();
-  refreshCardsView();
+  refreshRoutinesView();
   refreshTaskForm();
   refreshCategoryManager();
 
@@ -315,14 +320,15 @@ function openArchivedWorkspacesView() {
 }
 
 function openHabitsListView() {
+  deactivateHabitsHistoryView();
   deactivateHabitTrackerView();
   enterMainRoute({ type: "habits" }, "habitsView");
   renderHabitList($("habitsList"));
 }
 
-function openCardsOverviewView() {
-  enterMainRoute({ type: "cards" }, "cardsView");
-  activateCardsOverviewView();
+function openRoutinesOverviewView() {
+  enterMainRoute({ type: "routines" }, "routinesView");
+  activateRoutinesOverviewView();
 }
 
 function openHomeView() {
@@ -350,6 +356,7 @@ export function syncRoute() {
   const hash = location.hash;
 
   if (!hash.startsWith("#habit=")) deactivateHabitTrackerView();
+  if (hash !== "#habits-history") deactivateHabitsHistoryView();
   if (hash !== "#countdowns") deactivateCountdownsView();
   if (hash !== "#memento-mori") deactivateMementoView();
   if (hash !== "#stats") deactivateStatsView();
@@ -360,8 +367,8 @@ export function syncRoute() {
   }
   if (hash !== "#review") deactivateReviewView();
   if (hash !== "#ai-key") deactivateAiSettingsView();
-  if (!hash.startsWith("#cards") && !hash.startsWith("#card-history=")) {
-    deactivateCardsView();
+  if (!hash.startsWith("#routine") && !hash.startsWith("#cards")) {
+    deactivateRoutinesView();
   }
 
   if (hash === "#review") {
@@ -377,31 +384,37 @@ export function syncRoute() {
   }
 
   if (hash === "#cards") {
-    openCardsOverviewView();
+    history.replaceState(null, "", "#routines");
+    openRoutinesOverviewView();
     return;
   }
 
-  if (hash.startsWith("#card-history=")) {
-    setActiveWorkspace(null);
-    const cardId = safeDecodeURIComponent(hash.slice(14));
-    if (cardId && activateCardHistoryView(cardId)) {
-      enterMainRoute({ type: "card-history", cardId }, "cardHistoryView");
-      return;
-    }
-    history.replaceState(null, "", "#cards");
-    openCardsOverviewView();
+  if (hash === "#routines") {
+    openRoutinesOverviewView();
     return;
   }
 
-  if (hash.startsWith("#cards-focus=")) {
+  if (hash.startsWith("#routine-history=")) {
     setActiveWorkspace(null);
-    const cardId = safeDecodeURIComponent(hash.slice(13));
-    if (cardId && activateCardsFocusView(cardId)) {
-      enterMainRoute({ type: "cards-focus", cardId }, "cardsView");
+    const routineId = safeDecodeURIComponent(hash.slice(17));
+    if (routineId && activateRoutineHistoryView(routineId)) {
+      enterMainRoute({ type: "routine-history", routineId }, "routineHistoryView");
       return;
     }
-    history.replaceState(null, "", "#cards");
-    openCardsOverviewView();
+    history.replaceState(null, "", "#routines");
+    openRoutinesOverviewView();
+    return;
+  }
+
+  if (hash.startsWith("#routine=")) {
+    setActiveWorkspace(null);
+    const routineId = safeDecodeURIComponent(hash.slice(9));
+    if (routineId && activateRoutineRunnerView(routineId)) {
+      enterMainRoute({ type: "routine", routineId }, "routinesView");
+      return;
+    }
+    history.replaceState(null, "", "#routines");
+    openRoutinesOverviewView();
     return;
   }
 
@@ -437,6 +450,13 @@ export function syncRoute() {
 
   if (hash === "#habits") {
     openHabitsListView();
+    return;
+  }
+
+  if (hash === "#habits-history") {
+    deactivateHabitTrackerView();
+    enterMainRoute({ type: "habits-history" }, "habitsHistoryView");
+    activateHabitsHistoryView();
     return;
   }
 

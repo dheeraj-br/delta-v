@@ -79,7 +79,7 @@ import {
 
 const STATIC_HOME_ROUTES = [
   ["menuTodoBtn", "#todo"],
-  ["menuCardsBtn", "#cards"],
+  ["menuRoutinesBtn", "#routines"],
   ["menuStatsBtn", "#stats"],
   ["menuWorkspacesBtn", "#workspaces"],
   ["menuHabitChainsBtn", "#habits"],
@@ -403,6 +403,12 @@ export function bindHabitEvents() {
   registerDragCancel(habitDragManager.cancelActiveDrag);
 
   $("habitsBackBtn").addEventListener("click", () => navigate(""));
+  $("habitsHistoryBtn")?.addEventListener("click", () =>
+    navigate("#habits-history"),
+  );
+  $("habitsHistoryBackBtn")?.addEventListener("click", () =>
+    navigate("#habits"),
+  );
   $("habitsAddBtn").addEventListener("click", () => openAddHabitSheet());
 
   listEl.addEventListener("click", (e) => {

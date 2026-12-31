@@ -7,18 +7,18 @@ import {
   initAiSettingsView,
   setAiSettingsReturnHash,
 } from "./aiSettings.js";
-import { initCardsView, refreshCardsView } from "./cards.js";
 import { initCountdownsView } from "./countdowns.js";
-import { initHabitTrackerView } from "./habits.js";
+import { initHabitsHistoryView, initHabitTrackerView } from "./habits.js";
 import { initMementoView } from "./memento.js";
 import { renderArchivedCategoriesList, renderTaskList } from "./renderer.js";
 import { initReviewView, refreshReviewView } from "./review.js";
-import { initCardSheet } from "./sheets/cardSheet.js";
+import { initRoutinesView, refreshRoutinesView } from "./routines.js";
 import { initCategoryManager } from "./sheets/categorySheet.js";
 import { initCountdownSheet } from "./sheets/countdownSheet.js";
 import { initHabitSheet } from "./sheets/habitSheet.js";
 import { initModalSheets } from "./sheets/modalSheets.js";
 import { initDateTimePicker } from "./sheets/pickerSheet.js";
+import { initRoutineSheet } from "./sheets/routineSheet.js";
 import {
   closeSubtaskSheet,
   initTaskSheets,
@@ -54,6 +54,7 @@ import {
   cancelActiveDrag,
   getActiveRoute,
   isTaskDetailRoute,
+  registerDragCancel,
   renderHomeTileOrder,
   syncAiKeyMenuBadge,
   syncDataUsageUI,
@@ -95,11 +96,12 @@ export function startApp() {
   initWorkspaceSheet(renderApp);
   initHabitSheet(renderApp);
   initCountdownSheet(renderApp);
-  initCardSheet(() => {
-    refreshCardsView();
+  initRoutineSheet(() => {
+    refreshRoutinesView();
     refreshStatsView();
   });
   initHabitTrackerView();
+  initHabitsHistoryView();
   initCountdownsView();
   initMementoView({ onBackHome: () => navigate("") });
   initStatsView();
@@ -148,9 +150,10 @@ export function startApp() {
     },
     onDataChanged: renderApp,
   });
-  initCardsView({
+  initRoutinesView({
     onNavigate: navigate,
-    onCardsChanged: () => refreshStatsView(),
+    onRoutinesChanged: () => refreshStatsView(),
+    registerDragCancel,
   });
 
   bindMenus();

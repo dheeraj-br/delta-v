@@ -4,15 +4,21 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  activateHabitsHistoryView,
   activateHabitTrackerView,
   addDays,
   currentStreak,
+  deactivateHabitsHistoryView,
   deactivateHabitTrackerView,
   getMonthStatusCounts,
+  initHabitsHistoryView,
   initHabitTrackerView,
   isoDate,
   monthCells,
+  refreshHabitsHistoryView,
+  renderHabitsMonthlyHistoryHTML,
   renderHabitTrackerHTML,
+  renderHabitsWeeklyHistoryHTML,
   weekDates,
 } from "../js/habits.js";
 import { renderHabitList } from "../js/renderer.js";
@@ -207,8 +213,13 @@ test("index.html places 'Habit chains' inside home tile grid with leading icon a
   for (const id of [
     "habitsView",
     "habitsBackBtn",
+    "habitsHistoryBtn",
     "habitsAddBtn",
     "habitsList",
+    "habitsHistoryView",
+    "habitsHistoryBackBtn",
+    "habitsHistoryToggleBtn",
+    "habitsHistoryContainer",
     "habitDetailView",
     "habitDetailBackBtn",
     "habitDetailMenuBtn",
@@ -221,6 +232,144 @@ test("index.html places 'Habit chains' inside home tile grid with leading icon a
     assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
   }
   assert.equal(html.includes('id="habitDetailTitle"'), false);
+
+  const habitsViewHtml = html.slice(
+    html.indexOf('id="habitsView"'),
+    html.indexOf('id="habitsHistoryView"'),
+  );
+  assert.ok(
+    habitsViewHtml.indexOf('id="habitsHistoryBtn"') <
+      habitsViewHtml.indexOf('id="habitsAddBtn"'),
+  );
+});
+
+test("combined Habits History renders read-only Weekly and Monthly views without circular badges or name wrapping, using green/yellow/red squares", () => {
+  const anchor = new Date(2026, 11, 23, 12, 0); // Dec 23, 2026 (Wed)
+  const habits = [
+    {
+      id: "h1",
+      name: "Very Long Habit Name That Should Never Wrap Onto Multiple Lines <Test>",
+      color: "#7765ff",
+      done: {
+        "2026-12-01": "done",
+        "2026-12-21": "done",
+        "2026-12-22": "skipped",
+        "2026-12-23": "wont",
+        "2026-12-26": "done", // future -> must render as future, not done
+      },
+    },
+    {
+      id: "h2",
+      name: "Read",
+      color: "#58b9dc",
+      done: {
+        "2026-12-21": true,
+      },
+    },
+  ];
+
+  // Empty states
+  assert.match(renderHabitsWeeklyHistoryHTML([], anchor), /No habit chains yet/);
+  assert.match(renderHabitsMonthlyHistoryHTML([], anchor), /No habit chains yet/);
+
+  // Weekly overview
+  const weeklyHtml = renderHabitsWeeklyHistoryHTML(habits, anchor);
+  assert.doesNotMatch(weeklyHtml, /<button\b/i);
+  assert.doesNotMatch(weeklyHtml, /data-habit-toggle=/);
+  assert.doesNotMatch(weeklyHtml, /#7765ff|#58b9dc/i);
+  assert.match(weeklyHtml, /Mo[\s\S]*Tu[\s\S]*We[\s\S]*Th[\s\S]*Fr[\s\S]*Sa[\s\S]*Su/);
+  assert.match(
+    weeklyHtml,
+    /Very Long Habit Name That Should Never Wrap Onto Multiple Lines &lt;Test&gt;/,
+  );
+  assert.match(weeklyHtml, /habit-overview-square is-week is-done/);
+  assert.match(weeklyHtml, /habit-overview-square is-week is-skipped/);
+  assert.match(weeklyHtml, /habit-overview-square is-week is-wont/);
+  assert.match(weeklyHtml, /habit-overview-square is-week is-future/);
+  assert.doesNotMatch(weeklyHtml, /2026-12-26: Done/);
+
+  // Monthly overview (current month only, Monday-first blanks, 2-col CSS)
+  const monthlyHtml = renderHabitsMonthlyHistoryHTML(habits, anchor);
+  assert.doesNotMatch(monthlyHtml, /<button\b/i);
+  assert.doesNotMatch(monthlyHtml, /data-habit-toggle=/);
+  assert.doesNotMatch(monthlyHtml, /#7765ff|#58b9dc/i);
+  assert.match(monthlyHtml, /habit-monthly-grid/);
+  assert.match(monthlyHtml, /habit-overview-blank/);
+  assert.match(monthlyHtml, /2026-12-01: Done/);
+  assert.match(monthlyHtml, /2026-12-22: Skipped/);
+  assert.match(monthlyHtml, /2026-12-23: Won&#39;t do/);
+  assert.doesNotMatch(monthlyHtml, /2026-12-26: Done/);
+
+  const css = fs.readFileSync(path.join(rootDir, "css", "views.css"), "utf8");
+  const weeklyNameBlock = css.match(/\.habit-weekly-name\s*\{[\s\S]*?\}/)?.[0] || "";
+  const monthlyNameBlock = css.match(/\.habit-monthly-name\s*\{[\s\S]*?\}/)?.[0] || "";
+  const monthlyGridBlock = css.match(/\.habit-monthly-grid\s*\{[\s\S]*?\}/)?.[0] || "";
+  assert.match(weeklyNameBlock, /white-space:\s*nowrap/);
+  assert.match(weeklyNameBlock, /text-overflow:\s*ellipsis/);
+  assert.match(monthlyNameBlock, /white-space:\s*nowrap/);
+  assert.match(monthlyNameBlock, /text-overflow:\s*ellipsis/);
+  assert.match(monthlyGridBlock, /repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+});
+
+test("habitsHistoryView opens in Weekly first, toggles to Monthly on button click, and resets to Weekly on re-open", () => {
+  globalThis.localStorage = createMemoryStorage();
+  setActiveWorkspace(null);
+  loadState();
+  const h = createHabit({ name: "Meditate" }).habit;
+  const todayStr = isoDate(new Date());
+  cycleHabitDayStatus(h.id, todayStr, todayStr);
+
+  const attrs = new Map();
+  const listeners = new Map();
+  const toggleBtn = {
+    textContent: "Monthly",
+    setAttribute: (k, v) => attrs.set(k, String(v)),
+    getAttribute: (k) => attrs.get(k) ?? null,
+    addEventListener: (ev, fn) => listeners.set(ev, fn),
+  };
+  const container = { innerHTML: "" };
+  const byId = new Map([
+    ["habitsHistoryContainer", container],
+    ["habitsHistoryToggleBtn", toggleBtn],
+  ]);
+
+  const prevDoc = globalThis.document;
+  globalThis.document = {
+    hidden: false,
+    getElementById: (id) => byId.get(id) || null,
+    addEventListener: () => {},
+  };
+
+  try {
+    initHabitsHistoryView();
+    activateHabitsHistoryView();
+    assert.equal(toggleBtn.textContent, "Monthly");
+    assert.equal(toggleBtn.getAttribute("aria-pressed"), "false");
+    assert.match(container.innerHTML, /habit-weekly-table/);
+    assert.match(container.innerHTML, /Meditate/);
+
+    // Pressing Monthly in header switches to Monthly view of all habits.
+    listeners.get("click")?.();
+    assert.equal(toggleBtn.textContent, "Weekly");
+    assert.equal(toggleBtn.getAttribute("aria-pressed"), "true");
+    assert.match(container.innerHTML, /habit-monthly-grid/);
+    assert.match(container.innerHTML, /Meditate/);
+
+    // Refresh preserves current monthly mode while updating data.
+    refreshHabitsHistoryView();
+    assert.match(container.innerHTML, /habit-monthly-grid/);
+
+    // Leaving and re-entering resets back to Weekly first.
+    deactivateHabitsHistoryView();
+    assert.equal(container.innerHTML, "");
+    activateHabitsHistoryView();
+    assert.equal(toggleBtn.textContent, "Monthly");
+    assert.match(container.innerHTML, /habit-weekly-table/);
+
+    deactivateHabitsHistoryView();
+  } finally {
+    globalThis.document = prevDoc;
+  }
 });
 
 test("renderHabitList and dedicated habit tracker isolate each habit, block future taps, and preserve focus", () => {

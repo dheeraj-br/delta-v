@@ -74,9 +74,10 @@ import {
 import {
   addCategory,
   addComment,
+  addRoutineStep,
   convertTaskToSubtask,
-  createCard,
   createHabit,
+  createRoutine,
   createSubtask,
   createSubtaskInScope,
   createTask,
@@ -96,7 +97,7 @@ import {
   setSubtaskStatus,
   setTaskStatus,
   setWorkspaceArchived,
-  toggleCardDone,
+  toggleRoutineStepDone,
 } from "../js/store.js";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -226,7 +227,7 @@ test("createTask, createSubtask, status transitions, and move/promote preserve c
   assert.equal(getSubtaskById(parent.id, sub.id).sub.completedAt, completedTs);
 });
 
-test("getWeeklyReviewSnapshot includes rolling 7 days, all doing items, scheduled/multi-week items, full context, comments, cards, and habit chains", () => {
+test("getWeeklyReviewSnapshot includes rolling 7 days, all doing items, scheduled/multi-week items, full context, comments, routines, and habit chains", () => {
   globalThis.localStorage = createMemoryStorage();
   setActiveWorkspace(null);
   loadState();
@@ -236,10 +237,15 @@ test("getWeeklyReviewSnapshot includes rolling 7 days, all doing items, schedule
   const dec23Ms = localMs(2026, 12, 23, 10, 0);
   const olderDate = localMs(2026, 12, 10, 8, 15);
 
-  // Routine card created on Dec 23 -> past7Days only includes Dec 23..Dec 25 (Dec 19..22 stay neutral/omitted).
-  const card = createCard({ title: "Daily Routine Card", description: "Morning" }, dec23Ms).card;
-  toggleCardDone(card.id, true, dec23Ms);
-  toggleCardDone(card.id, true, reviewNow);
+  // Routine step created on Dec 23 -> past7Days only includes Dec 23..Dec 25 (Dec 19..22 stay neutral/omitted).
+  const routine = createRoutine({ title: "Morning Routine" }, dec23Ms).routine;
+  const step = addRoutineStep(
+    routine.id,
+    { title: "Daily Routine Step", description: "Morning" },
+    dec23Ms,
+  ).step;
+  toggleRoutineStepDone(routine.id, step.id, true, dec23Ms);
+  toggleRoutineStepDone(routine.id, step.id, true, reviewNow);
 
   // Habit chain with one log older than 7 days and one log inside past 7 days -> only past 7 days included.
   const habit = createHabit({ name: "Read 20m" }).habit;
@@ -389,16 +395,22 @@ test("getWeeklyReviewSnapshot includes rolling 7 days, all doing items, schedule
   assert.equal(parentEntry.subtasks[1].matchedSelf, true);
   assert.deepEqual(parentEntry.subtasks[1].comments, [{ body: "Sub note" }]);
 
-  assert.deepEqual(snapshot.cards, [
+  assert.deepEqual(snapshot.routines, [
     {
-      title: "Daily Routine Card",
-      description: "Morning",
+      title: "Morning Routine",
       createdDate: "2026-12-23",
-      past7Days: {
-        "2026-12-23": true,
-        "2026-12-24": false,
-        "2026-12-25": true,
-      },
+      steps: [
+        {
+          title: "Daily Routine Step",
+          description: "Morning",
+          createdDate: "2026-12-23",
+          past7Days: {
+            "2026-12-23": true,
+            "2026-12-24": false,
+            "2026-12-25": true,
+          },
+        },
+      ],
     },
   ]);
 
@@ -418,8 +430,8 @@ test("getWeeklyReviewSnapshot includes rolling 7 days, all doing items, schedule
   ]);
 
   const compact = buildCompactWeeklyPayload(snapshot);
-  assert.equal(compact.cards.length, 1);
-  assert.equal("todayDone" in compact.cards[0], false);
+  assert.equal(compact.routines.length, 1);
+  assert.equal(compact.routines[0].steps.length, 1);
   assert.equal(compact.habits.length, 1);
   assert.deepEqual(
     compact.items.find((i) => i.title === "Archived cat wont-do").comments,
@@ -1554,7 +1566,7 @@ test("taskSheet shows subtle Describe button in add modes, and aiSettingsView su
     assert.equal(elements.get("aiDataPreviewSheet").classList.contains("hidden"), false);
     const previewJson = JSON.parse(elements.get("aiDataPreviewPre").textContent);
     assert.ok(Array.isArray(previewJson.items));
-    assert.ok(Array.isArray(previewJson.cards));
+    assert.ok(Array.isArray(previewJson.routines));
     assert.ok(Array.isArray(previewJson.habits));
     elements.get("closeAiDataPreviewSheet").click();
   } finally {

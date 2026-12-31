@@ -84,7 +84,7 @@ input[type="date"]:focus-visible,
 input[type="datetime-local"]:focus-visible,
 .task-content:focus-visible,
 .sub-content:focus-visible,
-.cards-item:focus-visible,
+.routine-segmented-bar:focus-visible,
 .cat-swatch.custom:focus-within {
   outline: 2px solid var(--blue);
   outline-offset: 2px;

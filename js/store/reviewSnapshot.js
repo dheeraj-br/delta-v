@@ -15,9 +15,9 @@ import {
   toLocalInput,
 } from "../utils.js";
 import {
-  getCardsRef,
   getHabitsRef,
   getMainScope,
+  getRoutinesRef,
   getWorkspacesRef,
   normalizeOptionalTimestamp,
 } from "./state.js";
@@ -208,19 +208,23 @@ export function getWeeklyReviewSnapshot(nowMs = Date.now()) {
     }
   }
 
-  const snapshotCards = getCardsRef().map((card) => {
-    const past7Days = {};
-    for (const dayKey of daysInWindow) {
-      if (card.createdDate && dayKey < card.createdDate) continue;
-      past7Days[dayKey] = card.done?.[dayKey] === true;
-    }
-    return {
-      title: card.title,
-      ...(card.description ? { description: card.description } : {}),
-      createdDate: card.createdDate,
-      past7Days,
-    };
-  });
+  const snapshotRoutines = getRoutinesRef().map((routine) => ({
+    title: routine.title,
+    createdDate: routine.createdDate,
+    steps: (routine.steps || []).map((step) => {
+      const past7Days = {};
+      for (const dayKey of daysInWindow) {
+        if (step.createdDate && dayKey < step.createdDate) continue;
+        past7Days[dayKey] = step.done?.[dayKey] === true;
+      }
+      return {
+        title: step.title,
+        ...(step.description ? { description: step.description } : {}),
+        createdDate: step.createdDate,
+        past7Days,
+      };
+    }),
+  }));
 
   const snapshotHabits = getHabitsRef().map((habit) => {
     const past7Days = {};
@@ -238,7 +242,7 @@ export function getWeeklyReviewSnapshot(nowMs = Date.now()) {
     endDay,
     counts,
     items,
-    cards: snapshotCards,
+    routines: snapshotRoutines,
     habits: snapshotHabits,
     activeScopes: [
       { id: "main", name: "Main list" },

@@ -46,7 +46,7 @@ const MENU_TRIGGER_IDS = [
   "detailMenuBtn",
   "habitDetailMenuBtn",
   "mementoMenuBtn",
-  "cardsFocusMenuBtn",
+  "routineMenuBtn",
 ];
 
 /** Safely decode a URL hash segment, returning null on malformed percent-encoding. */
@@ -65,9 +65,9 @@ export function makeRoute({
   subId = null,
   workspaceId = null,
   habitId = null,
-  cardId = null,
+  routineId = null,
 } = {}) {
-  return { type, taskId, subId, workspaceId, habitId, cardId };
+  return { type, taskId, subId, workspaceId, habitId, routineId };
 }
 
 let activeRoute = makeRoute({ type: "home" });

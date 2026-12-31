@@ -144,19 +144,21 @@
             </button>
           </div>
 
-          <div class="home-tile" data-menu-id="cards">
-            <button class="home-tile-btn" type="button" id="menuCardsBtn">
+          <div class="home-tile" data-menu-id="routines">
+            <button class="home-tile-btn" type="button" id="menuRoutinesBtn">
               <div class="home-tile-top">
                 <span class="home-tile-icon" aria-hidden="true">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect width="18" height="14" x="3" y="7" rx="2" />
-                    <path d="M7 3h10" />
+                    <path d="m17 2 4 4-4 4" />
+                    <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
+                    <path d="m7 22-4-4 4-4" />
+                    <path d="M21 13v1a4 4 0 0 1-4 4H3" />
                   </svg>
                 </span>
               </div>
-              <span class="home-tile-label">Cards</span>
+              <span class="home-tile-label">Routines</span>
             </button>
-            <button class="drag-handle card-drag-handle tile-drag-handle hidden" type="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" aria-label="Reorder Cards">
+            <button class="drag-handle card-drag-handle tile-drag-handle hidden" type="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" aria-label="Reorder Routines">
               <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
                 <circle cx="5.5" cy="3" r="1.45" /><circle cx="10.5" cy="3" r="1.45" />
                 <circle cx="5.5" cy="8" r="1.45" /><circle cx="10.5" cy="8" r="1.45" />
@@ -738,6 +740,14 @@
           </div>
           <div class="detail-top-actions">
             <button
+              class="btn"
+              type="button"
+              id="habitsHistoryBtn"
+              aria-label="Habit chains history"
+            >
+              History
+            </button>
+            <button
               class="icon-btn"
               id="habitsAddBtn"
               type="button"
@@ -763,6 +773,29 @@
         </div>
         <div class="list-wrap workspace-list" id="habitsList"></div>
         <h1 class="sr-only">Habit chains</h1>
+      </section>
+
+      <!-- Combined Habit Chains Weekly / Monthly History View -->
+      <section id="habitsHistoryView" class="hidden">
+        <div class="top detail-top">
+          <div class="detail-top-left">
+            <button class="btn" type="button" id="habitsHistoryBackBtn">
+              ← Back
+            </button>
+          </div>
+          <div class="detail-top-actions">
+            <button
+              class="btn"
+              type="button"
+              id="habitsHistoryToggleBtn"
+              aria-pressed="false"
+            >
+              Monthly
+            </button>
+          </div>
+        </div>
+        <div class="habit-history-body" id="habitsHistoryContainer"></div>
+        <h1 class="sr-only">Habit chains history</h1>
       </section>
 
       <!-- Dedicated Habit Tracker View -->
@@ -1379,26 +1412,84 @@
         </div>
       </section>
 
-      <!-- Routine Cards View (Overview + Single-Card Focus Mode) -->
-      <section id="cardsView" class="cards-view hidden">
-        <!-- View 1: Overview Checklist -->
-        <div id="cardsOverviewPanel" class="cards-panel">
-          <div class="cards-topbar">
-            <div class="cards-topbar-row">
+      <!-- Routines View (Library Overview + Active Focus Step Runner) -->
+      <section id="routinesView" class="routines-view hidden">
+        <!-- View 1: Routines Library Home -->
+        <div id="routinesOverviewPanel" class="routines-panel">
+          <div class="top detail-top">
+            <div class="detail-top-left">
+              <button class="btn" type="button" id="routinesBackBtn">
+                ← Back
+              </button>
+            </div>
+            <div class="detail-top-actions">
               <button
-                class="btn cards-back-btn"
+                class="icon-btn"
+                id="routinesAddBtn"
                 type="button"
-                id="cardsBackBtn"
+                aria-label="Add routine"
+                title="Add routine"
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <line x1="12" y1="5" x2="12" y2="19" />
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div class="routines-list" id="routinesList"></div>
+          <h1 class="sr-only">Routines</h1>
+        </div>
+
+        <!-- View 2: Active Routine Focus Runner -->
+        <div id="routinesRunnerPanel" class="routines-panel hidden">
+          <div class="routines-topbar">
+            <div class="routines-topbar-row">
+              <button
+                class="btn"
+                type="button"
+                id="routineRunnerBackBtn"
               >
                 ← Back
               </button>
-              <div class="detail-top-actions">
+              <button
+                class="routine-queue-btn"
+                type="button"
+                id="routineQueueBtn"
+                title="View all steps"
+              >
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M4 6h16M4 12h16M4 18h10" />
+                </svg>
+                <span>Queue</span>
+              </button>
+              <div class="routine-runner-actions">
                 <button
-                  class="icon-btn cards-header-icon"
-                  id="cardsAddBtn"
+                  class="icon-btn"
+                  id="routineAddStepBtn"
                   type="button"
-                  aria-label="Add card"
-                  title="Add card"
+                  aria-label="Add step"
+                  title="Add step"
                 >
                   <svg
                     width="18"
@@ -1415,100 +1506,129 @@
                     <line x1="5" y1="12" x2="19" y2="12" />
                   </svg>
                 </button>
+                <button
+                  class="icon-btn"
+                  id="routineMenuBtn"
+                  type="button"
+                  aria-label="Routine options"
+                  aria-haspopup="dialog"
+                  aria-expanded="false"
+                  title="Routine options"
+                >
+                  ⋮
+                </button>
               </div>
             </div>
-            <div class="cards-progress-row">
-              <div class="cards-progress-track">
-                <div
-                  id="cardsOverviewProgressBar"
-                  class="cards-progress-fill"
-                  style="width: 0%"
-                ></div>
-              </div>
-              <span id="cardsOverviewProgressText" class="cards-progress-text"
-                >0/0</span
-              >
-            </div>
-          </div>
-          <div class="cards-stage">
-            <h1 class="sr-only">Routine cards</h1>
-            <div id="cardsContainer" class="cards-container"></div>
-          </div>
-        </div>
 
-        <!-- View 2: Single-Card Immersive Focus Mode -->
-        <div id="cardsFocusPanel" class="cards-panel cards-focus-panel hidden">
-          <div class="cards-topbar">
-            <div class="cards-topbar-row">
+            <div class="routine-progress-header">
+              <div class="routine-progress-meta">
+                <span id="routineProgressLabel" class="routine-progress-label"
+                  >Step 0 of 0</span
+                >
+                <button
+                  type="button"
+                  id="routineDoneCounterBtn"
+                  class="routine-done-counter"
+                >
+                  0/0 Done
+                </button>
+              </div>
+              <div
+                id="routineSegmentedBar"
+                class="routine-segmented-bar"
+                role="button"
+                tabindex="0"
+                title="Tap to view queue"
+                aria-label="Routine progress overview"
+              ></div>
+            </div>
+          </div>
+
+          <div class="routine-runner-stage" id="routineRunnerStage"></div>
+
+          <div class="routine-bottom-bar" id="routineBottomBar">
+            <div class="routine-bottom-controls">
               <button
-                class="btn cards-back-btn"
+                id="routinePrevBtn"
                 type="button"
-                id="cardsFocusBackBtn"
+                class="routine-nav-btn"
+                aria-label="Previous step"
               >
-                ← Back
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <polyline points="15 18 9 12 15 6" />
+                </svg>
+                <span>Prev</span>
               </button>
               <button
-                class="icon-btn cards-header-icon cards-focus-menu-btn"
-                id="cardsFocusMenuBtn"
+                id="routineDoneBtn"
                 type="button"
-                aria-label="Card options"
-                aria-haspopup="dialog"
-                aria-expanded="false"
-                title="Card options"
+                class="routine-done-btn"
               >
-                ⋮
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+                <span id="routineDoneLabel">Done</span>
+              </button>
+              <button
+                id="routineNextBtn"
+                type="button"
+                class="routine-next-btn"
+              >
+                <span id="routineNextLabel">Next</span>
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M5 12h14m-6-6 6 6-6 6" />
+                </svg>
               </button>
             </div>
-            <div class="cards-progress-row">
-              <div class="cards-progress-track">
-                <div
-                  id="cardsFocusProgressBar"
-                  class="cards-progress-fill"
-                  style="width: 0%"
-                ></div>
-              </div>
-              <span id="cardsFocusProgressText" class="cards-progress-text"
-                >0/0</span
-              >
-            </div>
-          </div>
-
-          <div class="cards-stage is-focus">
-            <div class="cards-focus-center">
-              <h2 id="cardsFocusTitle" class="cards-focus-title"></h2>
-              <p id="cardsFocusDesc" class="cards-focus-desc"></p>
-            </div>
-          </div>
-
-          <div class="cards-focus-controls">
-            <button id="cardsPrevBtn" type="button" class="cards-pill-btn">
-              Previous
-            </button>
-            <button id="cardsNextBtn" type="button" class="cards-pill-btn">
-              Next
-            </button>
-            <button
-              id="cardsDoneBtn"
-              type="button"
-              class="cards-pill-btn is-primary"
-            >
-              Done
-            </button>
+            <p class="routine-kbd-hint">
+              Shortcuts: <strong>← / →</strong> navigate &nbsp;•&nbsp;
+              <strong>Enter</strong> toggle done
+            </p>
           </div>
         </div>
       </section>
 
-      <!-- Per-Card Read-Only History View -->
-      <section id="cardHistoryView" class="cards-view hidden">
+      <!-- Per-Routine Read-Only History View -->
+      <section id="routineHistoryView" class="routines-view hidden">
         <div class="top detail-top">
           <div class="detail-top-left">
-            <button class="btn" type="button" id="cardHistoryBackBtn">
+            <button class="btn" type="button" id="routineHistoryBackBtn">
               ← Back
             </button>
           </div>
-          <h1 class="view-top-title" id="cardHistoryHeading">History</h1>
+          <h1 class="view-top-title" id="routineHistoryHeading">History</h1>
         </div>
-        <div class="habit-tracker-body" id="cardHistoryContainer"></div>
+        <div class="habit-tracker-body" id="routineHistoryContainer"></div>
       </section>
     </main>
 
@@ -1683,20 +1803,50 @@
       </div>
     </div>
 
-    <!-- Focus Card Actions Tray (Edit & Delete) -->
-    <div class="sheet-backdrop hidden" id="cardActionsSheet">
+    <!-- Routine Queue / Chain Overview Tray -->
+    <div class="sheet-backdrop hidden" id="routineQueueSheet">
       <div
         class="sheet"
         role="dialog"
         aria-modal="true"
-        aria-label="Card actions"
+        aria-label="Routine queue"
       >
         <div class="sheet-head">
-          <span class="sheet-title">Card</span>
+          <div class="routine-queue-head">
+            <span class="sheet-title" id="routineQueueTitle">Routine</span>
+            <span class="routine-queue-sub"
+              >Tap any step to jump straight to it</span
+            >
+          </div>
           <button
             class="btn sm ghost"
             type="button"
-            id="closeCardActionsSheet"
+            id="closeRoutineQueueSheet"
+          >
+            Close
+          </button>
+        </div>
+        <div class="sheet-body">
+          <div class="routine-queue-list" id="routineQueueList"></div>
+        </div>
+        <div class="sheet-handle"></div>
+      </div>
+    </div>
+
+    <!-- Active Routine Actions Tray -->
+    <div class="sheet-backdrop hidden" id="routineActionsSheet">
+      <div
+        class="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Routine actions"
+      >
+        <div class="sheet-head">
+          <span class="sheet-title">Routine</span>
+          <button
+            class="btn sm ghost"
+            type="button"
+            id="closeRoutineActionsSheet"
           >
             Close
           </button>
@@ -1706,23 +1856,30 @@
             <button
               class="sheet-menu-item"
               type="button"
-              id="cardActionEditBtn"
+              id="routineActionRenameBtn"
             >
-              <span>Edit card</span>
+              <span>Rename routine</span>
             </button>
             <button
               class="sheet-menu-item"
               type="button"
-              id="cardActionHistoryBtn"
+              id="routineActionResetBtn"
+            >
+              <span>Reset today's progress</span>
+            </button>
+            <button
+              class="sheet-menu-item"
+              type="button"
+              id="routineActionHistoryBtn"
             >
               <span>History</span>
             </button>
             <button
               class="sheet-menu-item danger"
               type="button"
-              id="cardActionDeleteBtn"
+              id="routineActionDeleteBtn"
             >
-              <span>Delete card</span>
+              <span>Delete routine</span>
             </button>
           </div>
         </div>
@@ -1730,15 +1887,25 @@
       </div>
     </div>
 
-    <!-- Add / Edit Routine Card Tray (Title & Description only) -->
-    <div class="sheet-backdrop hidden" id="cardFormSheet">
-      <div class="sheet" role="dialog" aria-modal="true" aria-label="Card form">
+    <!-- Add / Edit Routine Step Tray (Title & Description only) -->
+    <div class="sheet-backdrop hidden" id="routineStepFormSheet">
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="Step form">
         <div class="sheet-head">
-          <button class="btn sm ghost" type="button" id="closeCardFormSheet">
+          <button
+            class="btn sm ghost"
+            type="button"
+            id="closeRoutineStepFormSheet"
+          >
             Cancel
           </button>
-          <span class="sheet-title" id="cardFormSheetTitle">New card</span>
-          <button class="btn sm primary" type="button" id="saveCardFormBtn">
+          <span class="sheet-title" id="routineStepFormSheetTitle"
+            >New step</span
+          >
+          <button
+            class="btn sm primary"
+            type="button"
+            id="saveRoutineStepFormBtn"
+          >
             Add
           </button>
         </div>
@@ -1746,43 +1913,56 @@
           <div class="card-group">
             <div class="field-row col">
               <div class="field-head-row">
-                <span class="field-label" id="cardFormTitleLabel">Title</span>
-                <span class="char-count" id="cardFormTitleCount">0 / 150</span>
+                <span class="field-label" id="routineStepFormTitleLabel"
+                  >Title</span
+                >
+                <span class="char-count" id="routineStepFormTitleCount"
+                  >0 / 150</span
+                >
               </div>
               <button
                 class="field-box field-trigger"
                 type="button"
-                id="cardFormTitleBtn"
-                aria-labelledby="cardFormTitleLabel cardFormTitlePreview"
+                id="routineStepFormTitleBtn"
+                aria-labelledby="routineStepFormTitleLabel routineStepFormTitlePreview"
               >
                 <span
                   class="field-preview title-preview empty-val"
-                  id="cardFormTitlePreview"
-                  >Tap to enter card title…</span
+                  id="routineStepFormTitlePreview"
+                  >Tap to enter step title…</span
                 >
               </button>
             </div>
             <div class="field-row col">
               <div class="field-head-row">
-                <span class="field-label" id="cardFormDescLabel"
+                <span class="field-label" id="routineStepFormDescLabel"
                   >Description</span
                 >
-                <span class="char-count" id="cardFormDescCount">0 / 1000</span>
+                <span class="char-count" id="routineStepFormDescCount"
+                  >0 / 1000</span
+                >
               </div>
               <button
                 class="field-box field-trigger align-top"
                 type="button"
-                id="cardFormDescBtn"
-                aria-labelledby="cardFormDescLabel cardFormDescPreview"
+                id="routineStepFormDescBtn"
+                aria-labelledby="routineStepFormDescLabel routineStepFormDescPreview"
               >
                 <span
                   class="field-preview desc-preview empty-val"
-                  id="cardFormDescPreview"
+                  id="routineStepFormDescPreview"
                   >Tap to add description…</span
                 >
               </button>
             </div>
           </div>
+          <button
+            class="btn danger sheet-danger-btn hidden"
+            type="button"
+            id="deleteRoutineStepFormBtn"
+          >
+            Delete step
+          </button>
         </div>
         <div class="sheet-handle"></div>
       </div>

@@ -234,7 +234,7 @@ test("index.html puts Add/Reorder/Workspace actions in header, flattens utilitie
   const expectedTiles = [
     ["menuTodoBtn", "To-do list"],
     ["menuWorkspacesBtn", "Workspaces"],
-    ["menuCardsBtn", "Cards"],
+    ["menuRoutinesBtn", "Routines"],
     ["menuHabitChainsBtn", "Habit chains"],
     ["menuCountdownsBtn", "Countdowns"],
     ["menuStatsBtn", "Todo list stats"],
@@ -458,14 +458,15 @@ test("all top-level view sections start hidden and .app avoids redundant bottom 
     "workspacesView",
     "archivedWorkspacesView",
     "habitsView",
+    "habitsHistoryView",
     "habitDetailView",
     "countdownsView",
     "mementoView",
     "statsView",
     "reviewView",
     "aiKeyView",
-    "cardsView",
-    "cardHistoryView",
+    "routinesView",
+    "routineHistoryView",
   ]) {
     assert.match(
       html,

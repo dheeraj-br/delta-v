@@ -17,12 +17,13 @@ import {
   shouldShowMonthlyLabel,
 } from "../js/stats.js";
 import {
-  createCard,
+  addRoutineStep,
+  createRoutine,
   createTask,
-  getCards,
+  getRoutines,
   loadState,
   setActiveWorkspace,
-  toggleCardDone,
+  toggleRoutineStepDone,
   toggleTaskDone,
 } from "../js/store.js";
 import { toLocalInput } from "../js/utils.js";
@@ -491,7 +492,7 @@ test("stats view renders daily/monthly DOM, excludes undated tasks, and toggles 
   }
 });
 
-test("stats aggregation counts completed live cards today and archived card history on past days", () => {
+test("stats aggregation counts completed live routine steps today and historical step completions on past days", () => {
   const prevStorage = globalThis.localStorage;
   const storageMap = new Map();
   globalThis.localStorage = {
@@ -509,26 +510,28 @@ test("stats aggregation counts completed live cards today and archived card hist
     const day3Date = new Date(2026, 11, 25, 12, 0, 0, 0);
     const day3Ms = day3Date.getTime();
 
-    // Dec 23: c1 created & completed.
-    const c1 = createCard({ title: "Hydrate", description: "Water" }, day1Ms).card;
-    toggleCardDone(c1.id, true, day1Ms);
+    const r1 = createRoutine({ title: "Daily Routine" }, day1Ms).routine;
 
-    // Dec 24: c2 added on Dec 24; both c1 and c2 completed on Dec 24.
-    const c2 = createCard({ title: "Walk", description: "15m" }, day2Ms).card;
-    toggleCardDone(c1.id, true, day2Ms);
-    toggleCardDone(c2.id, true, day2Ms);
+    // Dec 23: step 1 created & completed.
+    const s1 = addRoutineStep(r1.id, { title: "Hydrate", description: "Water" }, day1Ms).step;
+    toggleRoutineStepDone(r1.id, s1.id, true, day1Ms);
 
-    // Dec 25: brand-new c3 added on Dec 25; c1 & c3 completed, c2 undone.
-    // Days before Dec 25 must stay neutral for c3 (not counted as missed on Dec 23/24).
-    const c3 = createCard({ title: "Journal", description: "Night" }, day3Ms).card;
-    toggleCardDone(c1.id, true, day3Ms);
-    toggleCardDone(c3.id, true, day3Ms);
+    // Dec 24: step 2 added on Dec 24; both s1 and s2 completed on Dec 24.
+    const s2 = addRoutineStep(r1.id, { title: "Walk", description: "15m" }, day2Ms).step;
+    toggleRoutineStepDone(r1.id, s1.id, true, day2Ms);
+    toggleRoutineStepDone(r1.id, s2.id, true, day2Ms);
 
-    const dailyWithoutCards = buildDailyStats([], day3Date, undefined);
-    assert.equal(dailyWithoutCards.items[0].done, 0);
+    // Dec 25: brand-new step 3 added on Dec 25; s1 & s3 completed, s2 undone.
+    // Days before Dec 25 must stay neutral for s3 (not counted as missed on Dec 23/24).
+    const s3 = addRoutineStep(r1.id, { title: "Journal", description: "Night" }, day3Ms).step;
+    toggleRoutineStepDone(r1.id, s1.id, true, day3Ms);
+    toggleRoutineStepDone(r1.id, s3.id, true, day3Ms);
 
-    const cardsList = getCards();
-    const daily = buildDailyStats([], day3Date, cardsList);
+    const dailyWithoutRoutines = buildDailyStats([], day3Date, undefined);
+    assert.equal(dailyWithoutRoutines.items[0].done, 0);
+
+    const routinesList = getRoutines();
+    const daily = buildDailyStats([], day3Date, routinesList);
     assert.equal(daily.items[0].dayStr, "2026-12-25");
     assert.equal(daily.items[0].planned, 3);
     assert.equal(daily.items[0].done, 2);
@@ -542,14 +545,14 @@ test("stats aggregation counts completed live cards today and archived card hist
     assert.equal(daily.items[3].planned, 0);
     assert.equal(daily.items[3].done, 0);
 
-    // Undoing a card keeps Todo List Stats done count in sync immediately.
-    toggleCardDone(c3.id, false, day3Ms);
-    const syncedDaily = buildDailyStats([], day3Date, getCards());
+    // Undoing a step keeps Todo List Stats done count in sync immediately.
+    toggleRoutineStepDone(r1.id, s3.id, false, day3Ms);
+    const syncedDaily = buildDailyStats([], day3Date, getRoutines());
     assert.equal(syncedDaily.items[0].planned, 3);
     assert.equal(syncedDaily.items[0].done, 1);
 
     // Monthly view also leaves days before createdDate and future days neutral.
-    const monthly = buildMonthlyStats([], day3Date, getCards());
+    const monthly = buildMonthlyStats([], day3Date, getRoutines());
     assert.equal(monthly.items[21].planned, 0); // Dec 22
     assert.equal(monthly.items[22].planned, 1); // Dec 23
     assert.equal(monthly.items[22].done, 1);
