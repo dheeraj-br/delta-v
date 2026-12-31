@@ -223,7 +223,12 @@ test("index.html puts Add/Reorder/Workspace actions in header, flattens utilitie
 
   const homeHtml = html.slice(homeStart, homeEndListStart);
   assert.ok(homeHtml.includes('id="homeBrand"'));
+  assert.ok(homeHtml.includes('id="homeAiBtn"'));
   assert.ok(homeHtml.includes('id="homeReorderBtn"'));
+  assert.ok(
+    homeHtml.indexOf('id="homeAiBtn"') < homeHtml.indexOf('id="homeReorderBtn"'),
+    "Expected #homeAiBtn next to #homeReorderBtn in #homeView header",
+  );
   assert.ok(homeHtml.includes('id="homeTilesGrid"'));
 
   const expectedTiles = [
@@ -231,15 +236,17 @@ test("index.html puts Add/Reorder/Workspace actions in header, flattens utilitie
     ["menuWorkspacesBtn", "Workspaces"],
     ["menuCardsBtn", "Cards"],
     ["menuHabitChainsBtn", "Habit chains"],
-    ["menuReviewBtn", "Review"],
     ["menuCountdownsBtn", "Countdowns"],
     ["menuStatsBtn", "Todo list stats"],
     ["menuMementoBtn", "Memento mori"],
-    ["menuAiKeyBtn", "Gemini API key"],
     ["menuImportBtn", "Import backup"],
     ["menuExportBtn", "Export app data"],
     ["menuStorageBtn", "App data"],
   ];
+  assert.equal(homeHtml.includes('id="menuReviewBtn"'), false);
+  assert.equal(homeHtml.includes('data-menu-id="review"'), false);
+  assert.equal(homeHtml.includes('id="menuAiKeyBtn"'), false);
+  assert.equal(homeHtml.includes('data-menu-id="ai-key"'), false);
   assert.equal(homeHtml.includes('id="menuArchivedCategoriesBtn"'), false);
   assert.equal(homeHtml.includes('data-menu-id="archived-categories"'), false);
 

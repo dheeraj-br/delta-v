@@ -5,11 +5,12 @@
 
 import { getSelectedGeminiModel, hasGeminiApiKey } from "../ai.js";
 import {
+  AI_API_KEYS_STORAGE_KEY,
   AI_API_KEY_STORAGE_KEY,
   AI_MODEL_STORAGE_KEY,
   AI_QUERY_STORAGE_KEY,
-  AI_REVIEW_STORAGE_KEY,
   AI_RPD_LIMIT_STORAGE_KEY,
+  AI_SUGGESTIONS_STORAGE_KEY,
   AI_USAGE_STORAGE_KEY,
   ARCHIVE_ICON,
   STORAGE_KEYS,
@@ -33,10 +34,11 @@ import { $ } from "../utils.js";
 export const SYNC_STORAGE_KEYS = new Set([
   ...STORAGE_KEYS,
   AI_API_KEY_STORAGE_KEY,
+  AI_API_KEYS_STORAGE_KEY,
   AI_MODEL_STORAGE_KEY,
   AI_RPD_LIMIT_STORAGE_KEY,
   AI_USAGE_STORAGE_KEY,
-  AI_REVIEW_STORAGE_KEY,
+  AI_SUGGESTIONS_STORAGE_KEY,
   AI_QUERY_STORAGE_KEY,
 ]);
 
@@ -273,13 +275,25 @@ export function renderHomeTileOrder() {
   syncHomeReorderUI();
 }
 
-/** Update the Gemini API key status badge on `#homeView`. */
+/** Update AI key status indicators in headers (`#reviewAiKeyBtn` / `#homeAiBtn`). */
 export function syncAiKeyMenuBadge() {
-  const badge = $("menuAiKeyStatus");
-  if (!badge) return;
   const configured = hasGeminiApiKey();
-  badge.textContent = configured ? getSelectedGeminiModel() : "Not set";
-  badge.classList.toggle("is-set", configured);
+  const model = getSelectedGeminiModel();
+  const keyBtn = $("reviewAiKeyBtn");
+  if (keyBtn) {
+    keyBtn.classList.toggle("has-key", configured);
+    keyBtn.setAttribute(
+      "title",
+      configured ? `Gemini API key (${model})` : "Set Gemini API key",
+    );
+  }
+  const homeAiBtn = $("homeAiBtn");
+  if (homeAiBtn) {
+    homeAiBtn.setAttribute(
+      "title",
+      configured ? `Ask AI (${model})` : "Ask AI",
+    );
+  }
 }
 
 /** Show the approximate UTF-16 storage footprint of the app's localStorage data. */

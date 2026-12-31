@@ -131,6 +131,7 @@ let formState = {
   endDue: "",
   priority: "none",
   categoryId: UNCATEGORIZED_ID,
+  bypassReorderGuard: false,
   onCreated: null,
   onClose: null,
 };
@@ -478,15 +479,17 @@ export function openAddTaskSheet(prefill = null) {
     endDue: "",
     priority: normalizeTaskPriority(prefill?.priority),
     categoryId: prefill?.categoryId || UNCATEGORIZED_ID,
+    bypassReorderGuard: false,
     onCreated: typeof prefill?.onCreated === "function" ? prefill.onCreated : null,
     onClose: typeof prefill?.onClose === "function" ? prefill.onClose : null,
   };
   openItemForm();
 }
 
-/** Initialize and open the form tray to add a subtask under `parentId`. */
-export function openAddSubtaskSheet(parentId) {
-  if (!isReorderMode()) {
+/** Initialize and open the form tray to add a subtask under `parentId` (with optional prefill). */
+export function openAddSubtaskSheet(parentId, prefill = null) {
+  const bypassReorderGuard = Boolean(prefill?.bypassReorderGuard);
+  if (!bypassReorderGuard && !isReorderMode()) {
     toast("Turn on reorder layout to add subtasks");
     return;
   }
@@ -506,14 +509,15 @@ export function openAddSubtaskSheet(parentId) {
     mode: "add-sub",
     taskId: parentId,
     subId: "",
-    title: "",
-    description: "",
+    title: normalizeSingleLine(prefill?.title, NAME_MAX),
+    description: normalizeMultiline(prefill?.description, DESC_MAX),
     startDue: "",
     endDue: "",
-    priority: "none",
+    priority: normalizeTaskPriority(prefill?.priority),
     categoryId: "",
-    onCreated: null,
-    onClose: null,
+    bypassReorderGuard,
+    onCreated: typeof prefill?.onCreated === "function" ? prefill.onCreated : null,
+    onClose: typeof prefill?.onClose === "function" ? prefill.onClose : null,
   };
   openItemForm();
 }
@@ -595,6 +599,7 @@ function commitFormDraft(title, description) {
         endDue: formState.endDue,
         priority: formState.priority,
         description,
+        bypassReorderGuard: formState.bypassReorderGuard,
       });
     case "edit-task":
       return updateTask(formState.taskId, {
@@ -621,7 +626,7 @@ function commitFormDraft(title, description) {
 /** Verify the target task/subtask and lock state before submitting the form. */
 function checkFormPreconditions() {
   if (formState.mode === "add-sub") {
-    if (!isReorderMode()) {
+    if (!formState.bypassReorderGuard && !isReorderMode()) {
       return { ok: false, close: true, msg: "Turn on reorder layout to add subtasks" };
     }
     if (!getTaskById(formState.taskId)) {

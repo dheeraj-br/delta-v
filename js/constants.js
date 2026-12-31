@@ -20,11 +20,9 @@ export const DEFAULT_MENU_ITEM_ORDER = Object.freeze([
   "workspaces",
   "cards",
   "habits",
-  "review",
   "countdowns",
   "stats",
   "memento",
-  "ai-key",
   "import",
   "export",
   "storage",
@@ -32,65 +30,26 @@ export const DEFAULT_MENU_ITEM_ORDER = Object.freeze([
 
 /** Local-only AI settings, usage, and cache keys (intentionally excluded from backups). */
 export const AI_API_KEY_STORAGE_KEY = "delta-v-gemini-api-key";
+export const AI_API_KEYS_STORAGE_KEY = "delta-v-gemini-api-keys";
 export const AI_MODEL_STORAGE_KEY = "delta-v-gemini-model";
 export const AI_RPD_LIMIT_STORAGE_KEY = "delta-v-gemini-rpd-limit";
 export const AI_USAGE_STORAGE_KEY = "delta-v-ai-usage";
-export const AI_REVIEW_STORAGE_KEY = "delta-v-ai-review";
 export const AI_QUERY_STORAGE_KEY = "delta-v-ai-query";
+export const AI_SUGGESTIONS_STORAGE_KEY = "delta-v-ai-suggestions";
 
-/** Default and curated selectable Gemini text models (Free tier listed first; Paid tier marked). */
+/** Default and curated selectable Gemini text models. */
 export const DEFAULT_GEMINI_MODEL = "gemini-helium";
 export const GEMINI_MODEL_OPTIONS = Object.freeze([
-  Object.freeze({
-    id: "gemini-helium",
-    label: "Gemini Helium (Free · Recommended)",
-    tier: "free",
-  }),
-  Object.freeze({
-    id: "gemini-4-hydrogen",
-    label: "Gemini 4 Hydrogen (Free)",
-    tier: "free",
-  }),
-  Object.freeze({
-    id: "gemini-3.8-flash",
-    label: "Gemini 3.8 Flash (Free)",
-    tier: "free",
-  }),
-  Object.freeze({
-    id: "gemini-3.5-flash-lite",
-    label: "Gemini 3.5 Flash-Lite (Free)",
-    tier: "free",
-  }),
-  Object.freeze({
-    id: "gemini-3.1-flash-lite",
-    label: "Gemini 3.1 Flash-Lite (Free)",
-    tier: "free",
-  }),
-  Object.freeze({
-    id: "gemma-4-31b-it",
-    label: "Gemma 4 31B (Free)",
-    tier: "free",
-  }),
-  Object.freeze({
-    id: "gemma-4-26b-a4b-it",
-    label: "Gemma 4 26B A4B (Free)",
-    tier: "free",
-  }),
-  Object.freeze({
-    id: "gemini-4-neon",
-    label: "Gemini 4 Neon [Paid tier]",
-    tier: "paid",
-  }),
-  Object.freeze({
-    id: "gemini-4-carbon",
-    label: "Gemini 4 Carbon [Paid tier]",
-    tier: "paid",
-  }),
-  Object.freeze({
-    id: "gemini-3.1-pro-preview",
-    label: "Gemini 3.1 Pro Preview [Paid tier]",
-    tier: "paid",
-  }),
+  Object.freeze({ id: "gemini-helium", label: "Gemini Helium" }),
+  Object.freeze({ id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen" }),
+  Object.freeze({ id: "gemini-3.8-flash", label: "Gemini 3.8 Flash" }),
+  Object.freeze({ id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite" }),
+  Object.freeze({ id: "gemini-3.1-flash-lite", label: "Gemini 3.1 Flash-Lite" }),
+  Object.freeze({ id: "gemma-4-31b-it", label: "Gemma 4 31B" }),
+  Object.freeze({ id: "gemma-4-26b-a4b-it", label: "Gemma 4 26B A4B" }),
+  Object.freeze({ id: "gemini-4-neon", label: "Gemini 4 Neon" }),
+  Object.freeze({ id: "gemini-4-carbon", label: "Gemini 4 Carbon" }),
+  Object.freeze({ id: "gemini-3.1-pro-preview", label: "Gemini 3.1 Pro Preview" }),
 ]);
 
 /** Rolling day window used by the Weekly AI Review. */

@@ -1,39 +1,28 @@
 /**
- * Browser-only Gemini API client (BYOK stored locally outside backups):
- * - Free-tier-first model list with paid-tier models clearly marked
+ * Browser-only Gemini API client (multi-key BYOK stored locally outside backups):
+ * - Multiple named API keys with instant switching, edit, and delete
+ * - Single clean model selector without tier labels or refresh requests
  * - Local Pacific-day request/token usage & optional RPD budget tracking
- * - Task drafting, 7-day Review, and natural-language Ask queries
+ * - Task drafting, natural-language Ask queries, and contextual Task/Subtask suggestions
  */
 
 import {
+  AI_API_KEYS_STORAGE_KEY,
   AI_API_KEY_STORAGE_KEY,
   AI_MODEL_STORAGE_KEY,
   AI_QUERY_STORAGE_KEY,
-  AI_REVIEW_STORAGE_KEY,
   AI_RPD_LIMIT_STORAGE_KEY,
+  AI_SUGGESTIONS_STORAGE_KEY,
   AI_USAGE_STORAGE_KEY,
   DEFAULT_GEMINI_MODEL,
   DESC_MAX,
-  GEMINI_MODEL_OPTIONS,
   NAME_MAX,
 } from "./constants.js";
 import { generateId, normalizeMultiline, normalizeSingleLine } from "./utils.js";
 
 const GEMINI_INTERACTIONS_URL =
   "https://generativelanguage.googleapis.com/v1/interactions";
-const GEMINI_MODELS_URL =
-  "https://generativelanguage.googleapis.com/v1/models?pageSize=100";
-
-const CURATED_MODEL_MAP = new Map(
-  GEMINI_MODEL_OPTIONS.map((opt) => [opt.id, opt]),
-);
-
-const EXCLUDED_MODEL_PATTERN =
-  /(embedding|imagen|veo|lyria|tts|transcribe|genie|decision|robotics|nano-banana|-image\b|live|gemini-1\.|gemini-2\.0|gemini-2\.5|gemini-3\.5-flash$|gemini-3\.7-flash|gemini-3-pro-preview|gemini-4-argon)/i;
-const PAID_MODEL_PATTERN =
-  /(^gemini-4-(?:carbon|neon)$|-pro(?:-|$))/i;
-const FREE_MODEL_PATTERN =
-  /(^gemini-helium$|^gemini-4-hydrogen$|^gemma-4-|-flash(?:-|$))/i;
+const API_KEY_NAME_MAX = 60;
 
 const TASK_DRAFT_SCHEMA = {
   type: "object",
@@ -51,49 +40,63 @@ const TASK_DRAFT_SCHEMA = {
   required: ["title", "description"],
 };
 
-const WEEKLY_REVIEW_SCHEMA = {
+const TASK_SUGGESTIONS_SCHEMA = {
   type: "object",
   properties: {
-    summary: {
-      type: "string",
-      description:
-        "Concise 2-4 sentence review of progress, bottlenecks, and momentum over the last 7 days.",
-    },
-    highlights: {
+    suggestions: {
       type: "array",
-      items: { type: "string" },
       description:
-        "2-5 brief observations covering finished wins, items stuck in doing, and patterns across scopes.",
-    },
-    nextPlanIdeas: {
-      type: "array",
+        "Relevant task or subtask suggestions tailored to the user's question. Return [] if no tasks or subtasks are relevant.",
       items: {
         type: "object",
         properties: {
+          kind: {
+            type: "string",
+            enum: ["task", "subtask"],
+            description:
+              "Use 'subtask' with parentTaskId when suggesting a child step for an existing non-archived task; otherwise 'task'.",
+          },
           title: {
             type: "string",
-            description: "Actionable next task title, max 150 characters.",
+            description: "Actionable single-line task or subtask title, max 150 characters.",
           },
           description: {
             type: "string",
             description:
-              "Actionable plain-text description or steps, max 1000 characters.",
+              "Actionable plain-text description or steps, max 1000 characters. Use empty string if unnecessary.",
           },
           targetScope: {
             type: "string",
             description:
               "Target scope id from activeScopes ('main' or an active workspace id).",
           },
+          parentTaskId: {
+            type: "string",
+            description:
+              "Exact 'id' of an existing non-archived parent task in that scope when kind is 'subtask'; otherwise empty string.",
+          },
           reason: {
             type: "string",
-            description: "Short 1-sentence reason linking this idea to the review.",
+            description: "Short 1-sentence reason linking this suggestion to what was asked.",
           },
         },
-        required: ["title", "description", "targetScope", "reason"],
+        required: [
+          "kind",
+          "title",
+          "description",
+          "targetScope",
+          "parentTaskId",
+          "reason",
+        ],
       },
     },
+    emptyMessage: {
+      type: "string",
+      description:
+        "When suggestions is empty: brief 1-sentence message stating no tasks or subtasks are relevant to the question asked. Empty string when suggestions is non-empty.",
+    },
   },
-  required: ["summary", "highlights", "nextPlanIdeas"],
+  required: ["suggestions", "emptyMessage"],
 };
 
 const ASK_RESULT_SCHEMA = {
@@ -151,36 +154,222 @@ const ASK_RESULT_SCHEMA = {
   required: ["summary", "sections"],
 };
 
-/* ── API Key & Model Selection ───────────────────────────────────────────── */
+/* ── Multiple API Keys & Model Selection ─────────────────────────────────── */
 
-/** Read the locally stored Gemini API key, or return `""` when unset. */
-export function getGeminiApiKey() {
+function mirrorLegacyActiveKey(keyStr) {
   try {
-    return String(localStorage.getItem(AI_API_KEY_STORAGE_KEY) || "").trim();
+    if (keyStr) {
+      localStorage.setItem(AI_API_KEY_STORAGE_KEY, keyStr);
+    } else {
+      localStorage.removeItem(AI_API_KEY_STORAGE_KEY);
+    }
   } catch {
-    return "";
+    // Ignore mirror failures if storage is unavailable.
   }
 }
 
-/** Return true when a non-empty Gemini API key is configured locally. */
+function readApiKeysState() {
+  let rawList = null;
+  try {
+    rawList = localStorage.getItem(AI_API_KEYS_STORAGE_KEY);
+  } catch {
+    rawList = null;
+  }
+
+  if (rawList) {
+    try {
+      const parsed = JSON.parse(rawList);
+      if (parsed && typeof parsed === "object" && Array.isArray(parsed.keys)) {
+        const seenIds = new Set();
+        const keys = [];
+        for (const item of parsed.keys) {
+          if (!item || typeof item !== "object") continue;
+          const cleanKey = String(item.key ?? "").trim();
+          if (!cleanKey) continue;
+          let id = String(item.id ?? "").trim();
+          if (!id || seenIds.has(id)) id = generateId();
+          seenIds.add(id);
+          const cleanName =
+            normalizeSingleLine(item.name, API_KEY_NAME_MAX) ||
+            `Key ${keys.length + 1}`;
+          keys.push({ id, name: cleanName, key: cleanKey });
+        }
+        const rawActiveId =
+          typeof parsed.activeId === "string" ? parsed.activeId.trim() : "";
+        const activeId = keys.some((k) => k.id === rawActiveId)
+          ? rawActiveId
+          : null;
+        return { activeId, keys };
+      }
+    } catch {
+      // Fall through to legacy migration if corrupted.
+    }
+  }
+
+  try {
+    const legacyKey = String(
+      localStorage.getItem(AI_API_KEY_STORAGE_KEY) || "",
+    ).trim();
+    if (legacyKey) {
+      const migrated = {
+        activeId: "default-key",
+        keys: [{ id: "default-key", name: "Default", key: legacyKey }],
+      };
+      localStorage.setItem(AI_API_KEYS_STORAGE_KEY, JSON.stringify(migrated));
+      return migrated;
+    }
+  } catch {
+    // Ignore storage errors.
+  }
+
+  return { activeId: null, keys: [] };
+}
+
+function writeApiKeysState(state) {
+  const activeEntry = state.keys.find((k) => k.id === state.activeId) || null;
+  const payload = {
+    activeId: activeEntry ? activeEntry.id : null,
+    keys: state.keys.map((k) => ({ id: k.id, name: k.name, key: k.key })),
+  };
+  try {
+    if (payload.keys.length === 0) {
+      localStorage.removeItem(AI_API_KEYS_STORAGE_KEY);
+    } else {
+      localStorage.setItem(AI_API_KEYS_STORAGE_KEY, JSON.stringify(payload));
+    }
+    mirrorLegacyActiveKey(activeEntry ? activeEntry.key : "");
+    return { ok: true, activeEntry };
+  } catch (err) {
+    console.error("Failed to save Gemini API keys:", err);
+    return { ok: false, error: "Could not save API keys to device storage" };
+  }
+}
+
+/** Return all locally stored named Gemini API keys. */
+export function getGeminiApiKeys() {
+  return readApiKeysState().keys.map((k) => ({ ...k }));
+}
+
+/** Return the active key ID, or `null` when no key is active. */
+export function getActiveGeminiApiKeyId() {
+  return readApiKeysState().activeId;
+}
+
+/** Return the active `{ id, name, key }` entry, or `null` when unconfigured. */
+export function getActiveGeminiApiKeyEntry() {
+  const state = readApiKeysState();
+  const found = state.keys.find((k) => k.id === state.activeId);
+  return found ? { ...found } : null;
+}
+
+/** Switch the active Gemini API key by ID (or pass `null` to deactivate). */
+export function setActiveGeminiApiKey(id) {
+  const state = readApiKeysState();
+  if (id == null || id === "") {
+    const res = writeApiKeysState({ activeId: null, keys: state.keys });
+    return res.ok ? { ok: true, entry: null } : res;
+  }
+  const target = state.keys.find((k) => k.id === id);
+  if (!target) {
+    return { ok: false, error: "API key not found" };
+  }
+  const res = writeApiKeysState({ activeId: target.id, keys: state.keys });
+  return res.ok ? { ok: true, entry: { ...target } } : res;
+}
+
+/** Add a new named Gemini API key and optionally make it active. */
+export function addGeminiApiKey({ name = "", key = "", activate = true } = {}) {
+  const cleanKey = String(key ?? "").trim();
+  if (!cleanKey) {
+    return { ok: false, error: "Paste your Gemini API key first" };
+  }
+  const state = readApiKeysState();
+  const cleanName =
+    normalizeSingleLine(name, API_KEY_NAME_MAX) ||
+    `Key ${state.keys.length + 1}`;
+  const entry = {
+    id: generateId(),
+    name: cleanName,
+    key: cleanKey,
+  };
+  const nextKeys = [...state.keys, entry];
+  const nextActiveId = activate || !state.activeId ? entry.id : state.activeId;
+  const res = writeApiKeysState({ activeId: nextActiveId, keys: nextKeys });
+  return res.ok ? { ok: true, entry: { ...entry } } : res;
+}
+
+/** Update an existing stored Gemini API key's name and/or key value. */
+export function updateGeminiApiKey(id, { name, key } = {}) {
+  const state = readApiKeysState();
+  const idx = state.keys.findIndex((k) => k.id === id);
+  if (idx === -1) {
+    return { ok: false, error: "API key not found" };
+  }
+  const current = state.keys[idx];
+  const cleanKey =
+    key !== undefined ? String(key ?? "").trim() : current.key;
+  if (!cleanKey) {
+    return { ok: false, error: "API key cannot be empty" };
+  }
+  const cleanName =
+    name !== undefined
+      ? normalizeSingleLine(name, API_KEY_NAME_MAX) || current.name
+      : current.name;
+  const updated = { id: current.id, name: cleanName, key: cleanKey };
+  const nextKeys = [...state.keys];
+  nextKeys[idx] = updated;
+  const res = writeApiKeysState({ activeId: state.activeId, keys: nextKeys });
+  return res.ok ? { ok: true, entry: { ...updated } } : res;
+}
+
+/** Delete a stored Gemini API key by ID, switching active key to the next remaining entry if needed. */
+export function deleteGeminiApiKey(id) {
+  const state = readApiKeysState();
+  const idx = state.keys.findIndex((k) => k.id === id);
+  if (idx === -1) {
+    return { ok: false, error: "API key not found" };
+  }
+  const nextKeys = state.keys.filter((k) => k.id !== id);
+  const nextActiveId =
+    state.activeId === id ? (nextKeys[0]?.id ?? null) : state.activeId;
+  const res = writeApiKeysState({ activeId: nextActiveId, keys: nextKeys });
+  return res.ok ? { ok: true, activeId: nextActiveId } : res;
+}
+
+/** Read the currently active Gemini API key string, or return `""` when unset. */
+export function getGeminiApiKey() {
+  return getActiveGeminiApiKeyEntry()?.key || "";
+}
+
+/** Return true when an active non-empty Gemini API key is configured locally. */
 export function hasGeminiApiKey() {
   return Boolean(getGeminiApiKey());
 }
 
-/** Persist or clear the local Gemini API key outside exportState() backups. */
+/**
+ * Convenience setter for the active Gemini API key (keeps compatibility with callers/tests):
+ * updates the active key or adds `"Default"` when non-empty; clears active selection when empty.
+ */
 export function setGeminiApiKey(rawKey) {
   const clean = String(rawKey ?? "").trim();
-  try {
-    if (!clean) {
-      localStorage.removeItem(AI_API_KEY_STORAGE_KEY);
-      return { ok: true, hasKey: false };
-    }
-    localStorage.setItem(AI_API_KEY_STORAGE_KEY, clean);
-    return { ok: true, hasKey: true };
-  } catch (err) {
-    console.error("Failed to save Gemini API key:", err);
-    return { ok: false, error: "Could not save API key to device storage" };
+  const state = readApiKeysState();
+  if (!clean) {
+    const res = writeApiKeysState({ activeId: null, keys: state.keys });
+    return res.ok ? { ok: true, hasKey: false } : res;
   }
+  if (state.activeId) {
+    const res = updateGeminiApiKey(state.activeId, { key: clean });
+    return res.ok ? { ok: true, hasKey: true } : res;
+  }
+  const defaultExisting = state.keys.find((k) => k.name === "Default");
+  if (defaultExisting) {
+    const upd = updateGeminiApiKey(defaultExisting.id, { key: clean });
+    if (!upd.ok) return upd;
+    const act = setActiveGeminiApiKey(defaultExisting.id);
+    return act.ok ? { ok: true, hasKey: true } : act;
+  }
+  const added = addGeminiApiKey({ name: "Default", key: clean, activate: true });
+  return added.ok ? { ok: true, hasKey: true } : added;
 }
 
 /** Normalize a user-provided or API-returned model identifier. */
@@ -189,26 +378,6 @@ export function normalizeGeminiModelId(rawModel) {
     .trim()
     .replace(/^models\//i, "");
   return trimmed || DEFAULT_GEMINI_MODEL;
-}
-
-/** Classify a Gemini model ID into `"free"`, `"paid"`, or `"other"`. */
-export function classifyGeminiModelTier(rawModel) {
-  const id = normalizeGeminiModelId(rawModel);
-  if (CURATED_MODEL_MAP.has(id)) {
-    return CURATED_MODEL_MAP.get(id).tier;
-  }
-  if (PAID_MODEL_PATTERN.test(id)) return "paid";
-  if (FREE_MODEL_PATTERN.test(id)) return "free";
-  return "other";
-}
-
-/** Format a display label for a dynamically fetched Gemini model with tier clarity. */
-function formatDynamicModelLabel(id, displayName) {
-  const tier = classifyGeminiModelTier(id);
-  const base = displayName ? `${displayName} (${id})` : id;
-  if (tier === "paid") return `${base} [Paid tier]`;
-  if (tier === "free") return `${base} (Free)`;
-  return base;
 }
 
 /** Read the single manually selected Gemini model ID used for all AI tasks. */
@@ -221,7 +390,7 @@ export function getSelectedGeminiModel() {
   }
 }
 
-/** Persist the single Gemini model ID used for Describe, Review, and Ask. */
+/** Persist the single Gemini model ID used for Describe, Ask, and Suggest task. */
 export function setSelectedGeminiModel(rawModel) {
   const model = normalizeGeminiModelId(rawModel);
   try {
@@ -231,69 +400,6 @@ export function setSelectedGeminiModel(rawModel) {
     console.error("Failed to save Gemini model selection:", err);
     return { ok: false, error: "Could not save model choice to device storage" };
   }
-}
-
-/** Fetch selectable text models from `GET /v1/models`, grouped Free-first with Paid marked. */
-export async function fetchAvailableGeminiModels({
-  signal,
-  fetchImpl = globalThis.fetch,
-} = {}) {
-  const apiKey = getGeminiApiKey();
-  if (!apiKey) {
-    const err = new Error("Add your Gemini API key first to refresh models");
-    err.code = "MISSING_KEY";
-    throw err;
-  }
-  if (typeof fetchImpl !== "function") {
-    throw new Error("Network fetch is unavailable in this environment");
-  }
-
-  let response;
-  try {
-    response = await fetchImpl(GEMINI_MODELS_URL, {
-      method: "GET",
-      signal,
-      headers: {
-        "x-goog-api-key": apiKey,
-      },
-    });
-  } catch (err) {
-    if (err?.name === "AbortError") throw err;
-    throw new Error("Could not fetch models from Gemini API");
-  }
-
-  let data = null;
-  try {
-    data = await response.json();
-  } catch {
-    data = null;
-  }
-  if (!response.ok) {
-    throw new Error(buildApiErrorMessage(response.status, data));
-  }
-
-  const byId = new Map(GEMINI_MODEL_OPTIONS.map((m) => [m.id, { ...m }]));
-
-  for (const entry of data?.models || []) {
-    const id = normalizeGeminiModelId(entry?.name);
-    if (!id || EXCLUDED_MODEL_PATTERN.test(id)) continue;
-    const methods = Array.isArray(entry?.supportedGenerationMethods)
-      ? entry.supportedGenerationMethods
-      : [];
-    if (methods.length > 0 && !methods.includes("generateContent")) continue;
-    if (!byId.has(id)) {
-      byId.set(id, {
-        id,
-        label: formatDynamicModelLabel(id, entry?.displayName),
-        tier: classifyGeminiModelTier(id),
-      });
-    }
-  }
-
-  const tierOrder = { free: 0, paid: 1, other: 2 };
-  return [...byId.values()].sort(
-    (a, b) => (tierOrder[a.tier] ?? 2) - (tierOrder[b.tier] ?? 2),
-  );
 }
 
 /* ── Usage & Optional Daily RPD Budget Tracking ──────────────────────────── */
@@ -544,7 +650,7 @@ function buildApiErrorMessage(status, payload) {
     payload?.error?.message || payload?.message || payload?.errors?.[0]?.message;
   if (status === 401 || status === 403) {
     return (
-      serverMsg || "Gemini API key was rejected — check your key in Review → Model"
+      serverMsg || "Gemini API key was rejected — check your key settings"
     );
   }
   if (status === 429) {
@@ -567,7 +673,7 @@ async function callGeminiInteraction({
 }) {
   const apiKey = getGeminiApiKey();
   if (!apiKey) {
-    const err = new Error("Add your Gemini API key in Home → Gemini API key");
+    const err = new Error("Add your Gemini API key first");
     err.code = "MISSING_KEY";
     throw err;
   }
@@ -662,6 +768,7 @@ function buildCompactTimelineFields(entry) {
   const doingAt = entry.doingAt || entry.doingDay || undefined;
   const completedAt = entry.completedAt || entry.completedDay || undefined;
   return {
+    ...(entry.id ? { id: entry.id } : {}),
     title: String(entry.title ?? ""),
     description: String(entry.description ?? ""),
     status: entry.status,
@@ -676,7 +783,7 @@ function buildCompactTimelineFields(entry) {
   };
 }
 
-/** Build the non-redundant 7-day payload sent to Gemini Ask & Review calls. */
+/** Build the non-redundant 7-day payload sent to Gemini Ask & Suggest calls. */
 export function buildCompactWeeklyPayload(snapshot) {
   const compactItems = (snapshot?.items || []).map((item) => {
     const subtasks = (item.subtasks || []).map((sub) =>
@@ -763,27 +870,33 @@ export async function draftTaskWithGemini({
   return { title, description };
 }
 
-/** Generate 7-day Tasks & Subtasks review feedback and actionable next-plan ideas. */
-export async function generateWeeklyReviewWithGemini({
+/** Suggest relevant tasks or subtasks for a user question without generating any text answer or review. */
+export async function suggestTasksWithGemini({
+  question,
   snapshot,
   signal,
   fetchImpl,
 }) {
-  const payload = buildCompactWeeklyPayload(snapshot);
+  const cleanQuestion = String(question ?? "").trim();
+  if (!cleanQuestion) {
+    throw new Error("Enter a question first");
+  }
 
+  const payload = {
+    question: cleanQuestion,
+    last7DaysTasks: buildCompactWeeklyPayload(snapshot),
+  };
+
+  const activeModel = getSelectedGeminiModel();
   const parsed = await callGeminiStructured({
+    model: activeModel,
     systemInstruction:
-      "You are a concise, practical productivity coach reviewing the user's last 7 days across " +
-      "Tasks and Subtasks (created or completed in the last 7 days, all items currently in progress 'doing', and scheduled or multi-week items overlapping the last 7 days — across main list, workspaces, and archived scopes/categories — sent with full parent, subtask, comment/reply, and YYYY-MM-DDTHH:mm timestamp context; 'inWindow' indicates items that matched the window directly vs full-context parent/sibling items), " +
-      "Routine Cards (all new & existing cards, past 7 days from creation), and Habit Chains (all new & existing habits, past 7 days). " +
-      "Do not invent countdowns or Memento mori data. " +
-      "Return JSON with: " +
-      "1) 'summary': 2-4 plain-text sentences reviewing accomplishments, in-progress bottlenecks, routine cards, habits, and focus. " +
-      "2) 'highlights': 2-5 short plain-text bullet insights. " +
-      "3) 'nextPlanIdeas': 3-5 concrete next-step tasks, each with 'title' (complete, non-truncated, <= 150 chars), " +
-      "'description' (complete, non-truncated, <= 1000 chars), 'targetScope' (must match an id from activeScopes, fallback 'main'), and 'reason' (1 sentence).",
+      "You suggest actionable tasks or subtasks for a personal todo app strictly relevant to the user's question, using their 7-day context (Tasks, Subtasks, Routine Cards, Habit Chains). " +
+      "Do NOT write a review, summary, or descriptive text answer. Return ONLY task/subtask suggestions relevant to what was asked. " +
+      "If no tasks or subtasks are relevant to the question asked (e.g. a purely informational/unrelated question or nothing actionable applies), return suggestions: [] and a short 1-sentence emptyMessage stating no tasks are relevant to the question. " +
+      "When suggestions apply, return 1-6 concrete items: set kind='subtask' with parentTaskId matching an existing non-archived task id from 'items' (and matching targetScope) when the suggestion is a step under that task; otherwise kind='task' with targetScope from activeScopes (fallback 'main') and parentTaskId=''. Keep title <= 150 chars, description <= 1000 chars, and reason to 1 short sentence.",
     input: JSON.stringify(payload),
-    schema: WEEKLY_REVIEW_SCHEMA,
+    schema: TASK_SUGGESTIONS_SCHEMA,
     signal,
     fetchImpl,
   });
@@ -791,40 +904,77 @@ export async function generateWeeklyReviewWithGemini({
   const activeScopeIds = new Set(
     (snapshot?.activeScopes || []).map((scope) => scope.id),
   );
-  const rawIdeas = Array.isArray(parsed?.nextPlanIdeas)
-    ? parsed.nextPlanIdeas
+  const activeTasks = (snapshot?.items || []).filter(
+    (item) =>
+      item &&
+      !item.archived &&
+      activeScopeIds.has(item.scopeId) &&
+      item.id,
+  );
+  const activeTasksById = new Map(activeTasks.map((item) => [item.id, item]));
+  const activeTasksByTitle = new Map(
+    activeTasks.map((item) => [String(item.title ?? "").trim().toLowerCase(), item]),
+  );
+
+  const rawSuggestions = Array.isArray(parsed?.suggestions)
+    ? parsed.suggestions
     : [];
 
-  const nextPlanIdeas = rawIdeas
-    .map((idea) => {
-      const title = normalizeSingleLine(idea?.title, NAME_MAX);
+  const suggestions = rawSuggestions
+    .map((entry) => {
+      const title = normalizeSingleLine(entry?.title, NAME_MAX);
       if (!title) return null;
-      const targetScope = activeScopeIds.has(idea?.targetScope)
-        ? idea.targetScope
-        : "main";
+
+      let kind = entry?.kind === "subtask" ? "subtask" : "task";
+      let parentTask = null;
+      if (kind === "subtask") {
+        const ref = String(entry?.parentTaskId ?? "").trim();
+        if (ref) {
+          parentTask =
+            activeTasksById.get(ref) ||
+            activeTasksByTitle.get(ref.toLowerCase()) ||
+            null;
+        }
+        if (!parentTask) {
+          kind = "task";
+        }
+      }
+
+      const targetScope = parentTask
+        ? parentTask.scopeId
+        : activeScopeIds.has(entry?.targetScope)
+          ? entry.targetScope
+          : "main";
+
       return {
         id: generateId(),
+        kind,
         title,
-        description: normalizeMultiline(idea?.description, DESC_MAX),
+        description: normalizeMultiline(entry?.description, DESC_MAX),
         targetScope,
-        reason: normalizeSingleLine(idea?.reason, Infinity),
+        parentTaskId: parentTask ? parentTask.id : "",
+        parentTaskTitle: parentTask ? parentTask.title : "",
+        reason: normalizeSingleLine(entry?.reason, Infinity),
         addedScopeId: null,
+        addedParentId: null,
+        addedParentTitle: "",
       };
     })
     .filter(Boolean);
 
+  const emptyMessage =
+    suggestions.length === 0
+      ? normalizeSingleLine(parsed?.emptyMessage, Infinity) ||
+        "No tasks or subtasks are relevant to your question."
+      : "";
+
   return {
-    generatedAt: Date.now(),
-    startDay: snapshot.startDay,
-    endDay: snapshot.endDay,
-    counts: { ...snapshot.counts },
-    summary: normalizeMultiline(parsed?.summary, Infinity),
-    highlights: Array.isArray(parsed?.highlights)
-      ? parsed.highlights
-          .map((h) => normalizeSingleLine(h, Infinity))
-          .filter(Boolean)
-      : [],
-    nextPlanIdeas,
+    id: generateId(),
+    askedAt: Date.now(),
+    question: cleanQuestion,
+    model: activeModel,
+    suggestions,
+    emptyMessage,
   };
 }
 
@@ -918,48 +1068,7 @@ export async function queryWeeklyTasksWithGemini({
   };
 }
 
-/* ── Local Caches (Weekly Review & Latest Ask Result) ────────────────────── */
-
-/** Load the most recent locally cached weekly review, or `null` if unavailable. */
-export function loadCachedWeeklyReview() {
-  try {
-    const raw = localStorage.getItem(AI_REVIEW_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || typeof parsed.summary !== "string") {
-      return null;
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-/** Persist the latest weekly review locally so reopening `#review` preserves it. */
-export function saveCachedWeeklyReview(review) {
-  try {
-    if (!review) {
-      localStorage.removeItem(AI_REVIEW_STORAGE_KEY);
-      return { ok: true };
-    }
-    localStorage.setItem(AI_REVIEW_STORAGE_KEY, JSON.stringify(review));
-    return { ok: true };
-  } catch (err) {
-    console.error("Failed to cache weekly review:", err);
-    return { ok: false, error: "Could not save review to device storage" };
-  }
-}
-
-/** Mark a cached review plan idea as added under `scopeId`. */
-export function markCachedReviewIdeaAdded(ideaId, scopeId) {
-  const cached = loadCachedWeeklyReview();
-  if (!cached || !Array.isArray(cached.nextPlanIdeas)) return null;
-  const target = cached.nextPlanIdeas.find((idea) => idea.id === ideaId);
-  if (!target) return cached;
-  target.addedScopeId = scopeId || "main";
-  saveCachedWeeklyReview(cached);
-  return cached;
-}
+/* ── Local Caches (Latest Ask Result & Task Suggestions) ─────────────────── */
 
 /** Load the latest locally cached natural-language Ask result, or `null` if absent. */
 export function loadCachedReviewQuery() {
@@ -997,4 +1106,50 @@ export function saveCachedReviewQuery(queryResult) {
     console.error("Failed to cache review query:", err);
     return { ok: false, error: "Could not save query result to device storage" };
   }
+}
+
+/** Load the latest locally cached Suggest-task result, or `null` if absent. */
+export function loadCachedTaskSuggestions() {
+  try {
+    const raw = localStorage.getItem(AI_SUGGESTIONS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.suggestions)) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+/** Persist or clear the latest Suggest-task result locally. */
+export function saveCachedTaskSuggestions(result) {
+  try {
+    if (!result) {
+      localStorage.removeItem(AI_SUGGESTIONS_STORAGE_KEY);
+      return { ok: true };
+    }
+    localStorage.setItem(AI_SUGGESTIONS_STORAGE_KEY, JSON.stringify(result));
+    return { ok: true };
+  } catch (err) {
+    console.error("Failed to cache task suggestions:", err);
+    return { ok: false, error: "Could not save suggestions to device storage" };
+  }
+}
+
+/** Mark a cached task/subtask suggestion as added in `scopeId` (and optional `parentTaskId`). */
+export function markCachedTaskSuggestionAdded(
+  suggestionId,
+  { scopeId = "main", parentTaskId = "", parentTaskTitle = "" } = {},
+) {
+  const cached = loadCachedTaskSuggestions();
+  if (!cached || !Array.isArray(cached.suggestions)) return null;
+  const target = cached.suggestions.find((item) => item.id === suggestionId);
+  if (!target) return cached;
+  target.addedScopeId = scopeId || "main";
+  target.addedParentId = parentTaskId || null;
+  target.addedParentTitle = parentTaskTitle || "";
+  saveCachedTaskSuggestions(cached);
+  return cached;
 }

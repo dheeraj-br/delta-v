@@ -35,6 +35,7 @@ export {
   addComment,
   convertTaskToSubtask,
   createSubtask,
+  createSubtaskInScope,
   createTask,
   createTaskInScope,
   cycleSubtaskStatus,

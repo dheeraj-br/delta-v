@@ -3,7 +3,6 @@
  * workspaces, habit chains, and countdown views.
  */
 
-import { setAiSettingsReturnHash } from "../aiSettings.js";
 import { refreshCountdownsView } from "../countdowns.js";
 import {
   initCountdownDragManager,
@@ -82,7 +81,6 @@ const STATIC_HOME_ROUTES = [
   ["menuTodoBtn", "#todo"],
   ["menuCardsBtn", "#cards"],
   ["menuStatsBtn", "#stats"],
-  ["menuReviewBtn", "#review"],
   ["menuWorkspacesBtn", "#workspaces"],
   ["menuHabitChainsBtn", "#habits"],
   ["menuCountdownsBtn", "#countdowns"],
@@ -175,10 +173,8 @@ export function bindMenus() {
     });
   }
 
-  $("menuAiKeyBtn")?.addEventListener("click", () => {
-    if (isHomeReorderMode()) return;
-    setAiSettingsReturnHash("");
-    navigate("#ai-key");
+  $("homeAiBtn")?.addEventListener("click", () => {
+    navigate("#review");
   });
 
   $("statsBackBtn").addEventListener("click", () => {

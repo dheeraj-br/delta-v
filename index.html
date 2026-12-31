@@ -50,30 +50,53 @@
       <section id="homeView" class="home-view hidden">
         <div class="top home-top">
           <h1 class="app-brand" id="homeBrand">Delta-V</h1>
-          <button
-            class="icon-btn reorder-toggle-btn"
-            id="homeReorderBtn"
-            type="button"
-            aria-label="Rearrange tiles"
-            title="Rearrange tiles"
-            aria-pressed="false"
-          >
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
+          <div class="home-top-actions">
+            <button
+              class="icon-btn home-ai-btn"
+              id="homeAiBtn"
+              type="button"
+              aria-label="Ask AI"
+              title="Ask AI"
             >
-              <path d="M4 6h16" />
-              <path d="M7 6v10a2 2 0 0 0 2 2h11" />
-              <path d="M7 12h13" />
-            </svg>
-          </button>
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z" />
+              </svg>
+            </button>
+            <button
+              class="icon-btn reorder-toggle-btn"
+              id="homeReorderBtn"
+              type="button"
+              aria-label="Rearrange tiles"
+              title="Rearrange tiles"
+              aria-pressed="false"
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M4 6h16" />
+                <path d="M7 6v10a2 2 0 0 0 2 2h11" />
+                <path d="M7 12h13" />
+              </svg>
+            </button>
+          </div>
         </div>
 
         <div class="home-tiles-grid" id="homeTilesGrid">
@@ -163,26 +186,6 @@
             </button>
           </div>
 
-          <div class="home-tile" data-menu-id="review">
-            <button class="home-tile-btn" type="button" id="menuReviewBtn">
-              <div class="home-tile-top">
-                <span class="home-tile-icon" aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z" />
-                  </svg>
-                </span>
-              </div>
-              <span class="home-tile-label">Review</span>
-            </button>
-            <button class="drag-handle card-drag-handle tile-drag-handle hidden" type="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" aria-label="Reorder Review">
-              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                <circle cx="5.5" cy="3" r="1.45" /><circle cx="10.5" cy="3" r="1.45" />
-                <circle cx="5.5" cy="8" r="1.45" /><circle cx="10.5" cy="8" r="1.45" />
-                <circle cx="5.5" cy="13" r="1.45" /><circle cx="10.5" cy="13" r="1.45" />
-              </svg>
-            </button>
-          </div>
-
           <div class="home-tile" data-menu-id="countdowns">
             <button class="home-tile-btn" type="button" id="menuCountdownsBtn">
               <div class="home-tile-top">
@@ -240,31 +243,6 @@
               <span class="home-tile-label">Memento mori</span>
             </button>
             <button class="drag-handle card-drag-handle tile-drag-handle hidden" type="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" aria-label="Reorder Memento mori">
-              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                <circle cx="5.5" cy="3" r="1.45" /><circle cx="10.5" cy="3" r="1.45" />
-                <circle cx="5.5" cy="8" r="1.45" /><circle cx="10.5" cy="8" r="1.45" />
-                <circle cx="5.5" cy="13" r="1.45" /><circle cx="10.5" cy="13" r="1.45" />
-              </svg>
-            </button>
-          </div>
-
-          <div class="home-tile" data-menu-id="ai-key">
-            <button class="home-tile-btn" type="button" id="menuAiKeyBtn">
-              <div class="home-tile-top">
-                <span class="home-tile-icon" aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="7.5" cy="15.5" r="5.5" />
-                    <path d="m21 2-9.6 9.6" />
-                    <path d="m15.5 7.5 3 3L22 7l-3-3" />
-                  </svg>
-                </span>
-              </div>
-              <div class="home-tile-meta">
-                <span class="sheet-menu-badge home-tile-badge" id="menuAiKeyStatus">Not set</span>
-                <span class="home-tile-label">Gemini API key</span>
-              </div>
-            </button>
-            <button class="drag-handle card-drag-handle tile-drag-handle hidden" type="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" aria-label="Reorder Gemini API key">
               <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
                 <circle cx="5.5" cy="3" r="1.45" /><circle cx="10.5" cy="3" r="1.45" />
                 <circle cx="5.5" cy="8" r="1.45" /><circle cx="10.5" cy="8" r="1.45" />
@@ -984,7 +962,7 @@
         </div>
       </section>
 
-      <!-- Weekly AI Review & Next Plan View -->
+      <!-- Ask AI & Task Suggestions View -->
       <section id="reviewView" class="review-view hidden">
         <div class="top detail-top">
           <div class="detail-top-left">
@@ -1014,47 +992,52 @@
               </svg>
             </button>
           </div>
-          <div
-            class="detail-top-actions review-tabs"
-            role="tablist"
-            aria-label="Review sections"
-          >
+          <div class="detail-top-actions">
             <button
-              class="review-tab-btn"
+              class="review-suggest-toggle"
               type="button"
-              id="reviewAskTabBtn"
-              role="tab"
-              aria-selected="false"
-              aria-controls="reviewAskPanel"
+              id="reviewSuggestToggleBtn"
+              aria-pressed="false"
             >
-              Ask
+              <span class="review-suggest-dot" aria-hidden="true"></span>
+              <span>Suggest task</span>
             </button>
             <button
-              class="review-tab-btn is-active"
+              class="icon-btn review-ai-key-btn"
               type="button"
-              id="reviewTabBtn"
-              role="tab"
-              aria-selected="true"
-              aria-controls="reviewReviewPanel"
+              id="reviewAiKeyBtn"
+              aria-label="Gemini API key settings"
+              title="Gemini API key settings"
             >
-              Review
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="7.5" cy="15.5" r="5.5" />
+                <path d="m21 2-9.6 9.6" />
+                <path d="m15.5 7.5 3 3L22 7l-3-3" />
+              </svg>
             </button>
           </div>
         </div>
         <div class="review-body" id="reviewBody">
-          <h1 class="sr-only">Weekly AI Review</h1>
+          <h1 class="sr-only">Ask AI</h1>
           <section
             class="stats-card hidden"
             id="reviewSnapshotCard"
             aria-label="Last 7 days snapshot"
           ></section>
 
-          <!-- Ask screen: Google-search-style bar + structured section reply below -->
           <div
-            class="review-panel review-ask-panel is-empty hidden"
+            class="review-panel review-ask-panel is-empty"
             id="reviewAskPanel"
-            role="tabpanel"
-            aria-labelledby="reviewAskTabBtn"
           >
             <form class="review-ask-form" id="reviewAskForm" novalidate>
               <div class="review-ask-bar">
@@ -1135,24 +1118,11 @@
               id="reviewAskResult"
               aria-live="polite"
             ></div>
-          </div>
-
-          <!-- Review screen: Weekly review feedback + Next plan ideas -->
-          <div
-            class="review-panel review-review-panel"
-            id="reviewReviewPanel"
-            role="tabpanel"
-            aria-labelledby="reviewTabBtn"
-          >
-            <section
-              class="stats-card"
-              id="reviewFeedbackCard"
-              aria-label="Weekly review feedback"
-            ></section>
             <section
               class="review-plan-section hidden"
               id="reviewPlanSection"
-              aria-label="Next plan ideas"
+              aria-label="Suggested tasks"
+              aria-live="polite"
             ></section>
           </div>
         </div>
@@ -1172,115 +1142,239 @@
         </div>
         <div class="ai-key-body">
           <h1 class="sr-only">Gemini API key</h1>
-          <div class="card-group">
-            <div class="field-row col">
-              <label class="field-label" for="aiKeyInput">API key</label>
-              <div class="ai-key-input-row">
-                <input
-                  class="title-input ai-key-input"
-                  id="aiKeyInput"
-                  type="password"
-                  autocomplete="off"
-                  spellcheck="false"
-                  placeholder="Paste your Google AI Studio key…"
-                />
-                <button
-                  class="btn sm"
-                  type="button"
-                  id="aiKeyToggleBtn"
-                  aria-pressed="false"
+
+          <section class="ai-section" aria-label="API key">
+            <div class="ai-section-head">
+              <span class="ai-section-label">
+                <svg
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
                 >
-                  Show
-                </button>
-              </div>
-              <p class="ai-key-hint">
-                Stored only in this browser&apos;s localStorage and excluded
-                from backup exports.
-              </p>
+                  <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                </svg>
+                <span>API key</span>
+              </span>
             </div>
-            <div class="field-row col">
-              <div class="field-head-row">
-                <label class="field-label" for="aiModelSelect">Model</label>
-                <button
-                  class="btn sm ghost"
-                  type="button"
-                  id="aiModelRefreshBtn"
+
+            <div class="ai-key-dropdown" id="aiKeyDropdown">
+              <button
+                class="ai-key-dropdown-trigger"
+                id="aiKeyDropdownBtn"
+                type="button"
+                aria-expanded="false"
+                aria-controls="aiKeyDropdownPanel"
+              >
+                <span class="ai-key-dropdown-label is-empty" id="aiKeyDropdownLabel">Not configured</span>
+                <svg
+                  class="ai-key-dropdown-chev"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
                 >
-                  Refresh
-                </button>
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
+
+              <div class="ai-key-dropdown-panel hidden" id="aiKeyDropdownPanel">
+                <div class="ai-key-options-list" id="aiKeyOptionsList"></div>
+                <div class="ai-key-add-form" id="aiKeyAddForm">
+                  <input
+                    class="ai-field-input"
+                    id="aiKeyNewNameInput"
+                    type="text"
+                    autocomplete="off"
+                    spellcheck="false"
+                    maxlength="60"
+                    placeholder="Key name (e.g. Personal)"
+                    aria-label="New API key name"
+                  />
+                  <div class="ai-key-secret-row">
+                    <input
+                      class="ai-field-input"
+                      id="aiKeyNewInput"
+                      type="password"
+                      autocomplete="off"
+                      spellcheck="false"
+                      placeholder="Paste Google AI Studio key..."
+                      aria-label="New Gemini API key"
+                    />
+                    <button
+                      class="ai-secret-toggle"
+                      type="button"
+                      id="aiKeyNewToggleBtn"
+                      aria-pressed="false"
+                    >
+                      Show
+                    </button>
+                  </div>
+                  <div class="ai-key-form-actions">
+                    <button
+                      class="ai-pill-save-btn"
+                      type="button"
+                      id="aiKeyAddBtn"
+                    >
+                      Add
+                    </button>
+                  </div>
+                </div>
               </div>
+            </div>
+          </section>
+
+          <section class="ai-section" aria-label="Model">
+            <div class="ai-section-head">
+              <label class="ai-section-label" for="aiModelSelect">Model</label>
+            </div>
+            <div class="ai-select-wrap">
               <select
                 class="ai-model-select"
                 id="aiModelSelect"
                 aria-label="Gemini model"
               ></select>
-              <div class="ai-custom-model-row hidden" id="aiCustomModelRow">
-                <input
-                  class="title-input ai-key-input"
-                  id="aiCustomModelInput"
-                  type="text"
-                  autocomplete="off"
-                  spellcheck="false"
-                  placeholder="Enter model ID (e.g. gemini-helium)"
-                  aria-label="Custom Gemini model ID"
-                />
-              </div>
-              <p class="ai-key-hint">
-                Used for Describe task/subtask, Review, and Ask.
-              </p>
+              <svg
+                class="ai-select-chev"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
             </div>
-          </div>
+            <div class="ai-custom-model-row hidden" id="aiCustomModelRow">
+              <input
+                class="ai-field-input"
+                id="aiCustomModelInput"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="Enter model ID (e.g. gemini-helium)"
+                aria-label="Custom Gemini model ID"
+              />
+            </div>
+          </section>
 
-          <div class="card-group">
-            <div class="field-row col">
-              <span class="field-label">Usage &amp; quota</span>
-              <div class="ai-usage-summary" id="aiUsageSummary"></div>
-              <div class="ai-rpd-row">
-                <label class="field-label" for="aiRpdLimitInput"
-                  >Daily limit (RPD)</label
+          <section class="ai-section" aria-label="Usage and quota">
+            <div class="ai-section-head">
+              <span class="ai-section-label">Usage &amp; quota</span>
+              <button
+                class="ai-usage-info-btn"
+                id="aiUsageInfoBtn"
+                type="button"
+                aria-label="Usage tracking info"
+                title="Usage tracking info"
+                aria-expanded="false"
+                aria-controls="aiUsageInfoNote"
+              >
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
                 >
-                <input
-                  class="mori-param-input cat-limit-input"
-                  id="aiRpdLimitInput"
-                  type="number"
-                  inputmode="numeric"
-                  min="1"
-                  step="1"
-                  placeholder="Optional"
-                  aria-label="Optional daily request limit from AI Studio"
-                />
-              </div>
-              <div class="ai-usage-actions">
-                <a
-                  class="btn sm"
-                  href="https://aistudio.google.com/rate-limit"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  AI Studio quota ↗
-                </a>
-                <button
-                  class="btn sm ghost"
-                  type="button"
-                  id="resetAiUsageBtn"
-                >
-                  Reset usage
-                </button>
-              </div>
-              <p class="ai-key-hint">
-                Gemini API keys do not expose live account quota remaining.
-                Token and request counts below are tracked from responses in
-                this browser (daily counts reset at midnight PT).
-              </p>
+                  <circle cx="12" cy="12" r="10" />
+                  <path d="M12 16v-4" />
+                  <path d="M12 8h.01" />
+                </svg>
+              </button>
             </div>
-          </div>
+            <p class="ai-usage-info-note hidden" id="aiUsageInfoNote">
+              Gemini API keys do not expose live account quota remaining. Counts are tracked from responses in this browser and daily totals reset at midnight PT.
+            </p>
+            <div class="ai-usage-summary" id="aiUsageSummary"></div>
+            <div class="ai-rpd-row">
+              <label class="ai-rpd-label" for="aiRpdLimitInput">Daily limit (RPD)</label>
+              <input
+                class="ai-rpd-input"
+                id="aiRpdLimitInput"
+                type="number"
+                inputmode="numeric"
+                min="1"
+                step="1"
+                placeholder="Optional"
+                aria-label="Optional daily request limit from AI Studio"
+              />
+            </div>
+            <div class="ai-usage-actions">
+              <a
+                class="ai-text-action"
+                href="https://aistudio.google.com/rate-limit"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                AI Studio quota ↗
+              </a>
+              <button
+                class="ai-text-action"
+                type="button"
+                id="resetAiUsageBtn"
+              >
+                Reset usage
+              </button>
+            </div>
+          </section>
 
           <button
-            class="btn ai-view-data-btn"
+            class="ai-data-row-btn"
             type="button"
             id="viewAiDataBtn"
           >
-            View AI data
+            <span class="ai-data-row-left">
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <ellipse cx="12" cy="5" rx="9" ry="3" />
+                <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
+                <path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3" />
+              </svg>
+              <span>View AI data</span>
+            </span>
+            <svg
+              class="ai-data-row-chev"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m9 18 6-6-6-6" />
+            </svg>
           </button>
         </div>
       </section>
@@ -1924,10 +2018,10 @@
       </div>
     </div>
 
-    <!-- AI Context Data Preview Modal Tray -->
-    <div class="sheet-backdrop hidden" id="aiDataPreviewSheet">
+    <!-- AI Context Data Preview Modal (Full-Screen Edge to Edge) -->
+    <div class="sheet-backdrop is-fullscreen hidden" id="aiDataPreviewSheet">
       <div
-        class="sheet"
+        class="sheet is-fullscreen"
         role="dialog"
         aria-modal="true"
         aria-label="AI context data"
@@ -1946,10 +2040,8 @@
           </button>
         </div>
         <div class="sheet-body">
-          <p class="ai-data-preview-meta" id="aiDataPreviewMeta"></p>
           <pre class="ai-data-preview-pre" id="aiDataPreviewPre"></pre>
         </div>
-        <div class="sheet-handle"></div>
       </div>
     </div>
 

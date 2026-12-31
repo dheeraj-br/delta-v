@@ -1,46 +1,44 @@
 /**
- * Weekly AI Review view (`#reviewView`) with two dedicated header screens:
- * - Ask: Google-Search-style prompt bar with structured section cards below
- * - Review: 7-day Review feedback + Next plan ideas (`+ Add` / `Edit & Add`)
+ * Ask AI & Task Suggestion view (`#reviewView`):
+ * - Header controls: Back, 7-day Snapshot Info, "Suggest task" toggle, Gemini Key button
+ * - Ask mode (default): Google-Search-style prompt bar with structured section cards
+ * - Suggest task mode (toggle ON): returns only relevant Task/Subtask suggestions
+ *   (`＋ Add` / `Edit & Add`) or states cleanly when no tasks are relevant
  */
 
 import {
-  generateWeeklyReviewWithGemini,
   getSelectedGeminiModel,
   hasGeminiApiKey,
   loadCachedReviewQuery,
-  loadCachedWeeklyReview,
-  markCachedReviewIdeaAdded,
+  loadCachedTaskSuggestions,
+  markCachedTaskSuggestionAdded,
   queryWeeklyTasksWithGemini,
   saveCachedReviewQuery,
-  saveCachedWeeklyReview,
+  saveCachedTaskSuggestions,
+  suggestTasksWithGemini,
 } from "./ai.js";
 import { toast } from "./sheets/modalSheets.js";
 import {
+  createSubtaskInScope,
   createTaskInScope,
   getWeeklyReviewSnapshot,
 } from "./store.js";
 import { $, esc } from "./utils.js";
 
-const REVIEW_TABS = Object.freeze({
-  ask: { btnId: "reviewAskTabBtn", panelId: "reviewAskPanel" },
-  review: { btnId: "reviewTabBtn", panelId: "reviewReviewPanel" },
-});
-
 let initialized = false;
 let isActive = false;
-let activeTab = "review";
+let isSuggestMode = false;
 let isSnapshotOpen = false;
-let isGeneratingReview = false;
 let isRunningQuery = false;
-let reviewAbortController = null;
+let isRunningSuggest = false;
 let queryAbortController = null;
-let reviewRequestSeq = 0;
+let suggestAbortController = null;
 let queryRequestSeq = 0;
-let lastReviewError = "";
+let suggestRequestSeq = 0;
 let lastQueryError = "";
-let cachedReview = null;
+let lastSuggestError = "";
 let cachedQuery = null;
+let cachedSuggestions = null;
 
 let callbacks = {
   onBackHome: () => {},
@@ -76,7 +74,7 @@ function formatGeneratedTime(ms) {
   });
 }
 
-/** Resolve an idea's target scope against currently active scopes, falling back to Main list. */
+/** Resolve a suggestion's target scope against currently active scopes, falling back to Main list. */
 function resolveScopeMeta(scopeId, activeScopes) {
   const found = (activeScopes || []).find((s) => s.id === scopeId);
   if (found) return found;
@@ -239,7 +237,7 @@ function buildStructuredAskReplyHTML(queryResult) {
 /** Build the Last 7 Days snapshot summary card HTML. */
 export function buildReviewSnapshotHTML(
   snapshot,
-  review = null,
+  lastMeta = null,
   activeModel = getSelectedGeminiModel(),
 ) {
   const counts = snapshot?.counts || {
@@ -250,8 +248,9 @@ export function buildReviewSnapshotHTML(
     "wont-do": 0,
   };
   const rangeLabel = formatReviewDateRange(snapshot?.startDay, snapshot?.endDay);
-  const generatedText = review?.generatedAt
-    ? `Updated ${formatGeneratedTime(review.generatedAt)}`
+  const metaTs = lastMeta?.askedAt || lastMeta?.generatedAt;
+  const generatedText = metaTs
+    ? `Updated ${formatGeneratedTime(metaTs)}`
     : "";
   const metaParts = [`Model: ${activeModel}`];
   if (generatedText) metaParts.push(generatedText);
@@ -316,99 +315,62 @@ export function buildAskResultHTML(
   </div>`;
 }
 
-/** Build the Review Feedback card HTML across idle/missing-key/loading/error/ready states. */
-export function buildReviewFeedbackHTML(
-  review,
-  { loading = false, error = "", hasKey = false, totalItems = 0 } = {},
+/** Build the Suggest-task HTML (only suggested tasks/subtasks or a no-relevant-tasks message). */
+export function buildTaskSuggestionsHTML(
+  suggestResult,
+  activeScopes = [],
+  { loading = false, error = "", hasKey = false } = {},
 ) {
-  const actionBtn = loading
-    ? '<button class="btn sm primary" type="button" disabled>Reviewing…</button>'
-    : review && !error
-      ? '<button class="btn sm primary" type="button" data-review-ui="run">Re-run</button>'
-      : "";
-
-  const head = `<div class="stats-card-head">
-    <div class="stats-card-title-group">
-      <span class="stats-status-dot is-monthly" aria-hidden="true"></span>
-      <h2 class="stats-card-title">Review feedback</h2>
-    </div>
-    ${actionBtn}
-  </div>`;
-
   if (loading) {
-    return `${head}
-    <div class="review-state-box">
-      <p class="review-state-title">Reviewing your last 7 days…</p>
-      <p class="review-state-sub">Analyzing tasks &amp; subtasks with Gemini.</p>
-    </div>`;
+    return '<p class="review-ask-status">Suggesting relevant tasks…</p>';
   }
 
   if (error) {
-    return `${head}
-    <div class="review-state-box">
-      <p class="review-state-title is-error">Could not generate review</p>
-      <p class="review-state-sub">${esc(error)}</p>
-      <div class="review-state-actions">
-        <button class="btn sm primary" type="button" data-review-ui="run">Try again</button>
-        ${
-          !hasKey
-            ? '<button class="btn sm" type="button" data-review-ui="key">Set API key</button>'
-            : ""
-        }
-      </div>
-    </div>`;
+    return `<p class="review-ask-error">${esc(error)}</p>
+    ${
+      !hasKey
+        ? '<div class="review-state-actions"><button class="btn sm primary" type="button" data-review-ui="key">Open Gemini API key</button></div>'
+        : ""
+    }`;
   }
 
-  if (!review) {
-    if (!hasKey) {
-      return `${head}
-      <div class="review-state-box">
-        <p class="review-state-title">Connect your Gemini API key</p>
-        <p class="review-state-sub">Your key is stored only in this browser and excluded from backups.</p>
-        <div class="review-state-actions">
-          <button class="btn sm primary" type="button" data-review-ui="key">Set Gemini API key</button>
-        </div>
-      </div>`;
-    }
-    return `${head}
-    <div class="review-state-box">
-      <p class="review-state-title">${totalItems > 0 ? "Ready to review or ask about your week" : "No tasks in the last 7 days yet"}</p>
-      <p class="review-state-sub">${totalItems > 0 ? "Tap Run review for feedback + next-plan ideas, or tap Ask to ask anything about your tasks." : "Add a task, run a review for ideas, or tap Ask to ask Gemini anything."}</p>
-      <div class="review-state-actions">
-        <button class="btn sm primary" type="button" data-review-ui="run">Run review</button>
-        <button class="btn sm" type="button" data-review-ui="ask">Ask tasks</button>
-      </div>
-    </div>`;
-  }
+  if (!suggestResult) return "";
 
-  const highlightsHtml =
-    Array.isArray(review.highlights) && review.highlights.length > 0
-      ? `<ul class="review-highlights">${review.highlights
-          .map((item) => `<li>${esc(item)}</li>`)
-          .join("")}</ul>`
-      : "";
-
-  return `${head}
-  <div class="review-feedback-body">
-    <p class="review-summary-text">${esc(review.summary)}</p>
-    ${highlightsHtml}
+  const suggestions = Array.isArray(suggestResult.suggestions)
+    ? suggestResult.suggestions
+    : [];
+  const metaParts = [];
+  if (suggestResult.model) metaParts.push(suggestResult.model);
+  if (suggestResult.askedAt) metaParts.push(formatGeneratedTime(suggestResult.askedAt));
+  const metaFooter = `<div class="review-ask-meta-row">
+    <span class="review-meta-time">${esc(metaParts.join(" · "))}</span>
+    <button class="btn sm ghost" type="button" data-review-ui="clear-suggestions">Clear</button>
   </div>`;
-}
 
-/** Build the Next Plan Ideas list HTML with `+ Add` and `Edit & Add` buttons per idea. */
-export function buildReviewPlanHTML(review, activeScopes = []) {
-  const ideas = Array.isArray(review?.nextPlanIdeas) ? review.nextPlanIdeas : [];
-  if (ideas.length === 0) {
-    return "";
+  if (suggestions.length === 0) {
+    const emptyMsg =
+      String(suggestResult.emptyMessage ?? "").trim() ||
+      "No tasks or subtasks are relevant to your question.";
+    return `<p class="review-ask-status">${esc(emptyMsg)}</p>${metaFooter}`;
   }
 
-  const cardsHtml = ideas
+  const cardsHtml = suggestions
     .map((idea) => {
       const target = resolveScopeMeta(idea.targetScope, activeScopes);
+      const isSubtask = idea.kind === "subtask" && Boolean(idea.parentTaskId);
+      const pillLabel =
+        isSubtask && idea.parentTaskTitle
+          ? `Subtask · ${idea.parentTaskTitle}`
+          : target.name;
       const isAdded = Boolean(idea.addedScopeId);
       const addedScope = isAdded
         ? resolveScopeMeta(idea.addedScopeId, activeScopes)
         : null;
+      const addedText = isAdded
+        ? idea.addedParentTitle
+          ? `Added to ${idea.addedParentTitle}`
+          : `Added to ${addedScope.name}`
+        : "";
       const descHtml = idea.description
         ? `<p class="review-idea-desc">${esc(idea.description)}</p>`
         : "";
@@ -417,14 +379,14 @@ export function buildReviewPlanHTML(review, activeScopes = []) {
         : "";
 
       const actionsHtml = isAdded
-        ? `<span class="review-idea-added">Added to ${esc(addedScope.name)}</span>`
+        ? `<span class="review-idea-added">${esc(addedText)}</span>`
         : `<button class="btn sm primary" type="button" data-review-action="add" data-idea-id="${esc(idea.id)}">＋ Add</button>
            <button class="btn sm" type="button" data-review-action="edit-add" data-idea-id="${esc(idea.id)}">Edit &amp; Add</button>`;
 
       return `<article class="review-idea-card${isAdded ? " is-added" : ""}">
         <div class="review-idea-head">
           <h3 class="review-idea-title">${esc(idea.title)}</h3>
-          <span class="review-scope-pill">${esc(target.name)}</span>
+          <span class="review-scope-pill">${esc(pillLabel)}</span>
         </div>
         ${descHtml}
         ${reasonHtml}
@@ -435,40 +397,29 @@ export function buildReviewPlanHTML(review, activeScopes = []) {
     })
     .join("");
 
-  return `<div class="review-plan-head">
-      <h2 class="stats-card-title">Next plan ideas</h2>
-    </div>
-    <div class="review-idea-list">${cardsHtml}</div>`;
+  return `<div class="review-idea-list">${cardsHtml}</div>${metaFooter}`;
 }
 
-/** Sync search bar clear/submit state inside `#reviewAskPanel`. */
+/** Sync search bar placeholder, clear, and submit button states. */
 function syncAskInputControls() {
   const inputEl = $("reviewAskInput");
   const clearBtn = $("reviewAskClearBtn");
   const submitBtn = $("reviewAskSubmitBtn");
   const hasValue = Boolean(String(inputEl?.value ?? "").length);
+  const busy = isSuggestMode ? isRunningSuggest : isRunningQuery;
 
+  if (inputEl) {
+    inputEl.placeholder = isSuggestMode
+      ? "ask for task suggestions"
+      : "ask about your tasks";
+  }
   clearBtn?.classList.toggle("hidden", !hasValue);
   if (submitBtn) {
-    submitBtn.disabled = isRunningQuery;
+    submitBtn.disabled = busy;
   }
 }
 
-/** Switch `#reviewView` between `"ask"`, `"review"`, and `"model"` screens. */
-function setActiveTab(nextTab, { focus = false } = {}) {
-  if (!REVIEW_TABS[nextTab]) return;
-  activeTab = nextTab;
-  renderReview();
-
-  if (!focus) return;
-  if (nextTab === "ask" && !cachedQuery && !isRunningQuery && !lastQueryError) {
-    $("reviewAskInput")?.focus?.();
-  } else if (nextTab === "model" && !hasGeminiApiKey()) {
-    $("reviewAiKeyInput")?.focus?.();
-  }
-}
-
-/** Re-render header tabs, active screen panel, and section contents inside `#reviewView`. */
+/** Re-render header controls, snapshot card, and Ask or Suggest-task output inside `#reviewView`. */
 function renderReview() {
   if (!isActive) return;
 
@@ -476,14 +427,19 @@ function renderReview() {
   const hasKey = hasGeminiApiKey();
   const selectedModel = getSelectedGeminiModel();
 
-  for (const [tabKey, cfg] of Object.entries(REVIEW_TABS)) {
-    const selected = tabKey === activeTab;
-    const btn = $(cfg.btnId);
-    if (btn) {
-      btn.classList.toggle("is-active", selected);
-      btn.setAttribute("aria-selected", String(selected));
-    }
-    $(cfg.panelId)?.classList.toggle("hidden", !selected);
+  const suggestBtn = $("reviewSuggestToggleBtn");
+  if (suggestBtn) {
+    suggestBtn.classList.toggle("is-active", isSuggestMode);
+    suggestBtn.setAttribute("aria-pressed", String(isSuggestMode));
+  }
+
+  const keyBtn = $("reviewAiKeyBtn");
+  if (keyBtn) {
+    keyBtn.classList.toggle("has-key", hasKey);
+    keyBtn.setAttribute(
+      "title",
+      hasKey ? `Gemini API key (${selectedModel})` : "Set Gemini API key",
+    );
   }
 
   const infoBtn = $("reviewInfoBtn");
@@ -496,55 +452,55 @@ function renderReview() {
   if (snapshotEl) {
     snapshotEl.classList.toggle("hidden", !isSnapshotOpen);
     snapshotEl.innerHTML = isSnapshotOpen
-      ? buildReviewSnapshotHTML(snapshot, cachedReview, selectedModel)
+      ? buildReviewSnapshotHTML(
+          snapshot,
+          isSuggestMode ? cachedSuggestions : cachedQuery,
+          selectedModel,
+        )
       : "";
   }
 
-  // Ask screen
   const askPanelEl = $("reviewAskPanel");
   const askResultEl = $("reviewAskResult");
-  const askHtml = buildAskResultHTML(cachedQuery, {
-    loading: isRunningQuery,
-    error: lastQueryError,
-    hasKey,
-  });
-  if (askResultEl) {
-    askResultEl.innerHTML = askHtml;
-    askResultEl.classList.toggle("hidden", !askHtml);
-  }
-  askPanelEl?.classList.toggle("is-empty", !askHtml);
-  syncAskInputControls();
-
-  // Review screen
-  const feedbackEl = $("reviewFeedbackCard");
-  if (feedbackEl) {
-    feedbackEl.innerHTML = buildReviewFeedbackHTML(cachedReview, {
-      loading: isGeneratingReview,
-      error: lastReviewError,
-      hasKey,
-      totalItems: snapshot.counts.total,
-    });
-  }
-
   const planEl = $("reviewPlanSection");
-  if (planEl) {
-    const planHtml =
-      isGeneratingReview || !cachedReview
-        ? ""
-        : buildReviewPlanHTML(cachedReview, snapshot.activeScopes);
-    planEl.innerHTML = planHtml;
-    planEl.classList.toggle("hidden", !planHtml);
-  }
-}
 
-/** Cancel any active Gemini review fetch cleanly. */
-function cancelReviewRequest() {
-  reviewRequestSeq += 1;
-  if (reviewAbortController) {
-    reviewAbortController.abort();
-    reviewAbortController = null;
+  if (isSuggestMode) {
+    if (askResultEl) {
+      askResultEl.innerHTML = "";
+      askResultEl.classList.add("hidden");
+    }
+    const planHtml = buildTaskSuggestionsHTML(
+      cachedSuggestions,
+      snapshot.activeScopes,
+      {
+        loading: isRunningSuggest,
+        error: lastSuggestError,
+        hasKey,
+      },
+    );
+    if (planEl) {
+      planEl.innerHTML = planHtml;
+      planEl.classList.toggle("hidden", !planHtml);
+    }
+    askPanelEl?.classList.toggle("is-empty", !planHtml);
+  } else {
+    if (planEl) {
+      planEl.innerHTML = "";
+      planEl.classList.add("hidden");
+    }
+    const askHtml = buildAskResultHTML(cachedQuery, {
+      loading: isRunningQuery,
+      error: lastQueryError,
+      hasKey,
+    });
+    if (askResultEl) {
+      askResultEl.innerHTML = askHtml;
+      askResultEl.classList.toggle("hidden", !askHtml);
+    }
+    askPanelEl?.classList.toggle("is-empty", !askHtml);
   }
-  isGeneratingReview = false;
+
+  syncAskInputControls();
 }
 
 /** Cancel any active Gemini Ask fetch cleanly. */
@@ -557,48 +513,20 @@ function cancelQueryRequest() {
   isRunningQuery = false;
 }
 
-/** Run (or re-run) a Gemini review over the rolling 7-day Tasks & Subtasks snapshot. */
-async function triggerReviewRun() {
-  if (isGeneratingReview) return;
-  if (!hasGeminiApiKey()) {
-    toast("Add your Gemini API key first");
-    callbacks.onOpenAiSettings();
-    return;
+/** Cancel any active Gemini Suggest-task fetch cleanly. */
+function cancelSuggestRequest() {
+  suggestRequestSeq += 1;
+  if (suggestAbortController) {
+    suggestAbortController.abort();
+    suggestAbortController = null;
   }
-
-  cancelReviewRequest();
-  const reqSeq = ++reviewRequestSeq;
-  const controller = new AbortController();
-  reviewAbortController = controller;
-  isGeneratingReview = true;
-  lastReviewError = "";
-  renderReview();
-
-  try {
-    const snapshot = getWeeklyReviewSnapshot();
-    const review = await generateWeeklyReviewWithGemini({
-      snapshot,
-      signal: controller.signal,
-    });
-    if (reqSeq !== reviewRequestSeq) return;
-    cachedReview = review;
-    saveCachedWeeklyReview(review);
-    toast("Review ready");
-  } catch (err) {
-    if (err?.name === "AbortError" || reqSeq !== reviewRequestSeq) return;
-    lastReviewError = err?.message || "Could not generate review";
-  } finally {
-    if (reqSeq === reviewRequestSeq) {
-      reviewAbortController = null;
-      isGeneratingReview = false;
-      renderReview();
-    }
-  }
+  isRunningSuggest = false;
 }
 
-/** Submit the current `#reviewAskInput` search query on the Ask screen. */
-function submitAskQuery() {
-  if (isRunningQuery) return;
+/** Submit the current `#reviewAskInput` question in either Ask or Suggest-task mode. */
+function submitAskForm() {
+  const busy = isSuggestMode ? isRunningSuggest : isRunningQuery;
+  if (busy) return;
   const inputEl = $("reviewAskInput");
   const question = String(inputEl?.value ?? "").trim();
   if (!question) {
@@ -607,12 +535,22 @@ function submitAskQuery() {
     return;
   }
   if (!hasGeminiApiKey()) {
-    lastQueryError =
-      "Connect your Gemini API key to ask about your tasks.";
+    if (isSuggestMode) {
+      lastSuggestError =
+        "Connect your Gemini API key to get task suggestions.";
+    } else {
+      lastQueryError =
+        "Connect your Gemini API key to ask about your tasks.";
+    }
     renderReview();
     return;
   }
-  void runTaskQuery(question);
+
+  if (isSuggestMode) {
+    void runTaskSuggestions(question);
+  } else {
+    void runTaskQuery(question);
+  }
 }
 
 /** Execute a free-form Ask query against Gemini with full 7-day task context. */
@@ -647,6 +585,38 @@ async function runTaskQuery(question) {
   }
 }
 
+/** Execute a task/subtask suggestion request for the asked question. */
+async function runTaskSuggestions(question) {
+  cancelSuggestRequest();
+  const reqSeq = ++suggestRequestSeq;
+  const controller = new AbortController();
+  suggestAbortController = controller;
+  isRunningSuggest = true;
+  lastSuggestError = "";
+  renderReview();
+
+  try {
+    const snapshot = getWeeklyReviewSnapshot();
+    const result = await suggestTasksWithGemini({
+      question,
+      snapshot,
+      signal: controller.signal,
+    });
+    if (reqSeq !== suggestRequestSeq) return;
+    cachedSuggestions = result;
+    saveCachedTaskSuggestions(result);
+  } catch (err) {
+    if (err?.name === "AbortError" || reqSeq !== suggestRequestSeq) return;
+    lastSuggestError = err?.message || "Could not suggest tasks";
+  } finally {
+    if (reqSeq === suggestRequestSeq) {
+      suggestAbortController = null;
+      isRunningSuggest = false;
+      renderReview();
+    }
+  }
+}
+
 /** Initialize `#reviewView` listeners once at startup. */
 export function initReviewView({
   onBackHome = () => {},
@@ -659,8 +629,8 @@ export function initReviewView({
   callbacks = { onBackHome, onOpenAiSettings, onEditAndAddIdea, onDataChanged };
 
   $("reviewBackBtn")?.addEventListener("click", () => {
-    cancelReviewRequest();
     cancelQueryRequest();
+    cancelSuggestRequest();
     callbacks.onBackHome();
   });
 
@@ -669,15 +639,54 @@ export function initReviewView({
     renderReview();
   });
 
-  for (const [tabKey, cfg] of Object.entries(REVIEW_TABS)) {
-    $(cfg.btnId)?.addEventListener("click", () => {
-      setActiveTab(tabKey, { focus: true });
-    });
-  }
+  $("reviewAiKeyBtn")?.addEventListener("click", () => {
+    callbacks.onOpenAiSettings();
+  });
+
+  $("reviewSuggestToggleBtn")?.addEventListener("click", () => {
+    isSuggestMode = !isSuggestMode;
+    if (!isSuggestMode) {
+      cancelSuggestRequest();
+      lastSuggestError = "";
+      renderReview();
+      return;
+    }
+
+    const inputEl = $("reviewAskInput");
+    const typedQuestion = String(inputEl?.value ?? "").trim();
+    const question =
+      typedQuestion || String(cachedQuery?.question ?? "").trim();
+
+    if (!question) {
+      renderReview();
+      inputEl?.focus?.();
+      return;
+    }
+
+    if (inputEl && !typedQuestion) {
+      inputEl.value = question;
+    }
+
+    if (!hasGeminiApiKey()) {
+      lastSuggestError =
+        "Connect your Gemini API key to get task suggestions.";
+      renderReview();
+      return;
+    }
+
+    if (
+      !isRunningSuggest &&
+      (cachedSuggestions?.question !== question || lastSuggestError)
+    ) {
+      void runTaskSuggestions(question);
+    } else {
+      renderReview();
+    }
+  });
 
   $("reviewAskForm")?.addEventListener("submit", (e) => {
     e.preventDefault();
-    submitAskQuery();
+    submitAskForm();
   });
 
   $("reviewAskInput")?.addEventListener("input", () => {
@@ -694,18 +703,14 @@ export function initReviewView({
   });
 
   $("reviewAskSubmitBtn")?.addEventListener("click", () => {
-    submitAskQuery();
+    submitAskForm();
   });
 
   $("reviewBody")?.addEventListener("click", (e) => {
     const uiTrigger = e.target.closest("[data-review-ui]");
     if (uiTrigger) {
       const action = uiTrigger.getAttribute("data-review-ui");
-      if (action === "run") {
-        void triggerReviewRun();
-      } else if (action === "query" || action === "ask") {
-        setActiveTab("ask", { focus: true });
-      } else if (action === "key" || action === "model") {
+      if (action === "key" || action === "model") {
         callbacks.onOpenAiSettings();
       } else if (action === "clear-query") {
         cancelQueryRequest();
@@ -715,47 +720,77 @@ export function initReviewView({
         const inputEl = $("reviewAskInput");
         if (inputEl) inputEl.value = "";
         renderReview();
+      } else if (action === "clear-suggestions") {
+        cancelSuggestRequest();
+        cachedSuggestions = null;
+        lastSuggestError = "";
+        saveCachedTaskSuggestions(null);
+        const inputEl = $("reviewAskInput");
+        if (inputEl) inputEl.value = "";
+        renderReview();
       }
       return;
     }
 
     const ideaBtn = e.target.closest("[data-review-action]");
-    if (!ideaBtn || !cachedReview) return;
+    if (!ideaBtn || !cachedSuggestions) return;
     const action = ideaBtn.getAttribute("data-review-action");
     const ideaId = ideaBtn.getAttribute("data-idea-id");
-    const idea = cachedReview.nextPlanIdeas?.find((item) => item.id === ideaId);
+    const idea = cachedSuggestions.suggestions?.find(
+      (item) => item.id === ideaId,
+    );
     if (!idea || idea.addedScopeId) return;
 
     const snapshot = getWeeklyReviewSnapshot();
     const target = resolveScopeMeta(idea.targetScope, snapshot.activeScopes);
+    const isSubtask = idea.kind === "subtask" && Boolean(idea.parentTaskId);
 
     if (action === "add") {
-      const res = createTaskInScope(target.id, {
-        title: idea.title,
-        description: idea.description,
-      });
+      const res = isSubtask
+        ? createSubtaskInScope(target.id, idea.parentTaskId, {
+            title: idea.title,
+            description: idea.description,
+          })
+        : createTaskInScope(target.id, {
+            title: idea.title,
+            description: idea.description,
+          });
       if (!res.ok) {
         toast(res.error);
         return;
       }
-      cachedReview =
-        markCachedReviewIdeaAdded(idea.id, target.id) || cachedReview;
+      cachedSuggestions =
+        markCachedTaskSuggestionAdded(idea.id, {
+          scopeId: target.id,
+          parentTaskId: isSubtask ? idea.parentTaskId : "",
+          parentTaskTitle: isSubtask ? idea.parentTaskTitle : "",
+        }) || cachedSuggestions;
       renderReview();
       callbacks.onDataChanged();
-      toast(`Added to ${target.name}`);
+      toast(
+        isSubtask && idea.parentTaskTitle
+          ? `Added to ${idea.parentTaskTitle}`
+          : `Added to ${target.name}`,
+      );
       return;
     }
 
     if (action === "edit-add") {
       callbacks.onEditAndAddIdea({
         ideaId: idea.id,
+        kind: isSubtask ? "subtask" : "task",
+        parentTaskId: isSubtask ? idea.parentTaskId : "",
+        parentTaskTitle: isSubtask ? idea.parentTaskTitle : "",
         title: idea.title,
         description: idea.description,
         targetScope: target.id,
         onIdeaAdded: (usedScopeId) => {
-          cachedReview =
-            markCachedReviewIdeaAdded(idea.id, usedScopeId || target.id) ||
-            cachedReview;
+          cachedSuggestions =
+            markCachedTaskSuggestionAdded(idea.id, {
+              scopeId: usedScopeId || target.id,
+              parentTaskId: isSubtask ? idea.parentTaskId : "",
+              parentTaskTitle: isSubtask ? idea.parentTaskTitle : "",
+            }) || cachedSuggestions;
           renderReview();
         },
       });
@@ -763,15 +798,15 @@ export function initReviewView({
   });
 }
 
-/** Activate `#reviewView` and display the Review screen by default. */
+/** Activate `#reviewView` in default Ask mode. */
 export function activateReviewView() {
   isActive = true;
-  activeTab = "review";
+  isSuggestMode = false;
   isSnapshotOpen = false;
-  lastReviewError = "";
   lastQueryError = "";
-  cachedReview = loadCachedWeeklyReview();
+  lastSuggestError = "";
   cachedQuery = loadCachedReviewQuery();
+  cachedSuggestions = loadCachedTaskSuggestions();
   const inputEl = $("reviewAskInput");
   if (inputEl) {
     inputEl.value = cachedQuery?.question || "";
@@ -783,14 +818,14 @@ export function activateReviewView() {
 export function deactivateReviewView() {
   isActive = false;
   isSnapshotOpen = false;
-  cancelReviewRequest();
   cancelQueryRequest();
+  cancelSuggestRequest();
 }
 
 /** Refresh `#reviewView` if currently visible (e.g., after adding a task or storage sync). */
 export function refreshReviewView() {
   if (!isActive) return;
-  cachedReview = loadCachedWeeklyReview();
   cachedQuery = loadCachedReviewQuery();
+  cachedSuggestions = loadCachedTaskSuggestions();
   renderReview();
 }

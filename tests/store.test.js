@@ -1298,10 +1298,15 @@ test("menu order normalizes, validates permutations, rolls back on write error, 
   loadState();
   assert.deepEqual(getMenuOrder(), [...DEFAULT_MENU_ITEM_ORDER]);
 
-  storage.setItem(MENU_ORDER_STORAGE_KEY, JSON.stringify(["review", "cards", "review", "bad"]));
+  storage.setItem(
+    MENU_ORDER_STORAGE_KEY,
+    JSON.stringify(["habits", "cards", "habits", "review", "ai-key", "bad"]),
+  );
   loadState();
-  assert.equal(getMenuOrder()[0], "review");
+  assert.equal(getMenuOrder()[0], "habits");
   assert.equal(getMenuOrder()[1], "cards");
+  assert.equal(getMenuOrder().includes("review"), false);
+  assert.equal(getMenuOrder().includes("ai-key"), false);
   assert.equal(getMenuOrder().length, DEFAULT_MENU_ITEM_ORDER.length);
 });
 

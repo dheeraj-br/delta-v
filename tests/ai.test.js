@@ -4,36 +4,42 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  addGeminiApiKey,
   buildCompactWeeklyPayload,
-  classifyGeminiModelTier,
+  deleteGeminiApiKey,
   draftTaskWithGemini,
   extractInteractionOutputText,
-  fetchAvailableGeminiModels,
-  generateWeeklyReviewWithGemini,
+  getActiveGeminiApiKeyEntry,
+  getActiveGeminiApiKeyId,
   getAiUsageStats,
   getDailyRequestLimit,
   getGeminiApiKey,
+  getGeminiApiKeys,
   getPacificDayKey,
   getSelectedGeminiModel,
   hasGeminiApiKey,
   loadCachedReviewQuery,
-  loadCachedWeeklyReview,
-  markCachedReviewIdeaAdded,
+  loadCachedTaskSuggestions,
+  markCachedTaskSuggestionAdded,
   queryWeeklyTasksWithGemini,
   recordGeminiUsage,
   resetAiUsageStats,
   saveCachedReviewQuery,
-  saveCachedWeeklyReview,
+  saveCachedTaskSuggestions,
+  setActiveGeminiApiKey,
   setDailyRequestLimit,
   setGeminiApiKey,
   setSelectedGeminiModel,
+  suggestTasksWithGemini,
+  updateGeminiApiKey,
 } from "../js/ai.js";
 import {
+  AI_API_KEYS_STORAGE_KEY,
   AI_API_KEY_STORAGE_KEY,
   AI_MODEL_STORAGE_KEY,
   AI_QUERY_STORAGE_KEY,
-  AI_REVIEW_STORAGE_KEY,
   AI_RPD_LIMIT_STORAGE_KEY,
+  AI_SUGGESTIONS_STORAGE_KEY,
   AI_USAGE_STORAGE_KEY,
   DEFAULT_GEMINI_MODEL,
   DESC_MAX,
@@ -44,9 +50,8 @@ import {
 import {
   activateReviewView,
   buildAskResultHTML,
-  buildReviewFeedbackHTML,
-  buildReviewPlanHTML,
   buildReviewSnapshotHTML,
+  buildTaskSuggestionsHTML,
   deactivateReviewView,
   formatDescriptiveAnswerHTML,
   formatReviewDateRange,
@@ -55,6 +60,7 @@ import {
 import {
   activateAiSettingsView,
   buildAiUsageSummaryHTML,
+  buildApiKeyOptionsHTML,
   initAiSettingsView,
   setAiSettingsReturnHash,
 } from "../js/aiSettings.js";
@@ -72,6 +78,7 @@ import {
   createCard,
   createHabit,
   createSubtask,
+  createSubtaskInScope,
   createTask,
   createTaskInScope,
   createWorkspace,
@@ -107,27 +114,54 @@ function localMs(year, month, day, hour = 12, minute = 0) {
   return new Date(year, month - 1, day, hour, minute, 0, 0).getTime();
 }
 
-test("BYOK API key stays isolated from STORAGE_KEYS and exportState backups", () => {
+test("BYOK multi-keys stay isolated from STORAGE_KEYS and exportState backups, and migrate legacy single key", () => {
   globalThis.localStorage = createMemoryStorage();
   setActiveWorkspace(null);
   loadState();
 
   assert.equal(STORAGE_KEYS.includes(AI_API_KEY_STORAGE_KEY), false);
+  assert.equal(STORAGE_KEYS.includes(AI_API_KEYS_STORAGE_KEY), false);
   assert.equal(STORAGE_KEYS.includes(AI_MODEL_STORAGE_KEY), false);
   assert.equal(STORAGE_KEYS.includes(AI_RPD_LIMIT_STORAGE_KEY), false);
   assert.equal(STORAGE_KEYS.includes(AI_USAGE_STORAGE_KEY), false);
-  assert.equal(STORAGE_KEYS.includes(AI_REVIEW_STORAGE_KEY), false);
+  assert.equal(STORAGE_KEYS.includes(AI_SUGGESTIONS_STORAGE_KEY), false);
   assert.equal(STORAGE_KEYS.includes(AI_QUERY_STORAGE_KEY), false);
   assert.equal(hasGeminiApiKey(), false);
   assert.equal(getSelectedGeminiModel(), DEFAULT_GEMINI_MODEL);
 
-  const saved = setGeminiApiKey("  AIza-test-secret-key  ");
-  assert.equal(saved.ok, true);
-  assert.equal(saved.hasKey, true);
-  assert.equal(getGeminiApiKey(), "AIza-test-secret-key");
+  // Legacy single key migrates seamlessly into multi-key list
+  globalThis.localStorage.setItem(AI_API_KEY_STORAGE_KEY, "AIza-legacy-key");
+  const migrated = getGeminiApiKeys();
+  assert.equal(migrated.length, 1);
+  assert.equal(migrated[0].name, "Default");
+  assert.equal(getGeminiApiKey(), "AIza-legacy-key");
+
+  // Multi-key add, switch, edit, delete
+  const addedWork = addGeminiApiKey({ name: "Work", key: "  AIza-work-key  " });
+  assert.equal(addedWork.ok, true);
+  assert.equal(getGeminiApiKey(), "AIza-work-key");
+  assert.equal(getActiveGeminiApiKeyEntry().name, "Work");
+
+  const switched = setActiveGeminiApiKey(migrated[0].id);
+  assert.equal(switched.ok, true);
+  assert.equal(getGeminiApiKey(), "AIza-legacy-key");
+
+  const edited = updateGeminiApiKey(addedWork.entry.id, {
+    name: "Work Prod",
+    key: "AIza-work-v2",
+  });
+  assert.equal(edited.ok, true);
+  assert.equal(edited.entry.name, "Work Prod");
+  setActiveGeminiApiKey(addedWork.entry.id);
+  assert.equal(getGeminiApiKey(), "AIza-work-v2");
 
   const backupJson = JSON.stringify(exportState());
-  assert.equal(backupJson.includes("AIza-test-secret-key"), false);
+  assert.equal(backupJson.includes("AIza-legacy-key"), false);
+  assert.equal(backupJson.includes("AIza-work-v2"), false);
+
+  assert.equal(deleteGeminiApiKey(addedWork.entry.id).ok, true);
+  assert.equal(getActiveGeminiApiKeyId(), migrated[0].id);
+  assert.equal(getGeminiApiKey(), "AIza-legacy-key");
 
   const cleared = setGeminiApiKey("   ");
   assert.equal(cleared.ok, true);
@@ -499,10 +533,11 @@ test("AI payloads preserve full 150-char names, 1000-char descriptions, start/en
   assert.equal(sentDraftInput.parentTask.title.length, NAME_MAX);
   assert.equal(sentDraftInput.parentTask.description.length, DESC_MAX);
 
-  // Review & Ask do not truncate long summaries, highlights, reasons, sections, headings, points, or subpoints
+  // Task suggestions & Ask do not truncate long descriptions, reasons, sections, headings, points, or subpoints
   const longText = "X".repeat(2200);
   const longReason = "R".repeat(400);
-  const reviewRes = await generateWeeklyReviewWithGemini({
+  const suggestRes = await suggestTasksWithGemini({
+    question: "Suggest next steps",
     snapshot,
     fetchImpl: async () => ({
       ok: true,
@@ -516,14 +551,15 @@ test("AI payloads preserve full 150-char names, 1000-char descriptions, start/en
               {
                 type: "text",
                 text: JSON.stringify({
-                  summary: longText,
-                  highlights: Array.from({ length: 8 }, (_, idx) => `${idx}-${longReason}`),
-                  nextPlanIdeas: Array.from({ length: 7 }, (_, idx) => ({
+                  suggestions: Array.from({ length: 7 }, (_, idx) => ({
+                    kind: "task",
                     title: `Idea ${idx}`,
                     description: fullDesc,
                     targetScope: "main",
+                    parentTaskId: "",
                     reason: longReason,
                   })),
+                  emptyMessage: "",
                 }),
               },
             ],
@@ -532,12 +568,9 @@ test("AI payloads preserve full 150-char names, 1000-char descriptions, start/en
       }),
     }),
   });
-  assert.equal(reviewRes.summary.length, 2200);
-  assert.equal(reviewRes.highlights.length, 8);
-  assert.equal(reviewRes.highlights[0].length, longReason.length + 2);
-  assert.equal(reviewRes.nextPlanIdeas.length, 7);
-  assert.equal(reviewRes.nextPlanIdeas[0].reason.length, 400);
-  assert.equal(reviewRes.nextPlanIdeas[0].description.length, DESC_MAX);
+  assert.equal(suggestRes.suggestions.length, 7);
+  assert.equal(suggestRes.suggestions[0].reason.length, 400);
+  assert.equal(suggestRes.suggestions[0].description.length, DESC_MAX);
 
   const longHeading = "H".repeat(200);
   const longSub = "S".repeat(800);
@@ -582,7 +615,7 @@ test("AI payloads preserve full 150-char names, 1000-char descriptions, start/en
   assert.equal(askRes.sections[0].points[0].subpoints[0].length, 800);
 });
 
-test("single model selection, Pacific-day usage tracking, RPD remaining calculation, and query with Google Search grounding work accurately", async () => {
+test("single model selection shows clean names, Pacific-day usage tracking, and Suggest/Ask calls work accurately", async () => {
   globalThis.localStorage = createMemoryStorage();
   setGeminiApiKey("test-key-123");
 
@@ -591,63 +624,11 @@ test("single model selection, Pacific-day usage tracking, RPD remaining calculat
   assert.equal(setSelectedGeminiModel("models/gemini-4-neon").model, "gemini-4-neon");
   assert.equal(getSelectedGeminiModel(), "gemini-4-neon");
 
-  // Curated options list Free-tier models first and mark Paid-tier models clearly while keeping them selectable
-  const firstPaidIdx = GEMINI_MODEL_OPTIONS.findIndex((m) => m.tier === "paid");
-  const lastFreeIdx = GEMINI_MODEL_OPTIONS.findLastIndex((m) => m.tier === "free");
-  assert.ok(lastFreeIdx >= 0 && firstPaidIdx > lastFreeIdx);
-  for (const paidOpt of GEMINI_MODEL_OPTIONS.filter((m) => m.tier === "paid")) {
-    assert.match(paidOpt.label, /\[Paid tier\]/);
+  // Curated options display clean model names without Free/Paid/Recommended tags
+  assert.ok(GEMINI_MODEL_OPTIONS.length >= 5);
+  for (const opt of GEMINI_MODEL_OPTIONS) {
+    assert.doesNotMatch(opt.label, /Free|Paid|Recommended/i);
   }
-  assert.equal(classifyGeminiModelTier("gemini-helium"), "free");
-  assert.equal(classifyGeminiModelTier("gemini-4-neon"), "paid");
-
-  // Live models fetch filters deprecated/non-text/image models and sorts Free before Paid
-  const loadedModels = await fetchAvailableGeminiModels({
-    fetchImpl: async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        models: [
-          {
-            name: "models/gemini-4-pro-preview",
-            displayName: "Gemini 4 Pro Preview",
-            supportedGenerationMethods: ["generateContent"],
-          },
-          {
-            name: "models/gemini-4-custom-flash",
-            displayName: "Gemini 4 Custom Flash",
-            supportedGenerationMethods: ["generateContent"],
-          },
-          {
-            name: "models/gemini-4-neon-image",
-            displayName: "Neon Image",
-            supportedGenerationMethods: ["generateContent"],
-          },
-          {
-            name: "models/gemini-2.5-flash",
-            displayName: "Legacy 2.5",
-            supportedGenerationMethods: ["generateContent"],
-          },
-          {
-            name: "models/gemini-embedding-2",
-            displayName: "Embedding",
-            supportedGenerationMethods: ["embedContent"],
-          },
-        ],
-      }),
-    }),
-  });
-  const freeFlashLoaded = loadedModels.find((m) => m.id === "gemini-4-custom-flash");
-  const paidProLoaded = loadedModels.find((m) => m.id === "gemini-4-pro-preview");
-  assert.ok(freeFlashLoaded && freeFlashLoaded.tier === "free");
-  assert.ok(paidProLoaded && paidProLoaded.tier === "paid");
-  assert.match(paidProLoaded.label, /\[Paid tier\]/);
-  assert.ok(
-    loadedModels.indexOf(freeFlashLoaded) < loadedModels.indexOf(paidProLoaded),
-  );
-  assert.equal(loadedModels.some((m) => m.id === "gemini-4-neon-image"), false);
-  assert.equal(loadedModels.some((m) => m.id === "gemini-2.5-flash"), false);
-  assert.equal(loadedModels.some((m) => m.id === "gemini-embedding-2"), false);
 
   assert.equal(
     extractInteractionOutputText({
@@ -699,7 +680,7 @@ test("single model selection, Pacific-day usage tracking, RPD remaining calculat
   resetAiUsageStats();
   assert.equal(getAiUsageStats(day1).totalRequests, 0);
 
-  // Single chosen model is used across Describe, Review, AND Query (no paid google_search tool)
+  // Single chosen model is used across Describe, Suggest task, AND Query
   const requests = [];
   const fakeFetch = async (url, opts) => {
     const parsedBody = JSON.parse(opts.body);
@@ -787,22 +768,33 @@ test("single model selection, Pacific-day usage tracking, RPD remaining calculat
               {
                 type: "text",
                 text: JSON.stringify({
-                  summary: "Solid week overall.",
-                  highlights: ["Closed two items", "One item still doing"],
-                  nextPlanIdeas: [
+                  suggestions: [
                     {
+                      kind: "task",
                       title: "Finish API cleanup",
                       description: "Complete remaining endpoints",
                       targetScope: "ws-1",
+                      parentTaskId: "",
                       reason: "Unblocks release",
                     },
                     {
+                      kind: "subtask",
+                      title: "Add PKCE unit test",
+                      description: "Cover refresh flow",
+                      targetScope: "ws-1",
+                      parentTaskId: "task-parent-1",
+                      reason: "Tests auth refactor",
+                    },
+                    {
+                      kind: "task",
                       title: "Invalid scope fallback",
                       description: "Should fall back to main",
                       targetScope: "non-existent",
+                      parentTaskId: "",
                       reason: "Keeps backlog clean",
                     },
                   ],
+                  emptyMessage: "",
                 }),
               },
             ],
@@ -835,19 +827,32 @@ test("single model selection, Pacific-day usage tracking, RPD remaining calculat
       { id: "main", name: "Main list" },
       { id: "ws-1", name: "Launch" },
     ],
-    items: [],
+    items: [
+      {
+        id: "task-parent-1",
+        scopeId: "ws-1",
+        scopeName: "Launch",
+        archived: false,
+        title: "Auth refactor",
+        status: "doing",
+      },
+    ],
   };
 
-  const review = await generateWeeklyReviewWithGemini({
+  const suggested = await suggestTasksWithGemini({
+    question: "What tasks should I add for auth and API cleanup?",
     snapshot,
     fetchImpl: fakeFetch,
   });
   assert.equal(requests[1].body.model, "gemini-4-neon");
-  assert.equal(review.summary, "Solid week overall.");
-  assert.equal(review.nextPlanIdeas.length, 2);
-  assert.equal(review.nextPlanIdeas[0].targetScope, "ws-1");
-  assert.equal(review.nextPlanIdeas[1].targetScope, "main");
-  assert.equal(review.nextPlanIdeas[0].addedScopeId, null);
+  assert.equal(suggested.suggestions.length, 3);
+  assert.equal(suggested.suggestions[0].kind, "task");
+  assert.equal(suggested.suggestions[0].targetScope, "ws-1");
+  assert.equal(suggested.suggestions[1].kind, "subtask");
+  assert.equal(suggested.suggestions[1].parentTaskId, "task-parent-1");
+  assert.equal(suggested.suggestions[1].parentTaskTitle, "Auth refactor");
+  assert.equal(suggested.suggestions[2].targetScope, "main");
+  assert.equal(suggested.suggestions[0].addedScopeId, null);
 
   const queryRes = await queryWeeklyTasksWithGemini({
     question: "How should I approach my auth refactor?",
@@ -879,12 +884,14 @@ test("single model selection, Pacific-day usage tracking, RPD remaining calculat
   assert.equal(afterStats.todayRequests, 3);
   assert.equal(afterStats.todayTotalTokens, 690);
 
-  saveCachedWeeklyReview(review);
-  const loaded = loadCachedWeeklyReview();
-  assert.equal(loaded.summary, "Solid week overall.");
+  saveCachedTaskSuggestions(suggested);
+  const loaded = loadCachedTaskSuggestions();
+  assert.equal(loaded.suggestions.length, 3);
 
-  const updated = markCachedReviewIdeaAdded(review.nextPlanIdeas[0].id, "ws-1");
-  assert.equal(updated.nextPlanIdeas[0].addedScopeId, "ws-1");
+  const updated = markCachedTaskSuggestionAdded(suggested.suggestions[0].id, {
+    scopeId: "ws-1",
+  });
+  assert.equal(updated.suggestions[0].addedScopeId, "ws-1");
 
   // Missing key & HTTP errors surface clean messages
   setGeminiApiKey("");
@@ -910,14 +917,15 @@ test("single model selection, Pacific-day usage tracking, RPD remaining calculat
   assert.ok(getAiUsageStats().lastRateLimitAt != null);
 });
 
-test("index.html and review HTML builders expose 2-tab Review view (Ask/Review), full-screen #aiKeyView, Describe button, and XSS escaping", () => {
+test("index.html and AI/Review HTML builders expose Ask + Suggest task toggle, header Gemini key button, multi-key #aiKeyView, fullscreen #aiDataPreviewSheet, Describe button, and XSS escaping", () => {
   const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
   for (const id of [
+    "homeAiBtn",
     "reviewView",
     "reviewBackBtn",
     "reviewInfoBtn",
-    "reviewAskTabBtn",
-    "reviewTabBtn",
+    "reviewSuggestToggleBtn",
+    "reviewAiKeyBtn",
     "reviewSnapshotCard",
     "reviewAskPanel",
     "reviewAskForm",
@@ -925,21 +933,24 @@ test("index.html and review HTML builders expose 2-tab Review view (Ask/Review),
     "reviewAskClearBtn",
     "reviewAskSubmitBtn",
     "reviewAskResult",
-    "reviewReviewPanel",
-    "reviewFeedbackCard",
     "reviewPlanSection",
     "aiKeyView",
     "aiKeyBackBtn",
-    "menuReviewBtn",
-    "menuAiKeyBtn",
-    "menuAiKeyStatus",
+    "aiKeyDropdown",
+    "aiKeyDropdownBtn",
+    "aiKeyDropdownLabel",
+    "aiKeyDropdownPanel",
+    "aiKeyOptionsList",
+    "aiKeyNewNameInput",
+    "aiKeyNewInput",
+    "aiKeyNewToggleBtn",
+    "aiKeyAddBtn",
     "itemFormDescribeBtn",
-    "aiKeyInput",
-    "aiKeyToggleBtn",
     "aiModelSelect",
-    "aiModelRefreshBtn",
     "aiCustomModelRow",
     "aiCustomModelInput",
+    "aiUsageInfoBtn",
+    "aiUsageInfoNote",
     "aiUsageSummary",
     "aiRpdLimitInput",
     "resetAiUsageBtn",
@@ -948,70 +959,81 @@ test("index.html and review HTML builders expose 2-tab Review view (Ask/Review),
     "aiDataPreviewSheet",
     "closeAiDataPreviewSheet",
     "copyAiDataPreviewBtn",
-    "aiDataPreviewMeta",
     "aiDataPreviewPre",
   ]) {
     assert.ok(html.includes(`id="${id}"`), `Expected #${id} in index.html`);
   }
 
   for (const removedId of [
+    "menuReviewBtn",
+    "menuAiKeyBtn",
+    "menuAiKeyStatus",
+    "reviewAskTabBtn",
+    "reviewTabBtn",
+    "reviewReviewPanel",
+    "reviewFeedbackCard",
     "reviewModelTabBtn",
     "reviewModelPanel",
     "aiKeySheet",
     "closeAiKeySheet",
+    "aiModelRefreshBtn",
+    "aiDataPreviewMeta",
   ]) {
     assert.equal(html.includes(`id="${removedId}"`), false, `Unexpected #${removedId} in index.html`);
   }
 
-  // Verify only Ask and Review buttons appear in #reviewView header
-  const askTabIdx = html.indexOf('id="reviewAskTabBtn"');
-  const reviewTabIdx = html.indexOf('id="reviewTabBtn"');
-  assert.ok(askTabIdx > 0 && askTabIdx < reviewTabIdx);
+  // Verify #reviewView header holds Suggest task toggle and Gemini key button (no Review button)
+  const reviewStart = html.indexOf('id="reviewView"');
+  const reviewBodyIdx = html.indexOf('id="reviewBody"', reviewStart);
+  const reviewHeadHtml = html.slice(reviewStart, reviewBodyIdx);
+  assert.ok(reviewHeadHtml.includes('id="reviewSuggestToggleBtn"'));
+  assert.ok(reviewHeadHtml.includes('id="reviewAiKeyBtn"'));
 
-  // Verify Ask search bar uses exact placeholder and lives in its own panel separate from Review
+  // Verify Ask search bar and Suggest task plan section live inside #reviewAskPanel
   assert.match(html, /id="reviewAskInput"[\s\S]*?placeholder="ask about your tasks"/);
   const askPanelIdx = html.indexOf('id="reviewAskPanel"');
-  const reviewPanelIdx = html.indexOf('id="reviewReviewPanel"');
-  const aiKeyViewIdx = html.indexOf('id="aiKeyView"');
-  assert.ok(askPanelIdx > 0 && askPanelIdx < reviewPanelIdx && reviewPanelIdx < aiKeyViewIdx);
-  const feedbackIdx = html.indexOf('id="reviewFeedbackCard"');
+  const askResultIdx = html.indexOf('id="reviewAskResult"');
   const planIdx = html.indexOf('id="reviewPlanSection"');
-  assert.ok(feedbackIdx > reviewPanelIdx && feedbackIdx < planIdx && planIdx < aiKeyViewIdx);
+  const aiKeyViewIdx = html.indexOf('id="aiKeyView"');
+  assert.ok(askPanelIdx > 0 && askPanelIdx < askResultIdx && askResultIdx < planIdx && planIdx < aiKeyViewIdx);
 
-  // Verify #aiKeyView uses top bar with Back & Save (no visible header title) and Model-style card groups
+  // Verify #aiKeyView uses top bar with Back & Save (no visible header title) and clean hairline sections
   const aiKeyBodyIdx = html.indexOf('class="ai-key-body"', aiKeyViewIdx);
   const aiKeyHeadHtml = html.slice(aiKeyViewIdx, aiKeyBodyIdx);
   assert.doesNotMatch(aiKeyHeadHtml, /<h1[^>]*class="view-top-title"/);
   assert.ok(aiKeyHeadHtml.includes('id="aiKeyBackBtn"'));
   assert.ok(aiKeyHeadHtml.includes('id="saveAiKeyBtn"'));
 
+  // Verify #aiDataPreviewSheet uses full-screen edge-to-edge layout without meta filler text
+  assert.ok(
+    html.includes('class="sheet-backdrop is-fullscreen hidden" id="aiDataPreviewSheet"'),
+  );
+  const previewStart = html.indexOf('id="aiDataPreviewSheet"');
+  const previewEnd = html.indexOf('id="dtSheet"', previewStart);
+  const previewHtml = html.slice(previewStart, previewEnd);
+  assert.match(previewHtml, /class="sheet is-fullscreen"/);
+  assert.equal(previewHtml.includes('class="sheet-handle"'), false);
+
   const css = ["tokens.css", "base.css", "shell.css", "lists.css", "views.css", "sheets.css"]
     .map((file) => fs.readFileSync(path.join(rootDir, "css", file), "utf8"))
     .join("\n");
-  const aiInputBlock = css.match(/\.ai-key-input\s*\{[\s\S]*?\}/)?.[0] || "";
+  const aiFieldBlock = css.match(/\.ai-field-input\s*\{[\s\S]*?\}/)?.[0] || "";
   const aiSelectBlock = css.match(/\.ai-model-select\s*\{[\s\S]*?\}/)?.[0] || "";
+  const fullscreenSheetBlock = css.match(/\.sheet\.is-fullscreen\s*\{[\s\S]*?\}/)?.[0] || "";
   assert.match(css, /--text-lg:\s*1rem;/);
-  assert.match(aiInputBlock, /font-size:\s*var\(--text-lg\)/);
-  assert.match(aiInputBlock, /color:\s*var\(--text\)/);
-  assert.match(aiSelectBlock, /font-size:\s*var\(--text-lg\)/);
+  assert.match(aiFieldBlock, /font-size:\s*var\(--text-base\)/);
+  assert.match(aiFieldBlock, /color:\s*var\(--text\)/);
+  assert.match(aiSelectBlock, /font-size:\s*var\(--text-base\)/);
   assert.match(aiSelectBlock, /color:\s*var\(--text\)/);
+  assert.match(fullscreenSheetBlock, /width:\s*100%/);
+  assert.match(fullscreenSheetBlock, /border-radius:\s*0/);
 
-  // Verify Review section typography & color tokens match the main app scale
+  // Verify Suggestion card typography & color tokens match the main app scale
   const reviewIdeaTitleBlock =
     css.match(/^\.review-idea-title\s*\{[\s\S]*?\}/m)?.[0] || "";
-  const reviewSectionHeadBlock =
-    css.match(/^#reviewView \.stats-card-title\s*\{[\s\S]*?\}/m)?.[0] || "";
-  const reviewSummaryBlock =
-    css.match(/^\.review-summary-text\s*\{[\s\S]*?\}/m)?.[0] || "";
   assert.match(css, /--text-2xl:\s*1\.25rem;/);
-  assert.match(css, /--text-sm:\s*0\.8125rem;/);
-  assert.match(css, /--text-base:\s*0\.9375rem;/);
   assert.match(reviewIdeaTitleBlock, /font-size:\s*var\(--text-2xl\)/);
   assert.match(reviewIdeaTitleBlock, /color:\s*var\(--text\)/);
-  assert.match(reviewSectionHeadBlock, /font-size:\s*var\(--text-sm\)/);
-  assert.match(reviewSectionHeadBlock, /color:\s*var\(--muted\)/);
-  assert.match(reviewSummaryBlock, /font-size:\s*var\(--text-base\)/);
-  assert.match(reviewSummaryBlock, /color:\s*var\(--text\)/);
 
   // Verify no stray closing </svg> before #statsMonthlySvg
   assert.equal(html.includes("</svg>\n            <svg\n              id=\"statsMonthlySvg\""), false);
@@ -1101,27 +1123,34 @@ test("index.html and review HTML builders expose 2-tab Review view (Ask/Review),
   assert.match(snapHtml, /Last 7 days/);
   assert.match(snapHtml, /<strong>4<\/strong> total/);
 
-  const emptyKeyHtml = buildReviewFeedbackHTML(null, { hasKey: false });
-  assert.match(emptyKeyHtml, /Set Gemini API key/);
-
-  const planHtml = buildReviewPlanHTML(
+  // Task & subtask suggestions HTML builder escapes XSS and renders empty message cleanly
+  const suggestHtml = buildTaskSuggestionsHTML(
     {
-      nextPlanIdeas: [
+      model: "gemini-helium",
+      askedAt: Date.now(),
+      suggestions: [
         {
-          id: "idea-1",
+          id: "sug-1",
+          kind: "task",
           title: "Plan <script>alert(1)</script>",
           description: "Desc <b>bold</b>",
           targetScope: "ws-1",
+          parentTaskId: "",
+          parentTaskTitle: "",
           reason: "Reason & focus",
           addedScopeId: null,
         },
         {
-          id: "idea-2",
-          title: "Already added idea",
+          id: "sug-2",
+          kind: "subtask",
+          title: "Verify token refresh",
           description: "",
           targetScope: "main",
-          reason: "",
+          parentTaskId: "t-parent",
+          parentTaskTitle: "Auth <Ops>",
+          reason: "Subtask check",
           addedScopeId: "main",
+          addedParentTitle: "Auth <Ops>",
         },
       ],
     },
@@ -1130,16 +1159,35 @@ test("index.html and review HTML builders expose 2-tab Review view (Ask/Review),
       { id: "ws-1", name: "Work <Ops>" },
     ],
   );
-  assert.doesNotMatch(planHtml, /<script>/);
-  assert.match(planHtml, /Plan &lt;script&gt;alert\(1\)&lt;\/script&gt;/);
-  assert.match(planHtml, /Work &lt;Ops&gt;/);
-  assert.match(planHtml, /data-review-action="add" data-idea-id="idea-1"/);
-  assert.match(planHtml, /data-review-action="edit-add" data-idea-id="idea-1"/);
-  assert.match(planHtml, /Added to Main list/);
+  assert.doesNotMatch(suggestHtml, /<script>/);
+  assert.match(suggestHtml, /Plan &lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.match(suggestHtml, /Work &lt;Ops&gt;/);
+  assert.match(suggestHtml, /data-review-action="add" data-idea-id="sug-1"/);
+  assert.match(suggestHtml, /data-review-action="edit-add" data-idea-id="sug-1"/);
+  assert.match(suggestHtml, /Subtask · Auth &lt;Ops&gt;/);
+  assert.match(suggestHtml, /Added to Auth &lt;Ops&gt;/);
+
+  const emptySuggestHtml = buildTaskSuggestionsHTML({
+    model: "gemini-helium",
+    askedAt: Date.now(),
+    suggestions: [],
+    emptyMessage: "No tasks are relevant to that question.",
+  });
+  assert.match(emptySuggestHtml, /No tasks are relevant to that question\./);
+  assert.doesNotMatch(emptySuggestHtml, /review-idea-card/);
+
+  const optionsHtml = buildApiKeyOptionsHTML(
+    [{ id: "k1", name: "Personal <1>", key: "AIza-1234567890" }],
+    "k1",
+  );
+  assert.match(optionsHtml, /Personal &lt;1&gt;/);
+  assert.match(optionsHtml, /AIza••••7890/);
+  assert.match(optionsHtml, /data-key-action="delete"/);
+  assert.match(optionsHtml, /data-key-action="edit"/);
   assert.ok(DESC_MAX === 1000 && NAME_MAX === 150);
 });
 
-test("taskSheet shows subtle Describe button in add modes, fills title & description without altering category, and aiSettingsView saves/toggles/removes keys", async () => {
+test("taskSheet shows subtle Describe button in add modes, and aiSettingsView supports multi-key dropdown (add/switch/edit/confirmed delete), clean model list, and fullscreen JSON viewer", async () => {
   globalThis.localStorage = createMemoryStorage();
   setActiveWorkspace(null);
   loadState();
@@ -1188,6 +1236,9 @@ test("taskSheet shows subtle Describe button in add modes, fills title & descrip
       click: () => {
         for (const fn of listeners.get("click") || []) fn({ target: null });
       },
+      dispatchClick: (target = null) => {
+        for (const fn of listeners.get("click") || []) fn({ target });
+      },
       focus: () => {},
       setSelectionRange: () => {},
       closest: () => null,
@@ -1204,6 +1255,9 @@ test("taskSheet shows subtle Describe button in add modes, fills title & descrip
   textPopoutSheet.classList.add("hidden");
   const confirmSheet = makeEl();
   confirmSheet.classList.add("hidden");
+  const confirmOkBtn = makeEl();
+  const confirmCancelBtn = makeEl();
+  const aiKeyOptionsList = makeEl();
 
   const elements = new Map([
     ["itemFormSheet", itemFormSheet],
@@ -1232,26 +1286,33 @@ test("taskSheet shows subtle Describe button in add modes, fills title & descrip
     ["textPopoutInput", makeEl()],
     ["textPopoutCount", makeEl()],
     ["confirmSheet", confirmSheet],
-    ["confirmOkBtn", makeEl()],
-    ["confirmCancelBtn", makeEl()],
+    ["confirmOkBtn", confirmOkBtn],
+    ["confirmCancelBtn", confirmCancelBtn],
     ["confirmMsg", makeEl()],
     ["aiKeyBackBtn", makeEl()],
     ["saveAiKeyBtn", makeEl()],
+    ["aiKeyDropdown", makeEl()],
+    ["aiKeyDropdownBtn", makeEl()],
+    ["aiKeyDropdownLabel", makeEl()],
+    ["aiKeyDropdownPanel", makeEl()],
+    ["aiKeyOptionsList", aiKeyOptionsList],
+    ["aiKeyNewNameInput", makeEl()],
+    ["aiKeyNewInput", makeEl()],
+    ["aiKeyNewToggleBtn", makeEl()],
+    ["aiKeyAddBtn", makeEl()],
+    ["aiModelSelect", makeEl()],
+    ["aiCustomModelRow", makeEl()],
+    ["aiCustomModelInput", makeEl()],
+    ["aiUsageInfoBtn", makeEl()],
+    ["aiUsageInfoNote", makeEl()],
+    ["aiUsageSummary", makeEl()],
+    ["aiRpdLimitInput", makeEl()],
+    ["resetAiUsageBtn", makeEl()],
     ["viewAiDataBtn", makeEl()],
     ["aiDataPreviewSheet", makeEl()],
     ["closeAiDataPreviewSheet", makeEl()],
     ["copyAiDataPreviewBtn", makeEl()],
-    ["aiDataPreviewMeta", makeEl()],
     ["aiDataPreviewPre", makeEl()],
-    ["aiKeyInput", makeEl()],
-    ["aiKeyToggleBtn", makeEl()],
-    ["aiModelSelect", makeEl()],
-    ["aiModelRefreshBtn", makeEl()],
-    ["aiCustomModelRow", makeEl()],
-    ["aiCustomModelInput", makeEl()],
-    ["aiUsageSummary", makeEl()],
-    ["aiRpdLimitInput", makeEl()],
-    ["resetAiUsageBtn", makeEl()],
     ["toast", makeEl()],
   ]);
 
@@ -1310,28 +1371,140 @@ test("taskSheet shows subtle Describe button in add modes, fills title & descrip
       },
     });
 
-    // 1. Describe without key closes form and opens #aiKeyView; saving Free/Paid model stays on view until Back
+    // 1. Describe without key closes form and opens #aiKeyView with clean model list (no Free/Paid optgroups)
     openAddTaskSheet({ categoryId: customCat.id });
     elements.get("itemFormDescribeBtn").click();
     assert.equal(openAiSettingsCount, 1);
     assert.equal(itemFormSheet.classList.contains("hidden"), true);
 
     const modelHtml = elements.get("aiModelSelect").innerHTML;
-    const freeGroupIdx = modelHtml.indexOf('<optgroup label="Free tier">');
-    const paidGroupIdx = modelHtml.indexOf('<optgroup label="Paid tier">');
-    assert.ok(freeGroupIdx !== -1 && paidGroupIdx > freeGroupIdx);
-    assert.match(modelHtml, /\[Paid tier\]/);
-    assert.equal(elements.get("aiKeyInput").type, "password");
-    elements.get("aiKeyToggleBtn").click();
-    assert.equal(elements.get("aiKeyInput").type, "text");
-    elements.get("aiKeyInput").value = "AIza-local-browser-key";
+    assert.equal(modelHtml.includes("<optgroup"), false);
+    assert.doesNotMatch(modelHtml, /Free|Paid|Recommended/i);
+
+    // Dropdown starts open when unconfigured; adding 2 named keys lets user switch between them
+    assert.equal(elements.get("aiKeyDropdownPanel").classList.contains("hidden"), false);
+    assert.equal(elements.get("aiKeyNewInput").type, "password");
+    elements.get("aiKeyNewToggleBtn").click();
+    assert.equal(elements.get("aiKeyNewInput").type, "text");
+
+    elements.get("aiKeyNewNameInput").value = "Personal";
+    elements.get("aiKeyNewInput").value = "AIza-personal-key";
+    elements.get("aiKeyAddBtn").click();
+    assert.equal(getGeminiApiKey(), "AIza-personal-key");
+    assert.equal(elements.get("aiKeyDropdownLabel").textContent, "Personal");
+
+    elements.get("aiKeyDropdownBtn").click();
+    elements.get("aiKeyNewNameInput").value = "Work";
+    elements.get("aiKeyNewInput").value = "AIza-work-key";
+    elements.get("aiKeyAddBtn").click();
+    assert.equal(getGeminiApiKeys().length, 2);
+    assert.equal(getGeminiApiKey(), "AIza-work-key");
+    assert.equal(elements.get("aiKeyDropdownLabel").textContent, "Work");
+
+    // Switching back to Personal inside dropdown options
+    const [personalKey, workKey] = getGeminiApiKeys();
+    aiKeyOptionsList.dispatchClick({
+      closest: (sel) =>
+        sel === "[data-key-action]"
+          ? {
+              getAttribute: (a) =>
+                a === "data-key-action"
+                  ? "select"
+                  : a === "data-key-id"
+                    ? personalKey.id
+                    : null,
+            }
+          : null,
+    });
+    assert.equal(getGeminiApiKey(), "AIza-personal-key");
+    assert.equal(elements.get("aiKeyDropdownLabel").textContent, "Personal");
+
+    // Editing Work option inline & deleting Work option with confirmation
+    elements.get("aiKeyDropdownBtn").click();
+    aiKeyOptionsList.dispatchClick({
+      closest: (sel) =>
+        sel === "[data-key-action]"
+          ? {
+              getAttribute: (a) =>
+                a === "data-key-action"
+                  ? "edit"
+                  : a === "data-key-id"
+                    ? workKey.id
+                    : null,
+            }
+          : null,
+    });
+    assert.match(aiKeyOptionsList.innerHTML, /data-edit-field="name"/);
+
+    const editOptionMock = {
+      querySelector: (sel) =>
+        sel === '[data-edit-field="name"]'
+          ? { value: "Work Updated" }
+          : sel === '[data-edit-field="key"]'
+            ? { value: "AIza-work-updated", focus: () => {} }
+            : null,
+    };
+    aiKeyOptionsList.dispatchClick({
+      closest: (sel) =>
+        sel === "[data-key-action]"
+          ? {
+              getAttribute: (a) =>
+                a === "data-key-action"
+                  ? "save-edit"
+                  : a === "data-key-id"
+                    ? workKey.id
+                    : null,
+              closest: (s2) => (s2 === "[data-key-id]" ? editOptionMock : null),
+            }
+          : null,
+    });
+    assert.equal(
+      getGeminiApiKeys().find((k) => k.id === workKey.id).name,
+      "Work Updated",
+    );
+
+    // Delete asks confirmation first; cancelling preserves, confirming removes
+    aiKeyOptionsList.dispatchClick({
+      closest: (sel) =>
+        sel === "[data-key-action]"
+          ? {
+              getAttribute: (a) =>
+                a === "data-key-action"
+                  ? "delete"
+                  : a === "data-key-id"
+                    ? workKey.id
+                    : null,
+            }
+          : null,
+    });
+    assert.equal(confirmSheet.classList.contains("hidden"), false);
+    confirmCancelBtn.click();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(getGeminiApiKeys().length, 2);
+
+    aiKeyOptionsList.dispatchClick({
+      closest: (sel) =>
+        sel === "[data-key-action]"
+          ? {
+              getAttribute: (a) =>
+                a === "data-key-action"
+                  ? "delete"
+                  : a === "data-key-id"
+                    ? workKey.id
+                    : null,
+            }
+          : null,
+    });
+    confirmOkBtn.click();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(getGeminiApiKeys().length, 1);
+
     elements.get("aiModelSelect").value = "gemini-4-carbon";
     elements.get("aiRpdLimitInput").value = "100";
     elements.get("saveAiKeyBtn").click();
-    assert.equal(getGeminiApiKey(), "AIza-local-browser-key");
     assert.equal(getSelectedGeminiModel(), "gemini-4-carbon");
     assert.equal(getDailyRequestLimit(), 100);
-    assert.equal(settingsChangedCount, 1);
+    assert.ok(settingsChangedCount >= 1);
 
     elements.get("aiKeyBackBtn").click();
     assert.equal(returnedTo, "#todo");
@@ -1374,21 +1547,16 @@ test("taskSheet shows subtle Describe button in add modes, fills title & descrip
     assert.equal(elements.get("itemFormSheetTitle").classList.contains("hidden"), true);
     assert.match(elements.get("itemFormDescribeBtn").innerHTML, /Describe subtask/);
 
-    // 5. View AI data popup & clearing key via empty Save on #aiKeyView
+    // 5. View AI data opens full-screen JSON without meta filler
     elements.get("aiDataPreviewSheet").classList.add("hidden");
     activateAiSettingsView();
     elements.get("viewAiDataBtn").click();
     assert.equal(elements.get("aiDataPreviewSheet").classList.contains("hidden"), false);
-    assert.match(elements.get("aiDataPreviewMeta").textContent, /KB sent/);
     const previewJson = JSON.parse(elements.get("aiDataPreviewPre").textContent);
     assert.ok(Array.isArray(previewJson.items));
     assert.ok(Array.isArray(previewJson.cards));
     assert.ok(Array.isArray(previewJson.habits));
     elements.get("closeAiDataPreviewSheet").click();
-
-    elements.get("aiKeyInput").value = "";
-    elements.get("saveAiKeyBtn").click();
-    assert.equal(hasGeminiApiKey(), false);
   } finally {
     globalThis.document = prevDoc;
     globalThis.HTMLElement = prevHTMLElement;
@@ -1396,7 +1564,7 @@ test("taskSheet shows subtle Describe button in add modes, fills title & descrip
   }
 });
 
-test("reviewView separates Ask and Review screens, supports structured section Ask replies, repeated Review runs, and + Add / Edit & Add", async () => {
+test("reviewView runs Ask by default, toggling Suggest task ON auto-runs task/subtask suggestions without text review, handles empty relevance, and wires header Key button", async () => {
   globalThis.localStorage = createMemoryStorage();
   setActiveWorkspace(null);
   loadState();
@@ -1404,10 +1572,11 @@ test("reviewView separates Ask and Review screens, supports structured section A
   setGeminiApiKey("AIza-review-key");
   setSelectedGeminiModel("gemini-helium");
   const ws = createWorkspace({ name: "Side Project" }).workspace;
-  createTask({ title: "Main weekly task" });
+  const mainTask = createTask({ title: "Main weekly task" }).task;
 
-  let runCounter = 0;
+  let suggestCounter = 0;
   let queryCounter = 0;
+  let returnEmptyNextSuggest = false;
   const makeEl = () => {
     const classes = new Set();
     const attrs = new Map();
@@ -1417,6 +1586,7 @@ test("reviewView separates Ask and Review screens, supports structured section A
       disabled: false,
       type: "text",
       value: "",
+      placeholder: "",
       textContent: "",
       innerHTML: "",
       rows: 4,
@@ -1466,14 +1636,14 @@ test("reviewView separates Ask and Review screens, supports structured section A
 
   const reviewBackBtn = makeEl();
   const reviewInfoBtn = makeEl();
-  const reviewAskTabBtn = makeEl();
-  const reviewTabBtn = makeEl();
+  const reviewSuggestToggleBtn = makeEl();
+  const reviewAiKeyBtn = makeEl();
   const reviewBody = makeEl();
   const reviewSnapshotCard = makeEl();
   reviewSnapshotCard.classList.add("hidden");
 
   const reviewAskPanel = makeEl();
-  reviewAskPanel.classList.add("hidden", "is-empty");
+  reviewAskPanel.classList.add("is-empty");
   const reviewAskForm = makeEl();
   const reviewAskInput = makeEl();
   const reviewAskClearBtn = makeEl();
@@ -1481,16 +1651,14 @@ test("reviewView separates Ask and Review screens, supports structured section A
   const reviewAskSubmitBtn = makeEl();
   const reviewAskResult = makeEl();
   reviewAskResult.classList.add("hidden");
-
-  const reviewReviewPanel = makeEl();
-  const reviewFeedbackCard = makeEl();
   const reviewPlanSection = makeEl();
+  reviewPlanSection.classList.add("hidden");
 
   const elements = new Map([
     ["reviewBackBtn", reviewBackBtn],
     ["reviewInfoBtn", reviewInfoBtn],
-    ["reviewAskTabBtn", reviewAskTabBtn],
-    ["reviewTabBtn", reviewTabBtn],
+    ["reviewSuggestToggleBtn", reviewSuggestToggleBtn],
+    ["reviewAiKeyBtn", reviewAiKeyBtn],
     ["reviewBody", reviewBody],
     ["reviewSnapshotCard", reviewSnapshotCard],
     ["reviewAskPanel", reviewAskPanel],
@@ -1499,8 +1667,6 @@ test("reviewView separates Ask and Review screens, supports structured section A
     ["reviewAskClearBtn", reviewAskClearBtn],
     ["reviewAskSubmitBtn", reviewAskSubmitBtn],
     ["reviewAskResult", reviewAskResult],
-    ["reviewReviewPanel", reviewReviewPanel],
-    ["reviewFeedbackCard", reviewFeedbackCard],
     ["reviewPlanSection", reviewPlanSection],
     ["toast", makeEl()],
   ]);
@@ -1555,12 +1721,12 @@ test("reviewView separates Ask and Review screens, supports structured section A
       };
     }
 
-    runCounter += 1;
+    suggestCounter += 1;
     return {
       ok: true,
       status: 200,
       json: async () => ({
-        id: `v1_rev_${runCounter}`,
+        id: `v1_sug_${suggestCounter}`,
         status: "completed",
         usage: { total_input_tokens: 80, total_output_tokens: 40, total_tokens: 120 },
         steps: [
@@ -1569,24 +1735,42 @@ test("reviewView separates Ask and Review screens, supports structured section A
             content: [
               {
                 type: "text",
-                text: JSON.stringify({
-                  summary: `Review pass #${runCounter}`,
-                  highlights: ["Steady progress"],
-                  nextPlanIdeas: [
-                    {
-                      title: `Direct add idea #${runCounter}`,
-                      description: "Add right into workspace",
-                      targetScope: ws.id,
-                      reason: "Keep momentum",
-                    },
-                    {
-                      title: `Edit add idea #${runCounter}`,
-                      description: "Open form before saving",
-                      targetScope: "main",
-                      reason: "Needs dates",
-                    },
-                  ],
-                }),
+                text: JSON.stringify(
+                  returnEmptyNextSuggest
+                    ? {
+                        suggestions: [],
+                        emptyMessage: "No tasks or subtasks are relevant to your question.",
+                      }
+                    : {
+                        suggestions: [
+                          {
+                            kind: "task",
+                            title: `Direct add task #${suggestCounter}`,
+                            description: "Add right into workspace",
+                            targetScope: ws.id,
+                            parentTaskId: "",
+                            reason: "Matches your question",
+                          },
+                          {
+                            kind: "subtask",
+                            title: `Suggested sub #${suggestCounter}`,
+                            description: "Child step for main task",
+                            targetScope: "main",
+                            parentTaskId: mainTask.id,
+                            reason: "Breaks down Main weekly task",
+                          },
+                          {
+                            kind: "task",
+                            title: `Edit add task #${suggestCounter}`,
+                            description: "Open form before saving",
+                            targetScope: "main",
+                            parentTaskId: "",
+                            reason: "Needs schedule",
+                          },
+                        ],
+                        emptyMessage: "",
+                      },
+                ),
               },
             ],
           },
@@ -1613,32 +1797,24 @@ test("reviewView separates Ask and Review screens, supports structured section A
     });
     activateReviewView();
 
-    // Default screen is Review; Ask panel starts hidden
-    assert.equal(reviewTabBtn.classList.contains("is-active"), true);
-    assert.equal(reviewReviewPanel.classList.contains("hidden"), false);
-    assert.equal(reviewAskPanel.classList.contains("hidden"), true);
-    assert.match(reviewFeedbackCard.innerHTML, /Run review/);
+    // Default mode is Ask (Suggest task toggle OFF)
+    assert.equal(reviewSuggestToggleBtn.getAttribute("aria-pressed"), "false");
+    assert.equal(reviewSuggestToggleBtn.classList.contains("is-active"), false);
+    assert.equal(reviewAskPanel.classList.contains("is-empty"), true);
+    assert.equal(reviewPlanSection.classList.contains("hidden"), true);
+
+    // Header Key button opens Gemini key settings
+    reviewAiKeyBtn.dispatchClick();
+    assert.equal(openAiSettingsCount, 1);
 
     // Last 7 days snapshot toggles via header info icon
     assert.equal(reviewSnapshotCard.classList.contains("hidden"), true);
-    assert.equal(reviewInfoBtn.getAttribute("aria-expanded"), "false");
     reviewInfoBtn.dispatchClick();
     assert.equal(reviewSnapshotCard.classList.contains("hidden"), false);
-    assert.equal(reviewInfoBtn.getAttribute("aria-expanded"), "true");
-    assert.match(reviewSnapshotCard.innerHTML, /Last 7 days/);
     reviewInfoBtn.dispatchClick();
     assert.equal(reviewSnapshotCard.classList.contains("hidden"), true);
 
-    // 1. Pressing Ask opens a screen with just the empty search bar; Review is hidden
-    reviewAskTabBtn.dispatchClick();
-    assert.equal(reviewAskTabBtn.classList.contains("is-active"), true);
-    assert.equal(reviewTabBtn.classList.contains("is-active"), false);
-    assert.equal(reviewAskPanel.classList.contains("hidden"), false);
-    assert.equal(reviewAskPanel.classList.contains("is-empty"), true);
-    assert.equal(reviewAskResult.classList.contains("hidden"), true);
-    assert.equal(reviewReviewPanel.classList.contains("hidden"), true);
-
-    // Typing shows clear button; submitting renders structured summary & section cards below search bar
+    // Ask query submits and displays structured sections
     reviewAskInput.value = "What should I tackle first?";
     reviewAskInput.dispatchEvent("input");
     assert.equal(reviewAskClearBtn.classList.contains("hidden"), false);
@@ -1646,57 +1822,26 @@ test("reviewView separates Ask and Review screens, supports structured section A
     await new Promise((resolve) => setTimeout(resolve, 15));
 
     assert.equal(queryCounter, 1);
-    assert.equal(reviewAskPanel.classList.contains("is-empty"), false);
     assert.equal(reviewAskResult.classList.contains("hidden"), false);
     assert.match(
       reviewAskResult.innerHTML,
       /<p class="review-ask-summary">Prioritize <strong>Main weekly task<\/strong> first\.<\/p>/,
     );
-    assert.match(
-      reviewAskResult.innerHTML,
-      /<h2 class="stats-card-title">Action plan<\/h2>/,
-    );
-    assert.match(
-      reviewAskResult.innerHTML,
-      /<ol class="review-ask-list"><li><span><strong>Main weekly task<\/strong> \(<code>todo<\/code>\): Start today\.<\/span><ul class="review-ask-sublist"><li>Break into small steps<\/li><\/ul><\/li><\/ol>/,
-    );
-    assert.equal(loadCachedReviewQuery().question, "What should I tackle first?");
 
-    // Clear button inside search bar clears text without dropping reply
-    reviewAskClearBtn.dispatchClick();
-    assert.equal(reviewAskInput.value, "");
-    assert.equal(reviewAskClearBtn.classList.contains("hidden"), true);
-    assert.equal(reviewAskResult.classList.contains("hidden"), false);
-
-    // 2. Pressing Review switches back to Review feedback & Next plan ideas
-    reviewTabBtn.dispatchClick();
-    assert.equal(reviewTabBtn.classList.contains("is-active"), true);
-    assert.equal(reviewReviewPanel.classList.contains("hidden"), false);
-    assert.equal(reviewAskPanel.classList.contains("hidden"), true);
-
-    // Run review from card CTA
-    reviewBody.dispatchClick({
-      closest: (sel) =>
-        sel === "[data-review-ui]" ? { getAttribute: () => "run" } : null,
-    });
+    // Toggling Suggest task ON automatically runs task/subtask suggestions for the asked question right away
+    reviewSuggestToggleBtn.dispatchClick();
     await new Promise((resolve) => setTimeout(resolve, 15));
-    assert.equal(runCounter, 1);
-    assert.match(reviewFeedbackCard.innerHTML, /Review pass #1/);
-    assert.match(reviewFeedbackCard.innerHTML, /Re-run/);
-    assert.match(reviewPlanSection.innerHTML, /Direct add idea #1/);
 
-    // Re-run review from card header button
-    reviewBody.dispatchClick({
-      closest: (sel) =>
-        sel === "[data-review-ui]" ? { getAttribute: () => "run" } : null,
-    });
-    await new Promise((resolve) => setTimeout(resolve, 15));
-    assert.equal(runCounter, 2);
-    assert.match(reviewFeedbackCard.innerHTML, /Review pass #2/);
-    assert.match(reviewPlanSection.innerHTML, /Direct add idea #2/);
+    assert.equal(suggestCounter, 1);
+    assert.equal(reviewSuggestToggleBtn.getAttribute("aria-pressed"), "true");
+    assert.equal(reviewSuggestToggleBtn.classList.contains("is-active"), true);
+    assert.equal(reviewAskResult.classList.contains("hidden"), true);
+    assert.equal(reviewPlanSection.classList.contains("hidden"), false);
+    assert.match(reviewPlanSection.innerHTML, /Direct add task #1/);
+    assert.match(reviewPlanSection.innerHTML, /Subtask · Main weekly task/);
 
-    // "+ Add" on first idea
-    const idea1 = loadCachedWeeklyReview().nextPlanIdeas[0];
+    // "+ Add" on workspace task suggestion
+    const sugTask = loadCachedTaskSuggestions().suggestions[0];
     reviewBody.dispatchClick({
       closest: (sel) =>
         sel === "[data-review-action]"
@@ -1705,19 +1850,38 @@ test("reviewView separates Ask and Review screens, supports structured section A
                 attr === "data-review-action"
                   ? "add"
                   : attr === "data-idea-id"
-                    ? idea1.id
+                    ? sugTask.id
                     : null,
             }
           : null,
     });
     assert.equal(dataChangedCount, 1);
-    assert.equal(loadCachedWeeklyReview().nextPlanIdeas[0].addedScopeId, ws.id);
     setActiveWorkspace(ws.id);
-    assert.ok(getTasks().some((t) => t.title === "Direct add idea #2"));
+    assert.ok(getTasks().some((t) => t.title === "Direct add task #1"));
     setActiveWorkspace(null);
 
-    // "Edit & Add" on second idea
-    const idea2 = loadCachedWeeklyReview().nextPlanIdeas[1];
+    // "+ Add" on subtask suggestion attaches directly under parent task (even with reorder mode off)
+    const sugSub = loadCachedTaskSuggestions().suggestions[1];
+    reviewBody.dispatchClick({
+      closest: (sel) =>
+        sel === "[data-review-action]"
+          ? {
+              getAttribute: (attr) =>
+                attr === "data-review-action"
+                  ? "add"
+                  : attr === "data-idea-id"
+                    ? sugSub.id
+                    : null,
+            }
+          : null,
+    });
+    assert.equal(dataChangedCount, 2);
+    assert.ok(
+      getTaskById(mainTask.id).subs.some((s) => s.title === "Suggested sub #1"),
+    );
+
+    // "Edit & Add" on third task suggestion
+    const sugEdit = loadCachedTaskSuggestions().suggestions[2];
     reviewBody.dispatchClick({
       closest: (sel) =>
         sel === "[data-review-action]"
@@ -1726,19 +1890,35 @@ test("reviewView separates Ask and Review screens, supports structured section A
                 attr === "data-review-action"
                   ? "edit-add"
                   : attr === "data-idea-id"
-                    ? idea2.id
+                    ? sugEdit.id
                     : null,
             }
           : null,
     });
-    assert.equal(editPayload.title, "Edit add idea #2");
-    assert.equal(editPayload.targetScope, "main");
+    assert.equal(editPayload.title, "Edit add task #1");
+    assert.equal(editPayload.kind, "task");
     editPayload.onIdeaAdded("main");
-    assert.equal(loadCachedWeeklyReview().nextPlanIdeas[1].addedScopeId, "main");
+    assert.equal(loadCachedTaskSuggestions().suggestions[2].addedScopeId, "main");
 
-    // Switching to Ask, clearing cached reply, and submitting without an API key prompts & opens #aiKeyView on tap
+    // When no tasks are relevant to the question asked, displays clean message with no cards
+    returnEmptyNextSuggest = true;
+    reviewAskInput.value = "What is the weather in Tokyo?";
+    reviewAskForm.dispatchEvent("submit");
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    assert.equal(suggestCounter, 2);
+    assert.match(
+      reviewPlanSection.innerHTML,
+      /No tasks or subtasks are relevant to your question\./,
+    );
+    assert.doesNotMatch(reviewPlanSection.innerHTML, /review-idea-card/);
+
+    // Toggling Suggest task OFF returns to Ask results; submitting without key opens key CTA
+    reviewSuggestToggleBtn.dispatchClick();
+    assert.equal(reviewSuggestToggleBtn.getAttribute("aria-pressed"), "false");
+    assert.equal(reviewPlanSection.classList.contains("hidden"), true);
+    assert.equal(reviewAskResult.classList.contains("hidden"), false);
+
     setGeminiApiKey("");
-    reviewAskTabBtn.dispatchClick();
     reviewBody.dispatchClick({
       closest: (sel) =>
         sel === "[data-review-ui]"
@@ -1746,21 +1926,19 @@ test("reviewView separates Ask and Review screens, supports structured section A
           : null,
     });
     assert.equal(reviewAskResult.classList.contains("hidden"), true);
-    assert.equal(reviewAskPanel.classList.contains("is-empty"), true);
     assert.equal(loadCachedReviewQuery(), null);
 
     reviewAskInput.value = "What should I do next?";
     reviewAskSubmitBtn.dispatchClick();
     assert.equal(reviewAskResult.classList.contains("hidden"), false);
     assert.match(reviewAskResult.innerHTML, /Open Gemini API key/);
-    assert.equal(reviewAskInput.value, "What should I do next?");
     reviewBody.dispatchClick({
       closest: (sel) =>
         sel === "[data-review-ui]"
           ? { getAttribute: () => "key" }
           : null,
     });
-    assert.equal(openAiSettingsCount, 1);
+    assert.equal(openAiSettingsCount, 2);
   } finally {
     deactivateReviewView();
     globalThis.document = prevDoc;

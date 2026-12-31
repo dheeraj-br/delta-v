@@ -22,6 +22,7 @@ import { initDateTimePicker } from "./sheets/pickerSheet.js";
 import {
   closeSubtaskSheet,
   initTaskSheets,
+  openAddSubtaskSheet,
   openAddTaskSheet,
 } from "./sheets/taskSheet.js";
 import { closeTopTray, initViewportKeyboardHandler } from "./sheets/trayManager.js";
@@ -105,7 +106,14 @@ export function startApp() {
   initReviewView({
     onBackHome: () => navigate(""),
     onOpenAiSettings: () => openAiSettingsFrom("#review"),
-    onEditAndAddIdea: ({ title, description, targetScope, onIdeaAdded }) => {
+    onEditAndAddIdea: ({
+      kind,
+      parentTaskId,
+      title,
+      description,
+      targetScope,
+      onIdeaAdded,
+    }) => {
       const useWorkspace =
         Boolean(targetScope) &&
         targetScope !== "main" &&
@@ -113,17 +121,29 @@ export function startApp() {
       if (!useWorkspace) {
         setActiveWorkspace(null);
       }
+      const handleClose = () => {
+        if (getActiveRoute().type === "review") {
+          setActiveWorkspace(null);
+        }
+      };
+      const handleCreated = () => {
+        onIdeaAdded?.(useWorkspace ? targetScope : "main");
+      };
+      if (kind === "subtask" && parentTaskId) {
+        openAddSubtaskSheet(parentTaskId, {
+          title,
+          description,
+          bypassReorderGuard: true,
+          onCreated: handleCreated,
+          onClose: handleClose,
+        });
+        return;
+      }
       openAddTaskSheet({
         title,
         description,
-        onCreated: () => {
-          onIdeaAdded?.(useWorkspace ? targetScope : "main");
-        },
-        onClose: () => {
-          if (getActiveRoute().type === "review") {
-            setActiveWorkspace(null);
-          }
-        },
+        onCreated: handleCreated,
+        onClose: handleClose,
       });
     },
     onDataChanged: renderApp,

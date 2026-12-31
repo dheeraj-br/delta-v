@@ -694,21 +694,52 @@
   }
 }
 
-.ai-data-preview-meta {
-  margin: 0;
-  font-size: var(--text-sm);
-  line-height: 1.45;
-  color: var(--muted);
+.sheet-backdrop.is-fullscreen {
+  padding: 0;
+  align-items: stretch;
+  justify-content: stretch;
+}
+
+.sheet.is-fullscreen {
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: 100dvh;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: none;
+}
+
+.sheet.is-fullscreen .sheet-head {
+  padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
+  margin-bottom: 0;
+  flex-shrink: 0;
+  background: var(--topbar-bg);
+}
+
+.sheet.is-fullscreen .sheet-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
 }
 
 .ai-data-preview-pre {
   margin: 0;
-  padding: 12px;
-  max-height: 55vh;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  padding: 14px;
   overflow: auto;
-  border-radius: 12px;
-  background: var(--surface2);
-  border: 1px solid var(--line-sheet);
+  border: 0;
+  border-radius: 0;
+  background: var(--bg);
   color: var(--text);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
@@ -780,7 +811,9 @@
   .cards-item,
   .cards-item-title,
   .cards-pill-btn,
-  .review-tab-btn,
+  .review-suggest-toggle,
+  .review-suggest-dot,
+  .ai-key-dropdown-chev,
   .review-ask-bar,
   .review-ask-clear-btn,
   .review-ask-submit-btn,

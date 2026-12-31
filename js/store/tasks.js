@@ -520,8 +520,9 @@ export function moveTask(taskId, targetCategoryRef, targetIndex = null) {
 
 /* ── Subtasks CRUD & Hierarchy Conversions ───────────────────────────────── */
 
-/** Create and persist a subtask under a parent task (only when reorder layout is on). */
-export function createSubtask(
+/** Create a subtask inside an explicit scope without depending on `getActiveScope()`. */
+function createSubtaskInTargetScope(
+  scope,
   parentId,
   {
     title,
@@ -536,9 +537,6 @@ export function createSubtask(
     nowMs = Date.now(),
   },
 ) {
-  if (!isReorderMode()) {
-    return { ok: false, error: "Turn on reorder layout to add subtasks" };
-  }
   const cleanTitle = normalizeSingleLine(title, NAME_MAX);
   if (!cleanTitle) return { ok: false, error: "Enter a subtask name" };
   const status = normalizeTaskStatus(rawStatus, rawDone);
@@ -552,12 +550,12 @@ export function createSubtask(
       ? (normalizeOptionalTimestamp(rawDoingAt) ?? createdAt)
       : null;
 
-  return commitTasksMutation((scope) => {
-    const parent = getTaskById(parentId);
+  return commitTasksMutationForScope(scope, (targetScope) => {
+    const parent = targetScope.tasks.find((t) => t.id === parentId);
     if (!parent) return { ok: false, error: "Parent task no longer exists" };
 
-    const parentCat = resolveCategoryInScope(scope, parent.categoryId);
-    const cap = checkCategoryCapacity(scope, parentCat, 1);
+    const parentCat = resolveCategoryInScope(targetScope, parent.categoryId);
+    const cap = checkCategoryCapacity(targetScope, parentCat, 1);
     if (!cap.ok) return cap;
 
     const sub = {
@@ -579,6 +577,26 @@ export function createSubtask(
     parent.subs.push(sub);
     return { ok: true, sub };
   });
+}
+
+/** Create and persist a subtask under a parent task (only when reorder layout is on unless bypassed). */
+export function createSubtask(parentId, params) {
+  if (!params?.bypassReorderGuard && !isReorderMode()) {
+    return { ok: false, error: "Turn on reorder layout to add subtasks" };
+  }
+  return createSubtaskInTargetScope(getActiveScope(), parentId, params);
+}
+
+/** Create and persist a subtask under `parentId` inside `"main"` or an active workspace ID. */
+export function createSubtaskInScope(targetScopeId, parentId, params) {
+  const scope =
+    targetScopeId && targetScopeId !== "main"
+      ? getWorkspacesRef().find((w) => w.id === targetScopeId && !w.archived)
+      : getMainScope();
+  if (!scope) {
+    return { ok: false, error: "Target workspace no longer exists" };
+  }
+  return createSubtaskInTargetScope(scope, parentId, params);
 }
 
 /** Update and persist an existing subtask. */

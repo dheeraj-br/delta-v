@@ -100,7 +100,8 @@ input[type="datetime-local"]:focus-visible,
 .cat-edit-name-input:focus-visible,
 .popout-text-input:focus-visible,
 .countdown-datetime-input:focus-visible,
-.ai-key-input:focus-visible,
+.ai-field-input:focus-visible,
+.ai-rpd-input:focus-visible,
 .title-input:focus-visible {
   outline: 2px solid var(--blue);
   outline-offset: 2px;

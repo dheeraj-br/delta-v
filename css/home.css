@@ -13,6 +13,12 @@
   padding: 12px 14px;
 }
 
+.home-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .app-brand {
   display: inline-block;
   margin: 0;
@@ -80,9 +86,6 @@
 .home-tile[data-menu-id="habits"] {
   --tile-accent: var(--yellow);
 }
-.home-tile[data-menu-id="review"] {
-  --tile-accent: var(--brand-blue);
-}
 .home-tile[data-menu-id="countdowns"] {
   --tile-accent: var(--cyan);
 }
@@ -91,9 +94,6 @@
 }
 .home-tile[data-menu-id="memento"] {
   --tile-accent: var(--brand-purple);
-}
-.home-tile[data-menu-id="ai-key"] {
-  --tile-accent: var(--brand-mint);
 }
 .home-tile[data-menu-id="import"] {
   --tile-accent: var(--teal);
