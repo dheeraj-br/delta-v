@@ -338,13 +338,12 @@ export function getRoutineProgressForDate(
     if (idx !== -1) currentIndex = idx;
   }
 
-  const isCompleteView = sameSessionDay && Boolean(routine?.isCompleteView);
   return {
     total,
     done,
     currentIndex,
     currentStep: steps[currentIndex] || null,
-    isCompleteView,
+    isCompleteView: false,
   };
 }
 
@@ -582,9 +581,7 @@ export function setRoutineSessionState(
       routine.activeStepId = routine.steps[0].id;
     }
 
-    if (isCompleteView !== undefined) {
-      routine.isCompleteView = Boolean(isCompleteView);
-    }
+    routine.isCompleteView = false;
 
     return { ok: true, routine };
   });

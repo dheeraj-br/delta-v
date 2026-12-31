@@ -1,8 +1,8 @@
 /**
  * Routines Library, Focus Step Runner, Queue Drawer & Per-Routine History views:
- * - Library home showing routine cards with next-step hints and progress bars
+ * - Library home showing routine cards with progress bars
  * - Single-step focus runner with segmented progress bar, directional card transitions,
- *   collapsible descriptions, completion screen, and Queue step-jump/reorder tray
+ *   collapsible descriptions, per-step history links, and Queue step-jump/reorder tray
  * - Exact midnight rollover and desktop keyboard navigation
  */
 
@@ -11,7 +11,7 @@ import {
   initRoutineDragManager,
   initRoutineStepDragManager,
 } from "./dragManager.js";
-import { renderRoutineHistoryTrackerHTML } from "./habits.js";
+import { renderRoutineStepHistoryTrackerHTML } from "./habits.js";
 import {
   openAddRoutineSheet,
   openAddRoutineStepSheet,
@@ -41,6 +41,7 @@ import { $, createAsyncLock, esc, toDayStr } from "./utils.js";
 let initialized = false;
 let currentMode = null; // null | "overview" | "runner" | "history"
 let activeRoutineId = null;
+let activeStepHistoryId = null;
 let renderedStepKey = null;
 let isDescriptionExpanded = false;
 let pendingAnimDir = null; // null | "next" | "prev"
@@ -61,23 +62,13 @@ export function buildRoutinesOverviewHTML(routines, todayKey = toDayStr()) {
 
   return routines
     .map((routine) => {
-      const { total, done, currentIndex } = getRoutineProgressForDate(
-        routine,
-        todayKey,
-      );
+      const { total, done } = getRoutineProgressForDate(routine, todayKey);
       const pct = total > 0 ? Math.round((done / total) * 100) : 0;
       const isFinished = total > 0 && done === total;
-      const subtitle =
-        total === 0
-          ? "No steps yet"
-          : isFinished
-            ? "Ready to run again"
-            : `Next: ${routine.steps[currentIndex].title}`;
 
       return `<article class="routine-home-card" data-routine-id="${esc(routine.id)}">
         <button class="routine-home-open" type="button">
           <h2 class="routine-home-title">${esc(routine.title)}</h2>
-          <p class="routine-home-sub">${esc(subtitle)}</p>
           <div class="routine-home-progress">
             <div class="routine-home-track">
               <div class="routine-home-fill${isFinished ? " is-complete" : ""}" style="width: ${pct}%"></div>
@@ -103,15 +94,12 @@ export function buildRoutineQueueHTML(routine, todayKey = toDayStr()) {
     return '<div class="empty">No steps yet. Tap <strong>+</strong> to add your first step.</div>';
   }
 
-  const { currentIndex, isCompleteView } = getRoutineProgressForDate(
-    routine,
-    todayKey,
-  );
+  const { currentIndex } = getRoutineProgressForDate(routine, todayKey);
 
   return steps
     .map((step, idx) => {
       const isDone = isRoutineStepDoneOnDate(step, todayKey);
-      const isActive = !isCompleteView && idx === currentIndex;
+      const isActive = idx === currentIndex;
 
       let statusBadge =
         '<span class="routine-queue-status is-pending">Up Next</span>';
@@ -206,7 +194,7 @@ function renderRunner() {
   }
 
   const todayKey = toDayStr();
-  const { total, done, currentIndex, currentStep, isCompleteView } =
+  const { total, done, currentIndex, currentStep } =
     getRoutineProgressForDate(routine, todayKey);
 
   const progressLabel = $("routineProgressLabel");
@@ -217,11 +205,7 @@ function renderRunner() {
 
   if (progressLabel) {
     progressLabel.textContent =
-      total === 0
-        ? "0 steps"
-        : isCompleteView
-          ? "Complete"
-          : `Step ${currentIndex + 1} of ${total}`;
+      total === 0 ? "0 steps" : `Step ${currentIndex + 1} of ${total}`;
   }
   if (doneCounterBtn) {
     doneCounterBtn.textContent = `${done}/${total} Done`;
@@ -236,7 +220,7 @@ function renderRunner() {
       segmentedBar.innerHTML = routine.steps
         .map((step, idx) => {
           const stepDone = isRoutineStepDoneOnDate(step, todayKey);
-          const isActive = !isCompleteView && idx === currentIndex;
+          const isActive = idx === currentIndex;
           const cls = stepDone
             ? "is-done"
             : isActive
@@ -267,31 +251,6 @@ function renderRunner() {
         <p class="routine-empty-title">No steps yet</p>
         <p class="routine-empty-sub">Tap <strong>+</strong> to add your first step to this routine.</p>
         <button class="btn primary routine-empty-btn" type="button" id="routineEmptyAddStepBtn">Add Step</button>
-      </div>`;
-    }
-    if (isTrayOpen("routineQueueSheet")) renderQueueSheet(routine);
-    return;
-  }
-
-  if (isCompleteView) {
-    renderedStepKey = null;
-    isDescriptionExpanded = false;
-    bottomBar?.classList.add("hidden");
-    const stepNoun = total === 1 ? "step" : "steps";
-    if (stageEl) {
-      stageEl.innerHTML = `<div class="routine-complete-card${animClass}">
-        <div class="routine-complete-icon" aria-hidden="true">
-          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="20 6 9 17 4 12" />
-          </svg>
-        </div>
-        <span class="routine-complete-pill">Chain Complete</span>
-        <h2 class="routine-complete-title">Session Complete!</h2>
-        <p class="routine-complete-sub">You finished all ${total} ${stepNoun} in your routine without losing focus.</p>
-        <div class="routine-complete-actions">
-          <button class="routine-complete-primary-btn" type="button" data-routine-complete-action="review">Review Steps</button>
-          <button class="btn routine-complete-secondary-btn" type="button" data-routine-complete-action="restart">Back to Step 1</button>
-        </div>
       </div>`;
     }
     if (isTrayOpen("routineQueueSheet")) renderQueueSheet(routine);
@@ -329,6 +288,15 @@ function renderRunner() {
         <span class="routine-step-badge">Step ${currentIndex + 1}</span>
         <div class="routine-step-card-meta">
           ${doneIndicatorHTML}
+          <button class="routine-step-edit-btn routine-step-history-btn" type="button" data-routine-step-history="${esc(step.id)}" title="Step history" aria-label="View step history">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="18" height="18" x="3" y="4" rx="2" ry="2" />
+              <line x1="16" x2="16" y1="2" y2="6" />
+              <line x1="8" x2="8" y1="2" y2="6" />
+              <line x1="3" x2="21" y1="10" y2="10" />
+            </svg>
+            History
+          </button>
           <button class="routine-step-edit-btn" type="button" data-routine-edit-step="${esc(step.id)}" title="Edit this step">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
@@ -354,29 +322,59 @@ function renderRunner() {
   if (prevBtn) prevBtn.disabled = currentIndex === 0;
   if (doneBtn) doneBtn.classList.toggle("is-done", isDone);
   if (doneLabel) doneLabel.textContent = isDone ? "Undo" : "Done";
-  if (nextLabel) {
-    nextLabel.textContent = currentIndex === total - 1 ? "Finish" : "Next";
-  }
+  if (nextLabel) nextLabel.textContent = "Next";
   if (nextBtn) {
-    nextBtn.setAttribute(
-      "aria-label",
-      currentIndex === total - 1 ? "Finish routine" : "Next step",
-    );
+    nextBtn.disabled = currentIndex >= total - 1;
+    nextBtn.setAttribute("aria-label", "Next step");
   }
 
   if (isTrayOpen("routineQueueSheet")) renderQueueSheet(routine);
 }
 
-/** Render the dedicated per-routine read-only Monthly & Weekly history view. */
+/** Build the stacked Monthly & Weekly calendars HTML for all steps of a routine. */
+export function buildRoutineAllStepsHistoryHTML(routine, anchor = new Date()) {
+  const steps = Array.isArray(routine?.steps) ? routine.steps : [];
+  if (steps.length === 0) {
+    return '<div class="empty">No steps yet. Add steps to view per-step calendars.</div>';
+  }
+  return `<div class="routine-history-steps">
+    ${steps
+      .map(
+        (step, idx) => `<section class="routine-history-step-section" data-step-id="${esc(step.id)}">
+          <h2 class="routine-history-step-title">${idx + 1}. ${esc(step.title)}</h2>
+          ${renderRoutineStepHistoryTrackerHTML(step, anchor)}
+        </section>`,
+      )
+      .join("")}
+  </div>`;
+}
+
+/** Render the dedicated per-routine or per-step read-only Monthly & Weekly history view. */
 function renderRoutineHistory(anchor = new Date()) {
   const routine = activeRoutineId ? getRoutineById(activeRoutineId) : null;
   if (!routine) {
     callbacks.onNavigate("#routines");
     return;
   }
+  const headingEl = $("routineHistoryHeading");
   const container = $("routineHistoryContainer");
+
+  if (activeStepHistoryId) {
+    const step = (routine.steps || []).find((s) => s.id === activeStepHistoryId);
+    if (!step) {
+      callbacks.onNavigate(`#routine=${encodeURIComponent(routine.id)}`);
+      return;
+    }
+    if (headingEl) headingEl.textContent = step.title;
+    if (container) {
+      container.innerHTML = renderRoutineStepHistoryTrackerHTML(step, anchor);
+    }
+    return;
+  }
+
+  if (headingEl) headingEl.textContent = routine.title;
   if (container) {
-    container.innerHTML = renderRoutineHistoryTrackerHTML(routine, anchor);
+    container.innerHTML = buildRoutineAllStepsHistoryHTML(routine, anchor);
   }
 }
 
@@ -411,29 +409,18 @@ function stepRunner(delta) {
   const steps = routine.steps || [];
   if (steps.length === 0) return;
 
-  const { currentIndex, isCompleteView } = getRoutineProgressForDate(
-    routine,
-    toDayStr(),
-  );
-  if (isCompleteView) return;
+  const { currentIndex } = getRoutineProgressForDate(routine, toDayStr());
 
   const nextIdx = currentIndex + delta;
-  if (nextIdx < 0) return;
+  if (nextIdx < 0 || nextIdx >= steps.length) return;
 
   isDescriptionExpanded = false;
   pendingAnimDir = delta < 0 ? "prev" : "next";
 
-  if (nextIdx >= steps.length) {
-    setRoutineSessionState(routine.id, {
-      activeStepId: steps[currentIndex].id,
-      isCompleteView: true,
-    });
-  } else {
-    setRoutineSessionState(routine.id, {
-      activeStepId: steps[nextIdx].id,
-      isCompleteView: false,
-    });
-  }
+  setRoutineSessionState(routine.id, {
+    activeStepId: steps[nextIdx].id,
+    isCompleteView: false,
+  });
 
   renderRunner();
   resetRunnerScroll();
@@ -465,11 +452,8 @@ function toggleCurrentStepDone() {
   const routine = activeRoutineId ? getRoutineById(activeRoutineId) : null;
   if (!routine || routine.steps.length === 0) return;
 
-  const { currentStep, isCompleteView } = getRoutineProgressForDate(
-    routine,
-    toDayStr(),
-  );
-  if (isCompleteView || !currentStep) return;
+  const { currentStep } = getRoutineProgressForDate(routine, toDayStr());
+  if (!currentStep) return;
 
   const res = toggleRoutineStepDone(routine.id, currentStep.id);
   if (!res.ok) {
@@ -722,6 +706,17 @@ export function initRoutinesView({
       return;
     }
 
+    const historyBtn = e.target.closest("[data-routine-step-history]");
+    if (historyBtn) {
+      const stepId = historyBtn.dataset.routineStepHistory;
+      if (activeRoutineId && stepId) {
+        callbacks.onNavigate(
+          `#routine-step-history=${encodeURIComponent(activeRoutineId)}/${encodeURIComponent(stepId)}`,
+        );
+      }
+      return;
+    }
+
     const editBtn = e.target.closest("[data-routine-edit-step]");
     if (editBtn) {
       const stepId = editBtn.dataset.routineEditStep;
@@ -739,27 +734,6 @@ export function initRoutinesView({
         ? getRoutineProgressForDate(routine, toDayStr()).currentStep
         : null;
       if (stageEl && step) syncRoutineDescToggle(stageEl, step.description);
-      return;
-    }
-
-    const completeBtn = e.target.closest("[data-routine-complete-action]");
-    if (completeBtn) {
-      const action = completeBtn.dataset.routineCompleteAction;
-      if (action === "review") {
-        openQueueDrawer(completeBtn);
-      } else if (action === "restart") {
-        const routine = activeRoutineId ? getRoutineById(activeRoutineId) : null;
-        if (routine && routine.steps.length > 0) {
-          isDescriptionExpanded = false;
-          pendingAnimDir = "prev";
-          setRoutineSessionState(routine.id, {
-            activeStepId: routine.steps[0].id,
-            isCompleteView: false,
-          });
-          renderRunner();
-          resetRunnerScroll();
-        }
-      }
     }
   });
 
@@ -776,11 +750,7 @@ export function initRoutinesView({
       const routine = activeRoutineId ? getRoutineById(activeRoutineId) : null;
       if (!routine || routine.steps.length === 0) return;
 
-      const { currentIndex, isCompleteView } = getRoutineProgressForDate(
-        routine,
-        toDayStr(),
-      );
-      if (isCompleteView) return;
+      const { currentIndex } = getRoutineProgressForDate(routine, toDayStr());
 
       if (e.key === "ArrowLeft") {
         e.preventDefault();
@@ -831,11 +801,8 @@ export function initRoutinesView({
       const routine = getRoutineById(activeRoutineId);
       const stageEl = $("routineRunnerStage");
       if (!routine || !stageEl) return;
-      const { currentStep, isCompleteView } = getRoutineProgressForDate(
-        routine,
-        toDayStr(),
-      );
-      if (!isCompleteView && currentStep) {
+      const { currentStep } = getRoutineProgressForDate(routine, toDayStr());
+      if (currentStep) {
         syncRoutineDescToggle(stageEl, currentStep.description);
       }
     });
@@ -848,6 +815,7 @@ export function initRoutinesView({
 export function activateRoutinesOverviewView() {
   currentMode = "overview";
   activeRoutineId = null;
+  activeStepHistoryId = null;
   isDescriptionExpanded = false;
   pendingAnimDir = null;
   syncRoutinesSubPanels();
@@ -861,6 +829,7 @@ export function activateRoutineRunnerView(routineId) {
   const switchedRoutine = activeRoutineId !== routineId;
   currentMode = "runner";
   activeRoutineId = routineId;
+  activeStepHistoryId = null;
   isDescriptionExpanded = false;
   pendingAnimDir = switchedRoutine ? "next" : null;
   syncRoutinesSubPanels();
@@ -870,11 +839,16 @@ export function activateRoutineRunnerView(routineId) {
   return true;
 }
 
-/** Activate the dedicated per-routine read-only History view (`#routine-history=<routineId>`). */
-export function activateRoutineHistoryView(routineId) {
-  if (!getRoutineById(routineId)) return false;
+/** Activate the dedicated per-routine or per-step read-only History view (`#routine-history=` / `#routine-step-history=`). */
+export function activateRoutineHistoryView(routineId, stepId = null) {
+  const routine = getRoutineById(routineId);
+  if (!routine) return false;
+  if (stepId != null && !(routine.steps || []).some((s) => s.id === stepId)) {
+    return false;
+  }
   currentMode = "history";
   activeRoutineId = routineId;
+  activeStepHistoryId = stepId || null;
   renderRoutineHistory(new Date());
   scheduleMidnightTimer();
   return true;
@@ -884,6 +858,7 @@ export function activateRoutineHistoryView(routineId) {
 export function deactivateRoutinesView() {
   currentMode = null;
   activeRoutineId = null;
+  activeStepHistoryId = null;
   renderedStepKey = null;
   isDescriptionExpanded = false;
   pendingAnimDir = null;

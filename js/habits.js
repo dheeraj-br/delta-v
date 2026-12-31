@@ -403,6 +403,34 @@ export function renderHabitTrackerHTML(habit, anchor = new Date()) {
   });
 }
 
+/** Build non-editable Monthly/Weekly tracker HTML for an individual routine step. */
+export function renderRoutineStepHistoryTrackerHTML(step, anchor = new Date()) {
+  const todayKey = isoDate(anchor);
+  const derivedDone = {};
+  if (step?.done && typeof step.done === "object") {
+    for (const [k, v] of Object.entries(step.done)) {
+      if (v === true && /^\d{4}-\d{2}-\d{2}$/.test(k) && k <= todayKey) {
+        derivedDone[k] = true;
+      }
+    }
+  }
+
+  return buildTrackerCardHTML(
+    {
+      id: step?.id || "",
+      color: HABIT_DEFAULT_COLOR,
+      done: derivedDone,
+    },
+    anchor,
+    {
+      interactive: false,
+      minDate: step?.createdDate || "",
+      twoStateOnly: true,
+      showAllStatusPills: false,
+    },
+  );
+}
+
 /** Build non-editable Monthly/Weekly tracker HTML for a routine's history view. */
 export function renderRoutineHistoryTrackerHTML(routine, anchor = new Date()) {
   const todayKey = isoDate(anchor);

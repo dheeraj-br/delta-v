@@ -412,6 +412,34 @@ export function syncRoute() {
     return;
   }
 
+  if (hash.startsWith("#routine-step-history=")) {
+    setActiveWorkspace(null);
+    const parts = hash.slice(22).split("/");
+    if (parts.length === 2) {
+      const routineId = safeDecodeURIComponent(parts[0]);
+      const stepId = safeDecodeURIComponent(parts[1]);
+      if (routineId && stepId && activateRoutineHistoryView(routineId, stepId)) {
+        enterMainRoute(
+          { type: "routine-step-history", routineId, stepId },
+          "routineHistoryView",
+        );
+        return;
+      }
+      if (routineId && activateRoutineRunnerView(routineId)) {
+        history.replaceState(
+          null,
+          "",
+          `#routine=${encodeURIComponent(routineId)}`,
+        );
+        enterMainRoute({ type: "routine", routineId }, "routinesView");
+        return;
+      }
+    }
+    history.replaceState(null, "", "#routines");
+    openRoutinesOverviewView();
+    return;
+  }
+
   if (hash.startsWith("#routine-history=")) {
     setActiveWorkspace(null);
     const routineId = safeDecodeURIComponent(hash.slice(17));

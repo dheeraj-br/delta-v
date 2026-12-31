@@ -132,10 +132,13 @@ test("home Habit chains and Routines widgets render non-editable weekly chains a
   assert.match(routinesHtml, /data-widget-id="routines" data-has-many="true"/);
   assert.match(routinesHtml, /Morning &lt;Flow&gt;/);
   assert.match(routinesHtml, />1\/2</);
-  assert.match(routinesHtml, /Next: Hydrate/);
+  assert.match(routinesHtml, /home-routine-track/);
   assert.match(routinesHtml, /style="width:50%"/);
   assert.match(routinesHtml, />Night</);
-  assert.match(routinesHtml, /No steps yet/);
+  assert.match(routinesHtml, />0\/0</);
+  assert.doesNotMatch(routinesHtml, /home-routine-sub/);
+  assert.doesNotMatch(routinesHtml, /Next: Hydrate/);
+  assert.doesNotMatch(routinesHtml, /No steps yet/);
   assert.ok(r2.id);
 });
 
@@ -161,6 +164,7 @@ test("home Countdowns, Todo list stats, and Memento mori widgets render expected
 
   const moriHtml = buildHomeMementoWidgetHTML(now);
   assert.match(moriHtml, /data-widget-id="memento" data-has-many="true"/);
+  assert.match(moriHtml, /class="home-mori-sep"/);
   for (const scale of ["day", "week", "month", "year"]) {
     assert.match(moriHtml, new RegExp(`data-slide-key="${scale}"`));
   }

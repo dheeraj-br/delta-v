@@ -247,24 +247,15 @@ export function buildHomeHabitsWidgetHTML(
   return buildHorizontalPagerHTML("habits", slides, "No habit chains yet");
 }
 
-/** Build HTML for the Routines vertical-scroll widget (non-editable today's progress). */
+/** Build HTML for the Routines horizontal-scroll widget (title + thin colored progress bar). */
 export function buildHomeRoutinesWidgetHTML(
   routines = getRoutines(),
   todayKey = toDayStr(Date.now()),
 ) {
   const slides = (routines || []).map((routine) => {
-    const { total, done, currentIndex } = getRoutineProgressForDate(
-      routine,
-      todayKey,
-    );
+    const { total, done } = getRoutineProgressForDate(routine, todayKey);
     const pct = total > 0 ? Math.round((done / total) * 100) : 0;
     const isFinished = total > 0 && done === total;
-    const subtitle =
-      total === 0
-        ? "No steps yet"
-        : isFinished
-          ? "Ready to run again"
-          : `Next: ${routine.steps[currentIndex].title}`;
 
     return {
       key: routine.id,
@@ -273,7 +264,6 @@ export function buildHomeRoutinesWidgetHTML(
           <h3 class="home-routine-title" title="${esc(routine.title)}">${esc(routine.title)}</h3>
           <span class="home-routine-count">${done}/${total}</span>
         </div>
-        <p class="home-routine-sub" title="${esc(subtitle)}">${esc(subtitle)}</p>
         <div class="routine-home-track home-routine-track" aria-hidden="true">
           <div class="routine-home-fill${isFinished ? " is-complete" : ""}" style="width:${pct}%"></div>
         </div>
@@ -352,6 +342,7 @@ function buildHomeMementoSlideInnerHTML(scale, now, config, yearSnap) {
   return `<div class="home-mori-slide" data-memento-scale="${esc(scale.id)}">
     <div class="home-mori-top">
       <span class="home-mori-title">${esc(state.title)}</span>
+      <span class="home-mori-sep" aria-hidden="true">·</span>
       <span class="home-mori-period">${esc(state.periodText)}</span>
     </div>
     <div class="home-mori-main">
