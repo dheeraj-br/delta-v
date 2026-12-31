@@ -87,7 +87,6 @@ const STATIC_HOME_ROUTES = [
   ["menuHabitChainsBtn", "#habits"],
   ["menuCountdownsBtn", "#countdowns"],
   ["menuMementoBtn", "#memento-mori"],
-  ["menuArchivedCategoriesBtn", "#archived-categories"],
 ];
 
 const runBackupImport = createAsyncLock();
@@ -123,6 +122,10 @@ export function bindMenus() {
 
   $("listAddBtn").addEventListener("click", () => {
     openAddTaskSheet();
+  });
+
+  $("listArchivedBtn")?.addEventListener("click", () => {
+    navigate("#archived-categories");
   });
 
   $("listReorderBtn").addEventListener("click", () => {
@@ -660,10 +663,14 @@ export function bindTaskListEvents() {
 export function bindArchivedCategoryEvents() {
   const listEl = $("archivedCategoriesList");
 
-  $("archivedCategoriesBackBtn")?.addEventListener("click", () => navigate(""));
+  $("archivedCategoriesBackBtn")?.addEventListener("click", () =>
+    navigate("#todo"),
+  );
 
   $("archivedCategoriesManageBtn")?.addEventListener("click", () => {
     openCategoryManager({
+      allowCreate: false,
+      allowArchive: true,
       onChanged: () => renderApp(),
     });
   });

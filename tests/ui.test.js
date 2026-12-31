@@ -5,6 +5,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   buildDetailCommentsHTML,
+  buildTimeCompareHTML,
   renderDetailNavButtons,
   renderDetailStatus,
   renderDetailTime,
@@ -26,6 +27,15 @@ import {
   openCategoryManager,
   renderCategoryChips,
 } from "../js/sheets/categorySheet.js";
+import {
+  initModalSheets,
+  openTextPopoutSheet,
+} from "../js/sheets/modalSheets.js";
+import {
+  initTaskSheets,
+  openAddSubtaskSheet,
+  openAddTaskSheet,
+} from "../js/sheets/taskSheet.js";
 import {
   closeAllTrays,
   closeTray,
@@ -128,6 +138,7 @@ test("index.html puts Add/Reorder/Workspace actions in header, flattens utilitie
   for (const id of [
     "listBackBtn",
     "listAddBtn",
+    "listArchivedBtn",
     "listReorderBtn",
     "wsRenameBtn",
     "wsArchiveBtn",
@@ -138,6 +149,11 @@ test("index.html puts Add/Reorder/Workspace actions in header, flattens utilitie
   assert.doesNotMatch(listHeaderHtml, /To-do list/);
   assert.match(listHeaderHtml, /id="listReorderBtn"[\s\S]*?aria-pressed="false"/);
   assert.match(listHeaderHtml, /id="wsArchiveBtn"[\s\S]*?<svg\b[\s\S]*?<\/svg>/);
+  assert.ok(
+    listHeaderHtml.indexOf('id="listAddBtn"') <
+      listHeaderHtml.indexOf('id="listArchivedBtn"'),
+    "Expected #listArchivedBtn next to #listAddBtn in list header",
+  );
 
   // Old menu button/sheet, list header title/brand, utilities/add submenu sheets, and intermediate workspace detail view removed
   for (const removedId of [
@@ -220,11 +236,12 @@ test("index.html puts Add/Reorder/Workspace actions in header, flattens utilitie
     ["menuStatsBtn", "Todo list stats"],
     ["menuMementoBtn", "Memento mori"],
     ["menuAiKeyBtn", "Gemini API key"],
-    ["menuArchivedCategoriesBtn", "Archived categories"],
     ["menuImportBtn", "Import backup"],
     ["menuExportBtn", "Export app data"],
     ["menuStorageBtn", "App data"],
   ];
+  assert.equal(homeHtml.includes('id="menuArchivedCategoriesBtn"'), false);
+  assert.equal(homeHtml.includes('data-menu-id="archived-categories"'), false);
 
   let prevIdx = -1;
   for (const [id, label] of expectedTiles) {
@@ -1171,7 +1188,15 @@ test("archived categories and archived workspaces render separately and hide arc
   );
   assert.match(
     bindingsSource,
-    /\$\("archivedCategoriesManageBtn"\)\?\.addEventListener\("click"[\s\S]*?openCategoryManager\(\{\s*onChanged:\s*\(\)\s*=>\s*renderApp\(\),?\s*\}\)/,
+    /\$\("listArchivedBtn"\)\?\.addEventListener\("click"[\s\S]*?navigate\("#archived-categories"\)/,
+  );
+  assert.match(
+    bindingsSource,
+    /\$\("archivedCategoriesBackBtn"\)\?\.addEventListener\("click"[\s\S]*?navigate\("#todo"\)/,
+  );
+  assert.match(
+    bindingsSource,
+    /\$\("archivedCategoriesManageBtn"\)\?\.addEventListener\("click"[\s\S]*?openCategoryManager\(\{\s*allowCreate:\s*false,\s*allowArchive:\s*true,\s*onChanged:\s*\(\)\s*=>\s*renderApp\(\),?\s*\}\)/,
   );
 });
 
@@ -1381,5 +1406,265 @@ test("home tile launcher provides rearrange toggle and gates 2D tile reordering"
     globalThis.window = prevWin;
     globalThis.CSS = prevCSS;
     globalThis.Element = prevElement;
+  }
+});
+
+test("buildTimeCompareHTML, centered #timeCompareSheet, priority styling, category sheet modes, and comment Suggest menu work as specified", async () => {
+  const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
+  const css = readAllCss();
+
+  // 1. Centered Planned vs Actual modal markup & CSS + buildTimeCompareHTML behavior
+  assert.ok(html.includes('id="timeCompareSheet"'));
+  assert.match(html, /class="sheet-backdrop is-centered hidden" id="timeCompareSheet"/);
+  assert.match(css, /\.sheet-backdrop\.is-centered\s*\{[\s\S]*?align-items:\s*center/);
+  assert.match(css, /\.sheet\.is-centered\s*\{[\s\S]*?border-radius:\s*20px/);
+
+  globalThis.localStorage = createMemoryStorage();
+  setActiveWorkspace(null);
+  loadState();
+
+  const tStart = parseLocalInput("2026-12-24T10:15");
+  const tEnd = parseLocalInput("2026-12-24T11:00");
+
+  // Undated task cycled through doing -> done shows "not planned" for Planned and recorded times for Actual.
+  const undated = createTask({ title: "Undated compare" }).task;
+  cycleTaskStatus(undated.id, tStart);
+  cycleTaskStatus(undated.id, tEnd);
+  const undatedCompare = buildTimeCompareHTML(getTaskById(undated.id));
+  assert.equal((undatedCompare.match(/not planned/g) || []).length, 2);
+  assert.ok(undatedCompare.includes(dateLabel("2026-12-24T10:15")));
+  assert.ok(undatedCompare.includes(dateLabel("2026-12-24T11:00")));
+  assert.match(undatedCompare, /45 mins/);
+
+  // Explicitly planned task shows both Planned and Actual timestamps separately.
+  const planned = createTask({
+    title: "Planned compare",
+    startDue: "2026-12-24T09:00",
+    endDue: "2026-12-24T10:00",
+  }).task;
+  setTaskStatus(planned.id, "doing", tStart);
+  const plannedCompare = buildTimeCompareHTML(getTaskById(planned.id));
+  assert.ok(plannedCompare.includes(dateLabel("2026-12-24T09:00")));
+  assert.ok(plannedCompare.includes(dateLabel("2026-12-24T10:00")));
+  assert.ok(plannedCompare.includes(dateLabel("2026-12-24T10:15")));
+  assert.match(plannedCompare, /Not recorded/);
+  assert.match(plannedCompare, /1 hr/);
+
+  // 2. Priority dropdown in #itemFormSheet & red/yellow name styling in renderer & CSS
+  assert.ok(html.includes('id="itemFormPriorityBtn"'));
+  assert.ok(html.includes('id="itemFormPriorityMenu"'));
+  assert.match(css, /\.task\[data-priority="high"\][\s\S]*?color:\s*var\(--red\)/);
+  assert.match(css, /\.task\[data-priority="medium"\][\s\S]*?color:\s*var\(--status-doing\)/);
+
+  const highTask = createTask({ title: "High Prio", priority: "high" }).task;
+  setReorderMode(true);
+  createSubtask(highTask.id, { title: "Med Sub", priority: "medium" });
+  setReorderMode(false);
+  const listEl = { innerHTML: "", classList: { toggle: () => {} } };
+  renderTaskList(listEl);
+  assert.match(listEl.innerHTML, /data-priority="high"/);
+  assert.match(listEl.innerHTML, /data-priority="medium"/);
+
+  // 3. Category Manager modes (create-only without archive vs archive-mode without create) + Suggest dropdown in #textPopoutSheet
+  const prevDoc = globalThis.document;
+  const prevHTMLElement = globalThis.HTMLElement;
+  class FakeHTMLElement {}
+  globalThis.HTMLElement = FakeHTMLElement;
+
+  const makeBox = (extra = {}) => {
+    const box = Object.assign(
+      new FakeHTMLElement(),
+      makeFakeElement({
+        style: {},
+        value: "",
+        textContent: "",
+        innerHTML: "",
+        disabled: false,
+        rows: 4,
+        maxLength: 1000,
+        dataset: {},
+        setSelectionRange: () => {},
+        ...extra,
+      }),
+    );
+    box.listeners = new Map();
+    box.addEventListener = (ev, fn) => box.listeners.set(ev, fn);
+    box.click = () => box.listeners.get("click")?.({ target: box, stopPropagation: () => {} });
+    return box;
+  };
+
+  const appEl = makeBox();
+  const catCreateCard = makeBox();
+  const catSheet = makeBox({ querySelector: () => makeBox({ contains: () => true }) });
+  catSheet.classList.add("hidden");
+  const itemFormSheet = makeBox({ querySelector: () => makeBox({ contains: () => true }) });
+  itemFormSheet.classList.add("hidden");
+  const textPopoutSheet = makeBox({ querySelector: () => makeBox({ contains: () => true }) });
+  textPopoutSheet.classList.add("hidden");
+  const confirmSheet = makeBox({ querySelector: () => makeBox({ contains: () => true }) });
+  confirmSheet.classList.add("hidden");
+
+  const priorityBtn = makeBox();
+  const priorityMenu = makeBox();
+  const priorityFlag = makeBox();
+  const priorityText = makeBox();
+  const suggestWrap = makeBox();
+  suggestWrap.classList.add("hidden");
+  const suggestBtn = makeBox();
+  const suggestMenu = makeBox();
+  suggestMenu.classList.add("hidden");
+  const popoutInput = makeBox();
+  const popoutCount = makeBox();
+
+  const byId = new Map([
+    ["catSheet", catSheet],
+    ["catCreateCard", catCreateCard],
+    ["catCloseBtn", makeBox()],
+    ["newCatColorBtn", makeBox()],
+    ["newCatPalette", makeBox()],
+    ["catNameInput", makeBox()],
+    ["catLimitInput", makeBox()],
+    ["catAddBtn", makeBox()],
+    ["catList", makeBox({ querySelector: () => null })],
+    ["itemFormSheet", itemFormSheet],
+    ["closeItemFormSheet", makeBox()],
+    ["itemFormSheetTitle", makeBox()],
+    ["itemFormDescribeBtn", makeBox()],
+    ["saveItemFormBtn", makeBox()],
+    ["itemFormTitleLabel", makeBox()],
+    ["itemFormTitleBtn", makeBox()],
+    ["itemFormTitlePreview", makeBox()],
+    ["itemFormTitleCount", makeBox()],
+    ["itemFormStartBtn", makeBox()],
+    ["itemFormStartText", makeBox()],
+    ["itemFormEndBtn", makeBox()],
+    ["itemFormEndText", makeBox()],
+    ["itemFormPriorityBtn", priorityBtn],
+    ["itemFormPriorityFlag", priorityFlag],
+    ["itemFormPriorityText", priorityText],
+    ["itemFormPriorityMenu", priorityMenu],
+    ["itemFormCategoryRow", makeBox()],
+    ["itemFormCategoryChips", makeBox({ dataset: {} })],
+    ["itemFormDescBtn", makeBox()],
+    ["itemFormDescPreview", makeBox()],
+    ["itemFormDescCount", makeBox()],
+    ["textPopoutSheet", textPopoutSheet],
+    ["textPopoutCancelBtn", makeBox()],
+    ["textPopoutDoneBtn", makeBox()],
+    ["textPopoutTitle", makeBox()],
+    ["textPopoutLabel", makeBox()],
+    ["textPopoutInput", popoutInput],
+    ["textPopoutCount", popoutCount],
+    ["textPopoutSuggestWrap", suggestWrap],
+    ["textPopoutSuggestBtn", suggestBtn],
+    ["textPopoutSuggestMenu", suggestMenu],
+    ["confirmSheet", confirmSheet],
+    ["confirmOkBtn", makeBox()],
+    ["confirmCancelBtn", makeBox()],
+    ["confirmMsg", makeBox()],
+  ]);
+
+  globalThis.document = {
+    activeElement: null,
+    getElementById: (id) => byId.get(id) || null,
+    querySelector: (sel) => (sel === ".app" ? appEl : null),
+    addEventListener: () => {},
+  };
+
+  try {
+    addCategory("Focus", "#58b9dc");
+    initModalSheets();
+    initCategoryManager();
+    initTaskSheets(() => {});
+
+    // Category manager from task form hides archive buttons while keeping create card visible
+    openCategoryManager({ allowArchive: false, allowCreate: true });
+    assert.equal(catCreateCard.classList.contains("hidden"), false);
+    assert.doesNotMatch(byId.get("catList").innerHTML, /data-cat-archive/);
+    closeAllTrays();
+
+    // Category manager from archived view hides create card while keeping archive, edit, delete
+    openCategoryManager({ allowArchive: true, allowCreate: false });
+    assert.equal(catCreateCard.classList.contains("hidden"), true);
+    assert.match(byId.get("catList").innerHTML, /data-cat-archive=/);
+    assert.match(byId.get("catList").innerHTML, /data-cat-edit=/);
+    assert.match(byId.get("catList").innerHTML, /data-cat-del=/);
+    closeAllTrays();
+
+    // Task sheet Priority dropdown displays 3 options with flag icons and saves chosen priority
+    openAddTaskSheet();
+    assert.equal(priorityText.textContent, "None");
+    assert.match(priorityMenu.innerHTML, /High priority/);
+    assert.match(priorityMenu.innerHTML, /Medium priority/);
+    assert.match(priorityMenu.innerHTML, /None/);
+    priorityBtn.click();
+    assert.equal(priorityMenu.classList.contains("hidden"), false);
+    priorityMenu.listeners.get("click")({
+      target: { closest: () => ({ dataset: { priority: "high" } }) },
+    });
+    assert.equal(priorityText.textContent, "High priority");
+    assert.equal(priorityMenu.classList.contains("hidden"), true);
+
+    // Subtask sheet also supports priority selection and persists via Save
+    setReorderMode(true);
+    closeAllTrays();
+    openAddSubtaskSheet(highTask.id);
+    assert.equal(priorityText.textContent, "None");
+    priorityBtn.click();
+    priorityMenu.listeners.get("click")({
+      target: { closest: () => ({ dataset: { priority: "medium" } }) },
+    });
+    assert.equal(priorityText.textContent, "Medium priority");
+    byId.get("itemFormTitleBtn").click();
+    popoutInput.value = "Created Priority Sub";
+    byId.get("textPopoutDoneBtn").click();
+    byId.get("saveItemFormBtn").click();
+    const createdSub = getTaskById(highTask.id).subs.find(
+      (s) => s.title === "Created Priority Sub",
+    );
+    assert.equal(createdSub?.priority, "medium");
+    setReorderMode(false);
+    closeAllTrays();
+
+    // Comment Suggest button: disabled for todo/doing, enabled with status-specific options for wont-do & done, edits input without auto-posting
+    let appliedValue = null;
+    openTextPopoutSheet({
+      title: "Comment",
+      suggestions: { enabled: false, items: [] },
+      onApply: (v) => {
+        appliedValue = v;
+      },
+    });
+    assert.equal(suggestWrap.classList.contains("hidden"), false);
+    assert.equal(suggestBtn.disabled, true);
+    closeAllTrays();
+
+    openTextPopoutSheet({
+      title: "Comment",
+      suggestions: { enabled: true, items: ["not needed", "failed"] },
+      onApply: (v) => {
+        appliedValue = v;
+      },
+    });
+    assert.equal(suggestBtn.disabled, false);
+    suggestBtn.click();
+    assert.equal(suggestMenu.classList.contains("hidden"), false);
+    assert.match(suggestMenu.innerHTML, /not needed/);
+    assert.match(suggestMenu.innerHTML, /failed/);
+    suggestMenu.listeners.get("click")({
+      target: { closest: () => ({ dataset: { suggestValue: "not needed" } }) },
+    });
+    assert.equal(popoutInput.value, "not needed");
+    assert.equal(appliedValue, null);
+    assert.equal(suggestMenu.classList.contains("hidden"), true);
+    closeAllTrays();
+
+    // Non-comment popouts hide Suggest completely
+    openTextPopoutSheet({ title: "Task name", onApply: () => {} });
+    assert.equal(suggestWrap.classList.contains("hidden"), true);
+  } finally {
+    closeAllTrays();
+    globalThis.document = prevDoc;
+    globalThis.HTMLElement = prevHTMLElement;
   }
 });

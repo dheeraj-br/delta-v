@@ -196,19 +196,23 @@ export function renderCategoryChips(container, selected, onSelect, onManageOpen)
 
 /** Render the category list, color pickers, and inline editor inside `#catSheet`. */
 function renderCatSheet() {
+  const allowCreate = catCtx?.allowCreate !== false;
+  $("catCreateCard")?.classList.toggle("hidden", !allowCreate);
+
   const newBtn = $("newCatColorBtn");
   newBtn.style.background = newCatColor;
   newBtn.classList.toggle("open", newCatPaletteOpen);
   newBtn.setAttribute("aria-expanded", String(newCatPaletteOpen));
   $("newCatPalette").classList.toggle("hidden", !newCatPaletteOpen);
 
-  if (newCatPaletteOpen) {
+  if (allowCreate && newCatPaletteOpen) {
     $("newCatPalette").innerHTML = paletteHTML(newCatColor, "new");
   }
 
   const counts = buildCategoryCountMap();
   const selectedId = catCtx?.getSelected ? resolveCategoryId(catCtx.getSelected()) : null;
-  const allowCategoryArchive = !getActiveWorkspaceId();
+  const allowCategoryArchive =
+    !getActiveWorkspaceId() && catCtx?.allowArchive !== false;
 
   $("catList").innerHTML = getActiveCategories()
     .map((c) => {

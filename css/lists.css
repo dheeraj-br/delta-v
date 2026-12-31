@@ -403,6 +403,18 @@ body.is-dragging {
   overflow-wrap: anywhere;
 }
 
+.task[data-priority="high"] > .task-main .task-title,
+.subtask[data-priority="high"] .sub-title,
+.detail-title[data-priority="high"] {
+  color: var(--red);
+}
+
+.task[data-priority="medium"] > .task-main .task-title,
+.subtask[data-priority="medium"] .sub-title,
+.detail-title[data-priority="medium"] {
+  color: var(--status-doing);
+}
+
 .task.done > .task-main .task-title,
 .subtask.done .sub-title {
   text-decoration: line-through;
@@ -769,6 +781,25 @@ body.is-dragging {
   padding-top: 20px;
   border: 0;
   overflow-wrap: anywhere;
+}
+
+.detail-time-trigger {
+  width: 100%;
+  text-align: left;
+  border-radius: 12px;
+  padding: 8px 10px;
+  margin: -8px -10px;
+  transition: background 0.14s ease;
+}
+
+@media (hover: hover) {
+  .detail-time-trigger:hover {
+    background: rgba(255, 255, 255, 0.04);
+  }
+}
+
+.detail-time-trigger:active {
+  background: var(--surface2);
 }
 
 .detail-time-range {

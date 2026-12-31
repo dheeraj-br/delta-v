@@ -5,12 +5,15 @@ import {
   formatCountdownDuration,
   formatDurationLabel,
   getTaskCountdown,
+  getTaskPriorityMeta,
   getTaskStatusMeta,
   normalizeMultiline,
   normalizeSingleLine,
+  normalizeTaskPriority,
   normalizeTaskStatus,
   pad2,
   parseLocalInput,
+  parseTaskPriority,
   parseTaskStatus,
   rangeLabel,
   shiftDay,
@@ -322,4 +325,30 @@ test("formatCountdownDuration and getTaskCountdown compute future, late, doing, 
     ),
     { label: "No planned dates", state: "empty" },
   );
+});
+
+test("parseTaskPriority, normalizeTaskPriority, and getTaskPriorityMeta normalize all priorities", () => {
+  assert.equal(parseTaskPriority("high"), "high");
+  assert.equal(parseTaskPriority("High Priority"), "high");
+  assert.equal(parseTaskPriority("medium"), "medium");
+  assert.equal(parseTaskPriority("Medium priority"), "medium");
+  assert.equal(parseTaskPriority("none"), "none");
+  assert.equal(parseTaskPriority("unknown"), null);
+
+  assert.equal(normalizeTaskPriority(undefined), "none");
+  assert.equal(normalizeTaskPriority("invalid"), "none");
+  assert.equal(normalizeTaskPriority("high"), "high");
+
+  assert.deepEqual(getTaskPriorityMeta("high"), {
+    key: "high",
+    label: "High priority",
+  });
+  assert.deepEqual(getTaskPriorityMeta("medium"), {
+    key: "medium",
+    label: "Medium priority",
+  });
+  assert.deepEqual(getTaskPriorityMeta(undefined), {
+    key: "none",
+    label: "None",
+  });
 });

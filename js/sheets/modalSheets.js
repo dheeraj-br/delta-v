@@ -6,6 +6,7 @@
 import { NAME_MAX } from "../constants.js";
 import {
   $,
+  esc,
   normalizeMultiline,
   normalizeSingleLine,
   updateCharCount,
@@ -22,6 +23,8 @@ let popoutState = {
   required: true,
   emptyMsg: "Enter a value",
   onApply: null,
+  suggestions: null,
+  suggestMenuOpen: false,
 };
 
 /** Display a brief floating toast message centered in the visual viewport. */
@@ -64,6 +67,76 @@ export function askConfirm(
   });
 }
 
+/** Sync the optional "Suggest" button and dropdown menu inside `#textPopoutSheet`. */
+function renderPopoutSuggestUI() {
+  const wrapEl = $("textPopoutSuggestWrap");
+  const btnEl = $("textPopoutSuggestBtn");
+  const menuEl = $("textPopoutSuggestMenu");
+
+  const spec = popoutState.suggestions;
+  if (!spec) {
+    wrapEl?.classList.add("hidden");
+    menuEl?.classList.add("hidden");
+    if (menuEl) menuEl.innerHTML = "";
+    btnEl?.setAttribute("aria-expanded", "false");
+    return;
+  }
+
+  const items = Array.isArray(spec.items) ? spec.items : [];
+  const enabled = Boolean(spec.enabled && items.length > 0);
+  const open = enabled && popoutState.suggestMenuOpen;
+
+  wrapEl?.classList.remove("hidden");
+  if (btnEl) {
+    btnEl.disabled = !enabled;
+    btnEl.setAttribute("aria-expanded", String(open));
+    btnEl.setAttribute(
+      "title",
+      enabled
+        ? "Suggest comment"
+        : "Suggestions available when status is done or wont do",
+    );
+  }
+  if (menuEl) {
+    menuEl.classList.toggle("hidden", !open);
+    menuEl.innerHTML = items
+      .map(
+        (text) =>
+          `<button class="popout-suggest-option" type="button" role="menuitem" data-suggest-value="${esc(text)}">${esc(text)}</button>`,
+      )
+      .join("");
+  }
+}
+
+/** Insert or replace suggestion text inside `#textPopoutInput` without auto-posting. */
+function applySuggestionToInput(suggestionText) {
+  const input = $("textPopoutInput");
+  if (!input || !suggestionText) return;
+
+  const known = new Set(
+    Array.isArray(popoutState.suggestions?.items)
+      ? popoutState.suggestions.items
+      : [],
+  );
+  const trimmed = input.value.trim();
+  let nextValue;
+  if (!trimmed || known.has(trimmed)) {
+    nextValue = suggestionText;
+  } else {
+    const base = input.value.trimEnd();
+    const sep = base.includes("\n") ? "\n" : " ";
+    nextValue = `${base}${sep}${suggestionText}`;
+  }
+
+  input.value = nextValue.slice(0, popoutState.max);
+  updateCharCount($("textPopoutCount"), input.value, popoutState.max);
+  popoutState.suggestMenuOpen = false;
+  renderPopoutSuggestUI();
+  input.focus();
+  const len = input.value.length;
+  input.setSelectionRange(len, len);
+}
+
 /**
  * Open the expandable popout text editor tray for either single-line titles
  * or multiline descriptions (up to 1000 characters).
@@ -78,9 +151,18 @@ export function openTextPopoutSheet({
   required = true,
   emptyMsg = "Enter text",
   doneLabel = "Done",
+  suggestions = null,
   onApply,
 }) {
-  popoutState = { multiline, max, required, emptyMsg, onApply };
+  popoutState = {
+    multiline,
+    max,
+    required,
+    emptyMsg,
+    onApply,
+    suggestions,
+    suggestMenuOpen: false,
+  };
 
   $("textPopoutTitle").textContent = title;
   $("textPopoutLabel").textContent = label;
@@ -94,11 +176,15 @@ export function openTextPopoutSheet({
   input.value = String(value ?? "").slice(0, max);
 
   updateCharCount($("textPopoutCount"), input.value, max);
+  renderPopoutSuggestUI();
   openTray("textPopoutSheet", {
     onClose: () => {
       clearTimeout(popoutFocusTimer);
       popoutFocusTimer = null;
       popoutState.onApply = null;
+      popoutState.suggestions = null;
+      popoutState.suggestMenuOpen = false;
+      renderPopoutSuggestUI();
     },
   });
 
@@ -236,6 +322,42 @@ export function initModalSheets() {
   });
 
   bindTrayClose("textPopoutSheet", "textPopoutCancelBtn");
+
+  $("textPopoutSuggestBtn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const spec = popoutState.suggestions;
+    if (!spec?.enabled || !spec.items?.length) return;
+    popoutState.suggestMenuOpen = !popoutState.suggestMenuOpen;
+    renderPopoutSuggestUI();
+  });
+
+  $("textPopoutSuggestMenu")?.addEventListener("click", (e) => {
+    const opt = e.target.closest?.("[data-suggest-value]");
+    if (!opt) return;
+    applySuggestionToInput(opt.dataset.suggestValue || "");
+  });
+
+  $("textPopoutSheet")?.addEventListener("click", (e) => {
+    if (!popoutState.suggestMenuOpen) return;
+    if (!e.target.closest?.("#textPopoutSuggestWrap")) {
+      popoutState.suggestMenuOpen = false;
+      renderSuggestMenuClosed();
+    }
+  });
+
+  function renderSuggestMenuClosed() {
+    renderPopoutSuggestUI();
+  }
+
+  $("textPopoutSheet")?.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && popoutState.suggestMenuOpen) {
+      e.preventDefault();
+      e.stopPropagation();
+      popoutState.suggestMenuOpen = false;
+      renderPopoutSuggestUI();
+      $("textPopoutSuggestBtn")?.focus();
+    }
+  });
 
   $("textPopoutDoneBtn").addEventListener("click", () => {
     const val = popoutState.multiline

@@ -95,9 +95,6 @@
 .home-tile[data-menu-id="ai-key"] {
   --tile-accent: var(--brand-mint);
 }
-.home-tile[data-menu-id="archived-categories"] {
-  --tile-accent: var(--purple);
-}
 .home-tile[data-menu-id="import"] {
   --tile-accent: var(--teal);
 }

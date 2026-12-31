@@ -40,6 +40,7 @@ import {
 import {
   bindDetailViewEvents,
   buildDetailCommentsHTML,
+  buildTimeCompareHTML,
   cancelReply,
   hasActiveReply,
   renderDetailNavButtons,
@@ -194,6 +195,7 @@ export function startApp() {
 
 export {
   buildDetailCommentsHTML,
+  buildTimeCompareHTML,
   renderDetailNavButtons,
   renderDetailStatus,
   renderDetailTime,

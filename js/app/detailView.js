@@ -10,7 +10,12 @@ import {
 } from "../constants.js";
 import { openTextPopoutSheet, toast } from "../sheets/modalSheets.js";
 import { openEditSheet } from "../sheets/taskSheet.js";
-import { bindTrayClose, closeTray } from "../sheets/trayManager.js";
+import {
+  bindTrayClose,
+  closeTray,
+  isTrayOpen,
+  openTray,
+} from "../sheets/trayManager.js";
 import {
   addComment,
   cycleSubtaskStatus,
@@ -30,7 +35,10 @@ import {
   formatDurationLabel,
   getScrollBehavior,
   getTaskStatusMeta,
+  normalizeTaskPriority,
+  normalizeTaskStatus,
   parseLocalInput,
+  toLocalInput,
 } from "../utils.js";
 import {
   bindMenuTrayButton,
@@ -270,19 +278,105 @@ function toggleDetailDescription() {
   toggleBtn.textContent = nextCollapsed ? "Show more" : "Show less";
 }
 
+/** Validate an optional positive epoch millisecond timestamp. */
+function validTimestampMs(raw) {
+  return typeof raw === "number" && Number.isFinite(raw) && raw > 0
+    ? Math.trunc(raw)
+    : null;
+}
+
+/** Resolve actual start and end millisecond timestamps recorded for an item. */
+function getItemActualTimestamps(item) {
+  const status = normalizeTaskStatus(item?.status, item?.done);
+  const startMs =
+    validTimestampMs(item?.actualStartAt) ??
+    (status === "doing" ? validTimestampMs(item?.doingAt) : null);
+  const endMs =
+    validTimestampMs(item?.actualEndAt) ??
+    (status === "done" ? validTimestampMs(item?.completedAt) : null);
+  return { startMs, endMs };
+}
+
+/** Build the Planned vs. Actual time comparison markup for `#timeCompareSheet`. */
+export function buildTimeCompareHTML(item) {
+  const rawStartMs = parseLocalInput(item?.startDue);
+  const rawEndMs = parseLocalInput(item?.endDue);
+  const hasPlannedStart = rawStartMs != null && !item?.autoPlannedStart;
+  const hasPlannedEnd = rawEndMs != null && !item?.autoPlannedEnd;
+  const plannedStartLabel = hasPlannedStart
+    ? dateLabel(item.startDue)
+    : "not planned";
+  const plannedEndLabel = hasPlannedEnd
+    ? dateLabel(item.endDue)
+    : "not planned";
+  const plannedDuration =
+    hasPlannedStart && hasPlannedEnd
+      ? formatDurationLabel(rawStartMs, rawEndMs)
+      : "";
+
+  const { startMs: actualStartMs, endMs: actualEndMs } =
+    getItemActualTimestamps(item);
+  const actualStartLabel =
+    actualStartMs != null
+      ? dateLabel(toLocalInput(actualStartMs))
+      : "Not recorded";
+  const actualEndLabel =
+    actualEndMs != null
+      ? dateLabel(toLocalInput(actualEndMs))
+      : "Not recorded";
+  const actualDuration =
+    actualStartMs != null && actualEndMs != null
+      ? formatDurationLabel(actualStartMs, actualEndMs)
+      : "";
+
+  return `
+    <div class="time-compare-group">
+      <div class="time-compare-head">
+        <span class="time-compare-heading">Planned</span>
+        ${plannedDuration ? `<span class="detail-time-duration">${esc(plannedDuration)}</span>` : ""}
+      </div>
+      <div class="time-compare-row">
+        <span class="time-compare-label">Start</span>
+        <span class="time-compare-val ${hasPlannedStart ? "" : "is-empty"}">${esc(plannedStartLabel)}</span>
+      </div>
+      <div class="time-compare-row">
+        <span class="time-compare-label">End</span>
+        <span class="time-compare-val ${hasPlannedEnd ? "" : "is-empty"}">${esc(plannedEndLabel)}</span>
+      </div>
+    </div>
+    <div class="time-compare-group">
+      <div class="time-compare-head">
+        <span class="time-compare-heading">Actual</span>
+        ${actualDuration ? `<span class="detail-time-duration">${esc(actualDuration)}</span>` : ""}
+      </div>
+      <div class="time-compare-row">
+        <span class="time-compare-label">Start</span>
+        <span class="time-compare-val ${actualStartMs != null ? "" : "is-empty"}">${esc(actualStartLabel)}</span>
+      </div>
+      <div class="time-compare-row">
+        <span class="time-compare-label">End</span>
+        <span class="time-compare-val ${actualEndMs != null ? "" : "is-empty"}">${esc(actualEndLabel)}</span>
+      </div>
+    </div>
+  `;
+}
+
 /** Render the detail page timestamp block (start+end timeline, single start/end, or hidden). */
 export function renderDetailTime(timeEl, item) {
   if (!timeEl) return;
   const s = item?.startDue || "";
   const e = item?.endDue || "";
+  const { startMs: actualStartMs, endMs: actualEndMs } =
+    getItemActualTimestamps(item);
 
-  if (!s && !e) {
+  if (!s && !e && actualStartMs == null && actualEndMs == null) {
     timeEl.innerHTML = "";
     timeEl.classList.add("hidden");
     return;
   }
 
   timeEl.classList.remove("hidden");
+  let contentHTML = "";
 
   if (s && e) {
     const startMs = parseLocalInput(s);
@@ -291,7 +385,7 @@ export function renderDetailTime(timeEl, item) {
       startMs != null && endMs != null
         ? `<span class="detail-time-duration">${esc(formatDurationLabel(startMs, endMs))}</span>`
         : "";
-    timeEl.innerHTML = `
+    contentHTML = `
       <div class="detail-time-range">
         <div class="detail-time-track" aria-hidden="true">
           <span class="detail-time-dot is-start"></span>
@@ -311,17 +405,55 @@ export function renderDetailTime(timeEl, item) {
         ${duration}
       </div>
     `;
-    return;
+  } else if (s || e) {
+    const label = s ? "FROM" : "TO";
+    const value = dateLabel(s || e);
+    contentHTML = `
+      <div class="detail-time-single">
+        <span class="detail-time-label">${label}</span>
+        <span class="detail-time-value">${esc(value)}</span>
+      </div>
+    `;
+  } else if (actualStartMs != null && actualEndMs != null) {
+    contentHTML = `
+      <div class="detail-time-range">
+        <div class="detail-time-track" aria-hidden="true">
+          <span class="detail-time-dot is-start"></span>
+          <span class="detail-time-line"></span>
+          <span class="detail-time-dot is-end"></span>
+        </div>
+        <div class="detail-time-rows">
+          <div class="detail-time-row">
+            <span class="detail-time-label">FROM</span>
+            <span class="detail-time-value">${esc(dateLabel(toLocalInput(actualStartMs)))}</span>
+          </div>
+          <div class="detail-time-row">
+            <span class="detail-time-label">TO</span>
+            <span class="detail-time-value">${esc(dateLabel(toLocalInput(actualEndMs)))}</span>
+          </div>
+        </div>
+        <span class="detail-time-duration">${esc(formatDurationLabel(actualStartMs, actualEndMs))}</span>
+      </div>
+    `;
+  } else {
+    const label = actualStartMs != null ? "FROM" : "TO";
+    const value = dateLabel(
+      toLocalInput(actualStartMs != null ? actualStartMs : actualEndMs),
+    );
+    contentHTML = `
+      <div class="detail-time-single">
+        <span class="detail-time-label">${label}</span>
+        <span class="detail-time-value">${esc(value)}</span>
+      </div>
+    `;
   }
 
-  const label = s ? "FROM" : "TO";
-  const value = dateLabel(s || e);
-  timeEl.innerHTML = `
-    <div class="detail-time-single">
-      <span class="detail-time-label">${label}</span>
-      <span class="detail-time-value">${esc(value)}</span>
-    </div>
-  `;
+  timeEl.innerHTML = `<button class="detail-time-trigger" type="button" id="detailTimeTrigger" aria-label="View planned vs actual time">${contentHTML}</button>`;
+
+  if (typeof document !== "undefined" && isTrayOpen("timeCompareSheet")) {
+    const bodyEl = $("timeCompareBody");
+    if (bodyEl) bodyEl.innerHTML = buildTimeCompareHTML(item);
+  }
 }
 
 /** Sync the detail view header status badge button with the active task or subtask. */
@@ -401,6 +533,7 @@ export function renderDetailContent(
     renderDetailStatus(null);
     renderDetailNavButtons(null);
     titleEl.textContent = "";
+    delete titleEl.dataset.priority;
     textEl.textContent = "";
     if (timeEl) {
       timeEl.innerHTML = "";
@@ -417,6 +550,7 @@ export function renderDetailContent(
   renderDetailNavButtons(getActiveDetailTarget());
   const desc = item.description || "";
   titleEl.textContent = item.title || "";
+  titleEl.dataset.priority = normalizeTaskPriority(item.priority);
   textEl.textContent = desc;
   renderDetailTime(timeEl, item);
   wrapEl.classList.toggle("hidden", !desc);
@@ -567,11 +701,35 @@ export function bindDetailViewEvents({ navigate, onTasksUpdated }) {
     toggleDetailDescription();
   });
 
+  bindTrayClose("timeCompareSheet", "closeTimeCompareSheet");
+  $("detailTime")?.addEventListener("click", (e) => {
+    if (!e.target.closest?.("#detailTimeTrigger")) return;
+    const item = getActiveDetailItem();
+    if (!item) return;
+    const bodyEl = $("timeCompareBody");
+    if (bodyEl) bodyEl.innerHTML = buildTimeCompareHTML(item);
+    openTray("timeCompareSheet", {
+      returnFocusEl: $("detailTimeTrigger"),
+    });
+  });
+
   $("cancelReplyBtn").addEventListener("click", cancelReply);
 
   $("composerTriggerBtn").addEventListener("click", () => {
     const isReply = Boolean(replyToCommentId);
     const replyTargetName = $("replyContextName")?.textContent || DEFAULT_AUTHOR;
+    const activeItem = getActiveDetailItem();
+    const statusKey = getTaskStatusMeta(
+      activeItem?.status,
+      activeItem?.done,
+    ).key;
+    const suggestItems =
+      statusKey === "wont-do"
+        ? ["not needed", "failed"]
+        : statusKey === "done"
+          ? ["fully done", "partially done"]
+          : [];
+
     openTextPopoutSheet({
       title: isReply ? "Reply" : "Comment",
       label: isReply ? `Reply to ${replyTargetName}` : "Comment",
@@ -580,6 +738,10 @@ export function bindDetailViewEvents({ navigate, onTasksUpdated }) {
       max: COMMENT_MAX,
       multiline: true,
       required: false,
+      suggestions: {
+        enabled: suggestItems.length > 0,
+        items: suggestItems,
+      },
       onApply: (val) => {
         const text = val.trim();
         if (!text) {

@@ -23,6 +23,7 @@ import {
   esc,
   getTaskCountdown,
   getTaskStatusMeta,
+  normalizeTaskPriority,
 } from "./utils.js";
 
 const CHEVRON_ICON =
@@ -73,11 +74,13 @@ function taskHTML(task, locked, nowMs = Date.now()) {
   const accent = getCategoryColor(task.categoryId || task.category);
   const hasSubs = subs.length > 0;
   const taskMeta = getTaskStatusMeta(task?.status, task?.done);
+  const taskPriority = normalizeTaskPriority(task?.priority);
 
   const subRowsHTML = subs
     .map((sub) => {
       const subMeta = getTaskStatusMeta(sub?.status, sub?.done);
-      return `<div class="subtask ${subMeta.key === "done" ? "done" : ""}" data-sub="${esc(sub.id)}" data-status="${esc(subMeta.key)}">
+      const subPriority = normalizeTaskPriority(sub?.priority);
+      return `<div class="subtask ${subMeta.key === "done" ? "done" : ""}" data-sub="${esc(sub.id)}" data-status="${esc(subMeta.key)}" data-priority="${esc(subPriority)}">
         <div class="sub-top">
           ${leadingControlHTML({ kind: "sub", item: sub, locked })}
           <div class="sub-content" role="button" tabindex="0" aria-label="Open ${esc(sub.title)}">
@@ -97,7 +100,7 @@ function taskHTML(task, locked, nowMs = Date.now()) {
     ? ""
     : '<button class="add-sub" type="button">＋ Add subtask</button>';
 
-  return `<article class="task ${taskMeta.key === "done" ? "done" : ""}" style="--accent:${esc(accent)}" data-id="${esc(task.id)}" data-has-subs="${hasSubs ? "true" : "false"}" data-status="${esc(taskMeta.key)}">
+  return `<article class="task ${taskMeta.key === "done" ? "done" : ""}" style="--accent:${esc(accent)}" data-id="${esc(task.id)}" data-has-subs="${hasSubs ? "true" : "false"}" data-status="${esc(taskMeta.key)}" data-priority="${esc(taskPriority)}">
     <div class="task-main">
       ${leadingControlHTML({ kind: "task", item: task, locked })}
       <div class="task-content" role="button" tabindex="0" aria-label="Open ${esc(task.title)}">

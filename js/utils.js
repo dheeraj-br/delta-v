@@ -3,7 +3,7 @@
  * date/time formatting, motion preferences, and schedule validation.
  */
 
-import { NAME_MAX, TASK_STATUS_META } from "./constants.js";
+import { NAME_MAX, TASK_PRIORITY_META, TASK_STATUS_META } from "./constants.js";
 
 /** Shorthand element lookup by ID. */
 export const $ = (id) => document.getElementById(id);
@@ -241,6 +241,34 @@ export function normalizeTaskStatus(rawStatus, rawDone = false) {
 export function getTaskStatusMeta(rawStatus, rawDone = false) {
   const key = normalizeTaskStatus(rawStatus, rawDone);
   return TASK_STATUS_META[key];
+}
+
+const PRIORITY_ALIASES = Object.freeze({
+  high: "high",
+  "high priority": "high",
+  medium: "medium",
+  "medium priority": "medium",
+  none: "none",
+  normal: "none",
+  low: "none",
+});
+
+/** Parse a raw priority string into `"high" | "medium" | "none"`, or null if unrecognized. */
+export function parseTaskPriority(rawPriority) {
+  const normalized = String(rawPriority ?? "")
+    .trim()
+    .toLowerCase();
+  return PRIORITY_ALIASES[normalized] || null;
+}
+
+/** Normalize a task/subtask priority with fallback to `"none"`. */
+export function normalizeTaskPriority(rawPriority) {
+  return parseTaskPriority(rawPriority) || "none";
+}
+
+/** Resolve priority key and display label for a task or subtask. */
+export function getTaskPriorityMeta(rawPriority) {
+  return TASK_PRIORITY_META[normalizeTaskPriority(rawPriority)];
 }
 
 /** Format a unit with singular/plural noun and optional secondary unit. */

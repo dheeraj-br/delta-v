@@ -13,8 +13,10 @@ import {
   generateId,
   normalizeMultiline,
   normalizeSingleLine,
+  normalizeTaskPriority,
   normalizeTaskStatus,
   parseLocalInput,
+  parseTaskPriority,
   parseTaskStatus,
   toLocalInput,
   validateStartEnd,
@@ -149,6 +151,9 @@ function applyItemStatus(item, status, nowMs = Date.now()) {
     ) {
       item.doingAt = ts;
     }
+    if (normalizeOptionalTimestamp(item.actualStartAt) == null) {
+      item.actualStartAt = ts;
+    }
   } else {
     delete item.doingAt;
   }
@@ -159,8 +164,19 @@ function applyItemStatus(item, status, nowMs = Date.now()) {
     ) {
       item.completedAt = ts;
     }
+    if (
+      prevStatus !== "done" ||
+      normalizeOptionalTimestamp(item.actualEndAt) == null
+    ) {
+      item.actualEndAt = ts;
+    }
   } else {
     delete item.completedAt;
+    delete item.actualEndAt;
+  }
+  if (canonical === "todo") {
+    delete item.actualStartAt;
+    delete item.actualEndAt;
   }
 }
 
@@ -192,11 +208,29 @@ function applyCommonItemUpdates(
   if (updates.endDue !== undefined) item.endDue = updates.endDue || "";
   if (
     (updates.startDue !== undefined && item.startDue !== prevStartDue) ||
+    !item.startDue
+  ) {
+    delete item.autoPlannedStart;
+  }
+  if (
+    (updates.endDue !== undefined && item.endDue !== prevEndDue) ||
+    !item.endDue
+  ) {
+    delete item.autoPlannedEnd;
+  }
+  if (
+    (updates.startDue !== undefined && item.startDue !== prevStartDue) ||
     (updates.endDue !== undefined && item.endDue !== prevEndDue) ||
     !item.startDue ||
     item.endDue
   ) {
     delete item.autoStartDue;
+  }
+  if (updates.priority !== undefined) {
+    const parsedPriority = parseTaskPriority(updates.priority);
+    if (!parsedPriority) return { ok: false, error: "Invalid priority" };
+    if (parsedPriority === "none") delete item.priority;
+    else item.priority = parsedPriority;
   }
   if (updates.description !== undefined) {
     item.description = normalizeMultiline(updates.description, DESC_MAX);
@@ -238,6 +272,7 @@ function applyAutoScheduleOnStatusChange(
     if (boundsOk) {
       item.startDue = nowStr;
       item.autoStartDue = true;
+      item.autoPlannedStart = true;
     }
     return;
   }
@@ -250,6 +285,7 @@ function applyAutoScheduleOnStatusChange(
       : validateStartEnd(nextStart, nowStr).valid;
     if (boundsOk) {
       item.endDue = nowStr;
+      item.autoPlannedEnd = true;
       delete item.autoStartDue;
     }
   }
@@ -288,6 +324,7 @@ function createTaskInTargetScope(
     category,
     startDue,
     endDue,
+    priority: rawPriority,
     description,
     status: rawStatus,
     done: rawDone,
@@ -299,6 +336,7 @@ function createTaskInTargetScope(
   const cleanTitle = normalizeSingleLine(title, NAME_MAX);
   if (!cleanTitle) return { ok: false, error: "Enter a task name" };
   const status = normalizeTaskStatus(rawStatus, rawDone);
+  const priority = normalizeTaskPriority(rawPriority);
   const createdAt =
     normalizeOptionalTimestamp(rawCreatedAt) ??
     normalizeOptionalTimestamp(nowMs) ??
@@ -326,9 +364,12 @@ function createTaskInTargetScope(
         category: targetCat.name,
         startDue: startDue || "",
         endDue: endDue || "",
+        ...(priority !== "none" ? { priority } : {}),
         createdAt,
-        ...(doingAt != null ? { doingAt } : {}),
-        ...(status === "done" ? { completedAt: createdAt } : {}),
+        ...(doingAt != null ? { doingAt, actualStartAt: doingAt } : {}),
+        ...(status === "done"
+          ? { completedAt: createdAt, actualEndAt: createdAt }
+          : {}),
         description: normalizeMultiline(description, DESC_MAX),
         status,
         done: status === "done",
@@ -486,6 +527,7 @@ export function createSubtask(
     title,
     startDue,
     endDue,
+    priority: rawPriority,
     description,
     status: rawStatus,
     done: rawDone,
@@ -500,6 +542,7 @@ export function createSubtask(
   const cleanTitle = normalizeSingleLine(title, NAME_MAX);
   if (!cleanTitle) return { ok: false, error: "Enter a subtask name" };
   const status = normalizeTaskStatus(rawStatus, rawDone);
+  const priority = normalizeTaskPriority(rawPriority);
   const createdAt =
     normalizeOptionalTimestamp(rawCreatedAt) ??
     normalizeOptionalTimestamp(nowMs) ??
@@ -522,9 +565,12 @@ export function createSubtask(
       title: cleanTitle,
       startDue: startDue || "",
       endDue: endDue || "",
+      ...(priority !== "none" ? { priority } : {}),
       createdAt,
-      ...(doingAt != null ? { doingAt } : {}),
-      ...(status === "done" ? { completedAt: createdAt } : {}),
+      ...(doingAt != null ? { doingAt, actualStartAt: doingAt } : {}),
+      ...(status === "done"
+        ? { completedAt: createdAt, actualEndAt: createdAt }
+        : {}),
       description: normalizeMultiline(description, DESC_MAX),
       status,
       done: status === "done",
@@ -677,13 +723,21 @@ export function convertTaskToSubtask(taskId, targetTaskId, targetIndex = null) {
         new Set(target.subs.map((s) => s.id)),
       );
       const subStatus = normalizeTaskStatus(task.status, task.done);
+      const subPriority = normalizeTaskPriority(task.priority);
       const sub = {
         id: subId,
         title: task.title,
         startDue: task.startDue || "",
         endDue: task.endDue || "",
+        ...(subPriority !== "none" ? { priority: subPriority } : {}),
         ...(task.autoStartDue && task.startDue && !task.endDue
           ? { autoStartDue: true }
+          : {}),
+        ...(task.autoPlannedStart && task.startDue
+          ? { autoPlannedStart: true }
+          : {}),
+        ...(task.autoPlannedEnd && task.endDue
+          ? { autoPlannedEnd: true }
           : {}),
         ...(task.createdAt != null ? { createdAt: task.createdAt } : {}),
         ...(subStatus === "doing" && task.doingAt != null
@@ -691,6 +745,12 @@ export function convertTaskToSubtask(taskId, targetTaskId, targetIndex = null) {
           : {}),
         ...(subStatus === "done" && task.completedAt != null
           ? { completedAt: task.completedAt }
+          : {}),
+        ...(task.actualStartAt != null
+          ? { actualStartAt: task.actualStartAt }
+          : {}),
+        ...(subStatus === "done" && task.actualEndAt != null
+          ? { actualEndAt: task.actualEndAt }
           : {}),
         description: task.description || "",
         status: subStatus,
@@ -739,6 +799,7 @@ export function promoteSubtaskToTask(
         new Set(scope.tasks.map((t) => t.id)),
       );
       const taskStatus = normalizeTaskStatus(sub.status, sub.done);
+      const taskPriority = normalizeTaskPriority(sub.priority);
       const task = {
         id: promotedId,
         title: sub.title,
@@ -746,8 +807,15 @@ export function promoteSubtaskToTask(
         category: targetCat.name,
         startDue: sub.startDue || "",
         endDue: sub.endDue || "",
+        ...(taskPriority !== "none" ? { priority: taskPriority } : {}),
         ...(sub.autoStartDue && sub.startDue && !sub.endDue
           ? { autoStartDue: true }
+          : {}),
+        ...(sub.autoPlannedStart && sub.startDue
+          ? { autoPlannedStart: true }
+          : {}),
+        ...(sub.autoPlannedEnd && sub.endDue
+          ? { autoPlannedEnd: true }
           : {}),
         ...(sub.createdAt != null ? { createdAt: sub.createdAt } : {}),
         ...(taskStatus === "doing" && sub.doingAt != null
@@ -755,6 +823,12 @@ export function promoteSubtaskToTask(
           : {}),
         ...(taskStatus === "done" && sub.completedAt != null
           ? { completedAt: sub.completedAt }
+          : {}),
+        ...(sub.actualStartAt != null
+          ? { actualStartAt: sub.actualStartAt }
+          : {}),
+        ...(taskStatus === "done" && sub.actualEndAt != null
+          ? { actualEndAt: sub.actualEndAt }
           : {}),
         description: sub.description || "",
         status: taskStatus,

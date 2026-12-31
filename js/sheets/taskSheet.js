@@ -8,7 +8,10 @@
 import { draftTaskWithGemini, hasGeminiApiKey } from "../ai.js";
 import {
   DESC_MAX,
+  FLAG_ICON,
   NAME_MAX,
+  TASK_PRIORITY_CYCLE,
+  TASK_PRIORITY_META,
   UNCATEGORIZED_ID,
 } from "../constants.js";
 import {
@@ -28,8 +31,11 @@ import {
 import {
   $,
   dateLabel,
+  esc,
+  getTaskPriorityMeta,
   normalizeMultiline,
   normalizeSingleLine,
+  normalizeTaskPriority,
   parseLocalInput,
   syncFieldPreview,
   toLocalInput,
@@ -123,6 +129,7 @@ let formState = {
   description: "",
   startDue: "",
   endDue: "",
+  priority: "none",
   categoryId: UNCATEGORIZED_ID,
   onCreated: null,
   onClose: null,
@@ -135,6 +142,7 @@ let isDrafting = false;
 let draftAbortController = null;
 let draftRequestSeq = 0;
 let createdInActiveSheet = false;
+let priorityMenuOpen = false;
 
 /** Update a schedule trigger button's display label and muted empty styling. */
 function setPickerText(textId, valueStr) {
@@ -146,6 +154,44 @@ function setPickerText(textId, valueStr) {
   } else {
     textEl.textContent = dateLabel(valueStr);
     btn?.classList.remove("empty-val");
+  }
+}
+
+/** Sync the Priority trigger label, flag icon, and dropdown option menu. */
+function renderPriorityField() {
+  const meta = getTaskPriorityMeta(formState.priority);
+  const flagEl = $("itemFormPriorityFlag");
+  const textEl = $("itemFormPriorityText");
+  const btnEl = $("itemFormPriorityBtn");
+  const menuEl = $("itemFormPriorityMenu");
+
+  if (flagEl) {
+    flagEl.innerHTML = `<span class="priority-flag-icon is-${esc(meta.key)}">${FLAG_ICON}</span>`;
+  }
+  if (textEl) {
+    textEl.textContent = meta.label;
+  }
+  if (btnEl) {
+    btnEl.classList.toggle("empty-val", meta.key === "none");
+    btnEl.setAttribute("aria-expanded", String(priorityMenuOpen));
+  }
+  if (menuEl) {
+    menuEl.classList.toggle("hidden", !priorityMenuOpen);
+    menuEl.innerHTML = TASK_PRIORITY_CYCLE.map((key) => {
+      const opt = TASK_PRIORITY_META[key];
+      const active = opt.key === meta.key;
+      return `<button
+        class="priority-option ${active ? "active" : ""}"
+        type="button"
+        role="option"
+        aria-selected="${active ? "true" : "false"}"
+        data-priority="${esc(opt.key)}"
+      >
+        <span class="priority-flag-slot"><span class="priority-flag-icon is-${esc(opt.key)}">${FLAG_ICON}</span></span>
+        <span>${esc(opt.label)}</span>
+        ${active ? '<span class="priority-option-check" aria-hidden="true">✓</span>' : ""}
+      </button>`;
+    }).join("");
   }
 }
 
@@ -180,6 +226,8 @@ function syncTaskCategoryChips() {
     },
     () =>
       openCategoryManager({
+        allowArchive: false,
+        allowCreate: true,
         getSelected: () => formState.categoryId,
         onPick: (catId) => {
           formState.categoryId = catId;
@@ -320,6 +368,7 @@ function openItemForm() {
 
   cancelPendingTaskDraft();
   createdInActiveSheet = false;
+  priorityMenuOpen = false;
 
   sheetDialog.setAttribute("aria-label", cfg.sheetTitle);
   $("saveItemFormBtn").textContent = cfg.saveLabel;
@@ -336,6 +385,7 @@ function openItemForm() {
   );
   setPickerText("itemFormStartText", formState.startDue);
   setPickerText("itemFormEndText", formState.endDue);
+  renderPriorityField();
   setFieldPreview(
     "itemFormDescPreview",
     "itemFormDescCount",
@@ -347,6 +397,7 @@ function openItemForm() {
   openTray("itemFormSheet", {
     onClose: () => {
       cancelPendingTaskDraft();
+      priorityMenuOpen = false;
       const closeCb = formState.onClose;
       const didCreate = createdInActiveSheet;
       formState.onCreated = null;
@@ -425,6 +476,7 @@ export function openAddTaskSheet(prefill = null) {
     description: normalizeMultiline(prefill?.description, DESC_MAX),
     startDue: "",
     endDue: "",
+    priority: normalizeTaskPriority(prefill?.priority),
     categoryId: prefill?.categoryId || UNCATEGORIZED_ID,
     onCreated: typeof prefill?.onCreated === "function" ? prefill.onCreated : null,
     onClose: typeof prefill?.onClose === "function" ? prefill.onClose : null,
@@ -458,6 +510,7 @@ export function openAddSubtaskSheet(parentId) {
     description: "",
     startDue: "",
     endDue: "",
+    priority: "none",
     categoryId: "",
     onCreated: null,
     onClose: null,
@@ -490,6 +543,7 @@ export function openEditSheet({ kind, taskId, subId = null }) {
       description: sub.description || "",
       startDue: sub.startDue || "",
       endDue: sub.endDue || "",
+      priority: normalizeTaskPriority(sub.priority),
       categoryId: "",
       onCreated: null,
       onClose: null,
@@ -513,6 +567,7 @@ export function openEditSheet({ kind, taskId, subId = null }) {
     description: task.description || "",
     startDue: task.startDue || "",
     endDue: task.endDue || "",
+    priority: normalizeTaskPriority(task.priority),
     categoryId: task.categoryId || resolveCategoryId(task.category),
     onCreated: null,
     onClose: null,
@@ -530,6 +585,7 @@ function commitFormDraft(title, description) {
         categoryId: formState.categoryId,
         startDue: formState.startDue,
         endDue: formState.endDue,
+        priority: formState.priority,
         description,
       });
     case "add-sub":
@@ -537,6 +593,7 @@ function commitFormDraft(title, description) {
         title,
         startDue: formState.startDue,
         endDue: formState.endDue,
+        priority: formState.priority,
         description,
       });
     case "edit-task":
@@ -545,6 +602,7 @@ function commitFormDraft(title, description) {
         categoryId: formState.categoryId,
         startDue: formState.startDue,
         endDue: formState.endDue,
+        priority: formState.priority,
         description,
       });
     case "edit-sub":
@@ -552,6 +610,7 @@ function commitFormDraft(title, description) {
         title,
         startDue: formState.startDue,
         endDue: formState.endDue,
+        priority: formState.priority,
         description,
       });
     default:
@@ -666,6 +725,19 @@ export function initTaskSheets(
 
   bindScheduleTrigger("itemFormStartBtn", "itemFormStartText", "Starts", "startDue");
   bindScheduleTrigger("itemFormEndBtn", "itemFormEndText", "Ends", "endDue");
+
+  $("itemFormPriorityBtn")?.addEventListener("click", () => {
+    priorityMenuOpen = !priorityMenuOpen;
+    renderPriorityField();
+  });
+
+  $("itemFormPriorityMenu")?.addEventListener("click", (e) => {
+    const opt = e.target.closest?.("[data-priority]");
+    if (!opt) return;
+    formState.priority = normalizeTaskPriority(opt.dataset.priority);
+    priorityMenuOpen = false;
+    renderPriorityField();
+  });
 
   $("saveItemFormBtn").addEventListener("click", () => {
     if (submitLocked || isDrafting) return;

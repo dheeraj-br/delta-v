@@ -273,28 +273,6 @@
             </button>
           </div>
 
-          <div class="home-tile" data-menu-id="archived-categories">
-            <button class="home-tile-btn" type="button" id="menuArchivedCategoriesBtn">
-              <div class="home-tile-top">
-                <span class="home-tile-icon" aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect width="20" height="5" x="2" y="3" rx="1" />
-                    <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
-                    <path d="M10 12h4" />
-                  </svg>
-                </span>
-              </div>
-              <span class="home-tile-label">Archived categories</span>
-            </button>
-            <button class="drag-handle card-drag-handle tile-drag-handle hidden" type="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" aria-label="Reorder Archived categories">
-              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                <circle cx="5.5" cy="3" r="1.45" /><circle cx="10.5" cy="3" r="1.45" />
-                <circle cx="5.5" cy="8" r="1.45" /><circle cx="10.5" cy="8" r="1.45" />
-                <circle cx="5.5" cy="13" r="1.45" /><circle cx="10.5" cy="13" r="1.45" />
-              </svg>
-            </button>
-          </div>
-
           <div class="home-tile" data-menu-id="import">
             <button class="home-tile-btn" type="button" id="menuImportBtn">
               <div class="home-tile-top">
@@ -403,6 +381,29 @@
               >
                 <line x1="12" y1="5" x2="12" y2="19" />
                 <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+            </button>
+            <button
+              class="icon-btn"
+              id="listArchivedBtn"
+              type="button"
+              aria-label="Archived categories"
+              title="Archived categories"
+            >
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect width="20" height="5" x="2" y="3" rx="1" />
+                <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
+                <path d="M10 12h4" />
               </svg>
             </button>
             <button
@@ -1809,6 +1810,31 @@
                 <span class="chev">›</span>
               </button>
             </div>
+            <div class="field-row col priority-field-row" id="itemFormPriorityRow">
+              <div class="priority-row-top">
+                <span class="field-label" id="itemFormPriorityLabel"
+                  >Priority</span
+                >
+                <button
+                  class="picker-trigger priority-trigger"
+                  type="button"
+                  id="itemFormPriorityBtn"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                  aria-labelledby="itemFormPriorityLabel itemFormPriorityText"
+                >
+                  <span class="priority-flag-slot" id="itemFormPriorityFlag"></span>
+                  <span id="itemFormPriorityText">None</span>
+                  <span class="chev">›</span>
+                </button>
+              </div>
+              <div
+                class="priority-dropdown-menu hidden"
+                id="itemFormPriorityMenu"
+                role="listbox"
+                aria-labelledby="itemFormPriorityLabel"
+              ></div>
+            </div>
             <div class="field-row col" id="itemFormCategoryRow">
               <span class="field-label" id="itemFormCategoryLabel"
                 >Category</span
@@ -1854,9 +1880,28 @@
             Cancel
           </button>
           <span class="sheet-title" id="textPopoutTitle">Edit text</span>
-          <button class="btn sm primary" type="button" id="textPopoutDoneBtn">
-            Done
-          </button>
+          <div class="popout-head-actions">
+            <div class="popout-suggest-wrap hidden" id="textPopoutSuggestWrap">
+              <button
+                class="btn sm popout-suggest-btn"
+                type="button"
+                id="textPopoutSuggestBtn"
+                aria-haspopup="menu"
+                aria-expanded="false"
+              >
+                Suggest
+              </button>
+              <div
+                class="popout-suggest-menu hidden"
+                id="textPopoutSuggestMenu"
+                role="menu"
+                aria-label="Comment suggestions"
+              ></div>
+            </div>
+            <button class="btn sm primary" type="button" id="textPopoutDoneBtn">
+              Done
+            </button>
+          </div>
         </div>
         <div class="sheet-body">
           <div class="card-group">
@@ -1957,6 +2002,28 @@
       </div>
     </div>
 
+    <!-- Centered Planned vs Actual Time Popout -->
+    <div class="sheet-backdrop is-centered hidden" id="timeCompareSheet">
+      <div
+        class="sheet is-centered time-compare-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Planned vs actual time"
+      >
+        <div class="sheet-head">
+          <span class="sheet-title">Planned vs actual</span>
+          <button
+            class="btn sm ghost"
+            type="button"
+            id="closeTimeCompareSheet"
+          >
+            Close
+          </button>
+        </div>
+        <div class="sheet-body" id="timeCompareBody"></div>
+      </div>
+    </div>
+
     <!-- Mobile Category Manager Top-Down Tray -->
     <div class="sheet-backdrop hidden" id="catSheet">
       <div
@@ -1972,7 +2039,7 @@
           </button>
         </div>
         <div class="sheet-body">
-          <div class="card-group">
+          <div class="card-group" id="catCreateCard">
             <div class="field-row">
               <button
                 class="cat-color-btn"

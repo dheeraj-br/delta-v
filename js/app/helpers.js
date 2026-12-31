@@ -313,6 +313,7 @@ export function syncListScopeUI() {
       : null;
   const isArchivedWs = Boolean(ws?.archived);
 
+  $("listArchivedBtn")?.classList.toggle("hidden", inWorkspace);
   $("wsRenameBtn")?.classList.toggle("hidden", !inWorkspace);
   $("wsArchiveBtn")?.classList.toggle("hidden", !inWorkspace);
   $("wsDeleteBtn")?.classList.toggle("hidden", !inWorkspace);

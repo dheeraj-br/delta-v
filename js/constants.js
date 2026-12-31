@@ -25,7 +25,6 @@ export const DEFAULT_MENU_ITEM_ORDER = Object.freeze([
   "stats",
   "memento",
   "ai-key",
-  "archived-categories",
   "import",
   "export",
   "storage",
@@ -153,6 +152,28 @@ export const TASK_STATUS_META = Object.freeze({
     color: "#9CA3AF",
   }),
 });
+
+/** Task & subtask priority keys and display metadata. */
+export const TASK_PRIORITY_CYCLE = Object.freeze(["high", "medium", "none"]);
+
+export const TASK_PRIORITY_META = Object.freeze({
+  high: Object.freeze({
+    key: "high",
+    label: "High priority",
+  }),
+  medium: Object.freeze({
+    key: "medium",
+    label: "Medium priority",
+  }),
+  none: Object.freeze({
+    key: "none",
+    label: "None",
+  }),
+});
+
+/** Shared flag icon SVG for priority selector options. */
+export const FLAG_ICON =
+  '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>';
 
 /** Default Memento mori life parameters and accepted bounds. */
 export const MEMENTO_DEFAULTS = Object.freeze({

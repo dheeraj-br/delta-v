@@ -32,6 +32,7 @@ import {
   normalizeHabitStatus,
   normalizeMultiline,
   normalizeSingleLine,
+  normalizeTaskPriority,
   normalizeTaskStatus,
   parseLocalInput,
   toDayStr,
@@ -248,22 +249,36 @@ function normalizeSubtask(raw, seenSubIds) {
   const startDue = parseLocalInput(raw.startDue) != null ? raw.startDue : "";
   const endDue = parseLocalInput(raw.endDue) != null ? raw.endDue : "";
   const status = normalizeTaskStatus(raw.status, raw.done);
+  const priority = normalizeTaskPriority(raw.priority);
   const autoStartDue = Boolean(raw.autoStartDue && startDue && !endDue);
+  const autoPlannedStart = Boolean(
+    (raw.autoPlannedStart || raw.autoStartDue) && startDue,
+  );
+  const autoPlannedEnd = Boolean(raw.autoPlannedEnd && endDue);
   const createdAt = normalizeOptionalTimestamp(raw.createdAt);
   const doingAt =
     status === "doing" ? normalizeOptionalTimestamp(raw.doingAt) : null;
   const completedAt =
     status === "done" ? normalizeOptionalTimestamp(raw.completedAt) : null;
+  const actualStartAt =
+    normalizeOptionalTimestamp(raw.actualStartAt) ?? doingAt;
+  const actualEndAt =
+    normalizeOptionalTimestamp(raw.actualEndAt) ?? completedAt;
 
   return {
     id: ensureUniqueId(raw.id, seenSubIds),
     title,
     startDue,
     endDue,
+    ...(priority !== "none" ? { priority } : {}),
     ...(autoStartDue ? { autoStartDue: true } : {}),
+    ...(autoPlannedStart ? { autoPlannedStart: true } : {}),
+    ...(autoPlannedEnd ? { autoPlannedEnd: true } : {}),
     ...(createdAt != null ? { createdAt } : {}),
     ...(doingAt != null ? { doingAt } : {}),
     ...(completedAt != null ? { completedAt } : {}),
+    ...(actualStartAt != null ? { actualStartAt } : {}),
+    ...(actualEndAt != null ? { actualEndAt } : {}),
     description: normalizeMultiline(raw.description, DESC_MAX),
     status,
     done: status === "done",
@@ -286,12 +301,21 @@ function normalizeTask(raw, seenTaskIds) {
     ? raw.subs.map((s) => normalizeSubtask(s, subIds)).filter(Boolean)
     : [];
   const status = normalizeTaskStatus(raw.status, raw.done);
+  const priority = normalizeTaskPriority(raw.priority);
   const autoStartDue = Boolean(raw.autoStartDue && startDue && !endDue);
+  const autoPlannedStart = Boolean(
+    (raw.autoPlannedStart || raw.autoStartDue) && startDue,
+  );
+  const autoPlannedEnd = Boolean(raw.autoPlannedEnd && endDue);
   const createdAt = normalizeOptionalTimestamp(raw.createdAt);
   const doingAt =
     status === "doing" ? normalizeOptionalTimestamp(raw.doingAt) : null;
   const completedAt =
     status === "done" ? normalizeOptionalTimestamp(raw.completedAt) : null;
+  const actualStartAt =
+    normalizeOptionalTimestamp(raw.actualStartAt) ?? doingAt;
+  const actualEndAt =
+    normalizeOptionalTimestamp(raw.actualEndAt) ?? completedAt;
 
   return {
     id: ensureUniqueId(raw.id, seenTaskIds),
@@ -300,10 +324,15 @@ function normalizeTask(raw, seenTaskIds) {
     category,
     startDue,
     endDue,
+    ...(priority !== "none" ? { priority } : {}),
     ...(autoStartDue ? { autoStartDue: true } : {}),
+    ...(autoPlannedStart ? { autoPlannedStart: true } : {}),
+    ...(autoPlannedEnd ? { autoPlannedEnd: true } : {}),
     ...(createdAt != null ? { createdAt } : {}),
     ...(doingAt != null ? { doingAt } : {}),
     ...(completedAt != null ? { completedAt } : {}),
+    ...(actualStartAt != null ? { actualStartAt } : {}),
+    ...(actualEndAt != null ? { actualEndAt } : {}),
     description: normalizeMultiline(raw.description, DESC_MAX),
     status,
     done: status === "done",

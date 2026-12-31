@@ -1304,3 +1304,95 @@ test("menu order normalizes, validates permutations, rolls back on write error, 
   assert.equal(getMenuOrder()[1], "cards");
   assert.equal(getMenuOrder().length, DEFAULT_MENU_ITEM_ORDER.length);
 });
+
+test("priority persists on tasks and subtasks, survives conversions, rejects invalid values, and round-trips backups", () => {
+  resetStore();
+
+  const t1 = createTask({ title: "Urgent", priority: "high" }).task;
+  const t2 = createTask({ title: "Normal" }).task;
+  assert.equal(t1.priority, "high");
+  assert.equal("priority" in t2, false);
+
+  setReorderMode(true);
+  const sub = createSubtask(t1.id, { title: "Sub", priority: "medium" }).sub;
+  assert.equal(sub.priority, "medium");
+
+  assert.equal(updateTask(t1.id, { priority: "bogus" }).ok, false);
+  assert.equal(getTaskById(t1.id).priority, "high");
+
+  assert.equal(updateTask(t1.id, { priority: "none" }).ok, true);
+  assert.equal("priority" in getTaskById(t1.id), false);
+
+  assert.equal(promoteSubtaskToTask(t1.id, sub.id, UNCATEGORIZED_NAME).ok, true);
+  const promoted = getTasks().find((t) => t.title === "Sub");
+  assert.equal(promoted.priority, "medium");
+
+  assert.equal(convertTaskToSubtask(promoted.id, t1.id).ok, true);
+  const reconverted = getTaskById(t1.id).subs.find((s) => s.title === "Sub");
+  assert.equal(reconverted.priority, "medium");
+
+  assert.equal(updateSubtask(t1.id, reconverted.id, { priority: "high" }).ok, true);
+  const backup = exportState();
+  resetStore();
+  assert.equal(importState(backup).ok, true);
+  loadState();
+  assert.equal(getSubtaskById(t1.id, reconverted.id).sub.priority, "high");
+});
+
+test("actualStartAt, actualEndAt, autoPlannedStart, and autoPlannedEnd track actual vs planned times cleanly", () => {
+  resetStore();
+
+  const t1Ms = parseLocalInput("2026-12-24T10:15");
+  const t2Ms = parseLocalInput("2026-12-24T11:45");
+  const t3Ms = parseLocalInput("2026-12-24T12:15");
+
+  // 1. Undated task: doing -> done marks both start and end as auto-planned and retains actualStartAt + actualEndAt.
+  const undated = createTask({ title: "Undated tracked" }).task;
+  assert.equal(cycleTaskStatus(undated.id, t1Ms).status, "doing");
+  let cur = getTaskById(undated.id);
+  assert.equal(cur.actualStartAt, t1Ms);
+  assert.equal(cur.autoPlannedStart, true);
+
+  assert.equal(cycleTaskStatus(undated.id, t2Ms).status, "done");
+  cur = getTaskById(undated.id);
+  assert.equal(cur.actualStartAt, t1Ms);
+  assert.equal(cur.actualEndAt, t2Ms);
+  assert.equal(cur.autoPlannedStart, true);
+  assert.equal(cur.autoPlannedEnd, true);
+
+  // Moving to wont-do preserves actualStartAt while clearing actualEndAt; resetting to todo clears both.
+  assert.equal(setTaskStatus(undated.id, "wont-do", t3Ms).ok, true);
+  cur = getTaskById(undated.id);
+  assert.equal(cur.actualStartAt, t1Ms);
+  assert.equal(cur.actualEndAt, undefined);
+
+  assert.equal(setTaskStatus(undated.id, "todo", t3Ms).ok, true);
+  cur = getTaskById(undated.id);
+  assert.equal(cur.actualStartAt, undefined);
+  assert.equal(cur.actualEndAt, undefined);
+
+  // 2. Explicitly planned task keeps planned dates distinct from actual start/end timestamps.
+  const planned = createTask({
+    title: "Planned tracked",
+    startDue: "2026-12-24T09:00",
+    endDue: "2026-12-24T10:00",
+  }).task;
+  assert.equal(setTaskStatus(planned.id, "doing", t1Ms).ok, true);
+  assert.equal(setTaskStatus(planned.id, "done", t2Ms).ok, true);
+  cur = getTaskById(planned.id);
+  assert.equal(cur.startDue, "2026-12-24T09:00");
+  assert.equal(cur.endDue, "2026-12-24T10:00");
+  assert.equal(cur.autoPlannedStart, undefined);
+  assert.equal(cur.autoPlannedEnd, undefined);
+  assert.equal(cur.actualStartAt, t1Ms);
+  assert.equal(cur.actualEndAt, t2Ms);
+
+  // Backup round-trip preserves actual timestamps & auto-planned flags.
+  const backup = exportState();
+  resetStore();
+  assert.equal(importState(backup).ok, true);
+  loadState();
+  const restored = getTaskById(planned.id);
+  assert.equal(restored.actualStartAt, t1Ms);
+  assert.equal(restored.actualEndAt, t2Ms);
+});
