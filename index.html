@@ -1498,28 +1498,28 @@
               >
                 ← Back
               </button>
-              <button
-                class="routine-queue-btn"
-                type="button"
-                id="routineQueueBtn"
-                title="View all steps"
-              >
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M4 6h16M4 12h16M4 18h10" />
-                </svg>
-                <span>Queue</span>
-              </button>
               <div class="routine-runner-actions">
+                <button
+                  class="icon-btn routine-queue-icon-btn"
+                  type="button"
+                  id="routineQueueBtn"
+                  aria-label="Queue"
+                  title="View all steps"
+                >
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M4 6h16M4 12h16M4 18h10" />
+                  </svg>
+                </button>
                 <button
                   class="icon-btn"
                   id="routineAddStepBtn"
@@ -1899,13 +1899,6 @@
             <button
               class="sheet-menu-item"
               type="button"
-              id="routineActionResetBtn"
-            >
-              <span>Reset today's progress</span>
-            </button>
-            <button
-              class="sheet-menu-item"
-              type="button"
               id="routineActionHistoryBtn"
             >
               <span>History</span>
@@ -1916,6 +1909,46 @@
               id="routineActionDeleteBtn"
             >
               <span>Delete routine</span>
+            </button>
+          </div>
+        </div>
+        <div class="sheet-handle"></div>
+      </div>
+    </div>
+
+    <!-- Routine Step Actions Tray (`History` & `Edit`) -->
+    <div class="sheet-backdrop hidden" id="routineStepActionsSheet">
+      <div
+        class="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Step actions"
+      >
+        <div class="sheet-head">
+          <span class="sheet-title" id="routineStepActionsTitle">Step</span>
+          <button
+            class="btn sm ghost"
+            type="button"
+            id="closeRoutineStepActionsSheet"
+          >
+            Close
+          </button>
+        </div>
+        <div class="sheet-body">
+          <div class="sheet-menu-group">
+            <button
+              class="sheet-menu-item"
+              type="button"
+              id="routineStepActionHistoryBtn"
+            >
+              <span>History</span>
+            </button>
+            <button
+              class="sheet-menu-item"
+              type="button"
+              id="routineStepActionEditBtn"
+            >
+              <span>Edit</span>
             </button>
           </div>
         </div>

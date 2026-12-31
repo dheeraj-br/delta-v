@@ -1,4 +1,4 @@
-const CACHE_NAME = "delta-v-53";
+const CACHE_NAME = "delta-v-54";
 const ASSETS = [
   "./",
   "./index.html",
@@ -81,24 +81,60 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// Serve same-origin GET requests network first (bypassing HTTP cache), update cache, fall back to cache if offline.
+// Serve static immutable assets cache-first, HTML navigations network-first, and app modules stale-while-revalidate.
+function putInCache(request, response) {
+  if (!response || response.status !== 200 || response.type !== "basic") return;
+  const copy = response.clone();
+  caches
+    .open(CACHE_NAME)
+    .then((cache) => cache.put(request, copy))
+    .catch(() => {});
+}
+
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
+  if (/\.(?:woff2|png|ico|webmanifest)$/i.test(url.pathname)) {
+    event.respondWith(
+      caches.match(event.request).then(
+        (cached) =>
+          cached ||
+          fetch(event.request).then((response) => {
+            putInCache(event.request, response);
+            return response;
+          }),
+      ),
+    );
+    return;
+  }
+
+  if (
+    event.request.mode === "navigate" ||
+    url.pathname.endsWith("/") ||
+    url.pathname.endsWith(".html")
+  ) {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          putInCache(event.request, response);
+          return response;
+        })
+        .catch(() => caches.match(event.request)),
+    );
+    return;
+  }
+
   event.respondWith(
-    fetch(event.request, { cache: "no-store" })
-      .then((response) => {
-        if (response && response.status === 200 && response.type === "basic") {
-          const copy = response.clone();
-          caches
-            .open(CACHE_NAME)
-            .then((cache) => cache.put(event.request, copy))
-            .catch(() => {});
-        }
-        return response;
-      })
-      .catch(() => caches.match(event.request)),
+    caches.match(event.request).then((cached) => {
+      const networkPromise = fetch(event.request)
+        .then((response) => {
+          putInCache(event.request, response);
+          return response;
+        })
+        .catch(() => cached);
+      return cached || networkPromise;
+    }),
   );
 });

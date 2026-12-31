@@ -295,6 +295,7 @@
   flex: 1;
   min-height: 0;
   width: 100%;
+  padding-bottom: 4px;
   display: flex;
   flex-direction: row;
   align-items: stretch;
@@ -319,6 +320,7 @@
   flex: 0 0 100%;
   width: 100%;
   min-height: 100%;
+  padding: 2px 0;
   scroll-snap-align: start;
   scroll-snap-stop: always;
   display: flex;
@@ -333,7 +335,7 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  padding-top: 8px;
+  padding-top: 12px;
   flex-shrink: 0;
   pointer-events: none;
 }
@@ -396,23 +398,6 @@
 }
 .home-status-pill.is-wont-do {
   --pill-color: var(--status-wont-do);
-}
-
-.home-status-pill-top {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.home-status-pill-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  background: var(--pill-color);
-  box-shadow: 0 0 7px color-mix(in srgb, var(--pill-color) 65%, transparent);
 }
 
 .home-status-pill-count {
@@ -554,10 +539,14 @@
 }
 
 .home-routine-track {
+  flex: none;
+  width: 100%;
   margin-top: 2px;
   height: 5px;
   background: var(--surface3);
-  border: 1px solid var(--line-strong);
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
 }
 
 /* 5. Todo list stats monthly SVG widget */
@@ -645,19 +634,14 @@
 .home-mori-top {
   display: flex;
   align-items: baseline;
-  justify-content: center;
-  gap: 7px;
-}
-
-.home-mori-sep {
-  color: var(--muted);
-  font-size: var(--text-xs);
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .home-mori-title {
   font-size: var(--text-sm);
   font-weight: var(--weight-heavy);
-  line-height: 1.2;
+  line-height: 1.1;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--text);
@@ -666,25 +650,30 @@
 
 .home-mori-period {
   min-width: 0;
-  font-size: var(--text-xs);
+  font-size: var(--text-2xs);
   font-weight: var(--weight-semibold);
-  line-height: 1.2;
+  line-height: 1.1;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--muted);
 }
 
 .home-mori-main {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 16px;
+  gap: 6px;
 }
 
 .home-mori-arc-stage {
   position: relative;
-  width: 96px;
+  width: 112px;
   aspect-ratio: 120 / 100;
+  margin: 2px auto 0;
   flex-shrink: 0;
 }
 
@@ -697,7 +686,7 @@
   left: 50%;
   top: 56%;
   transform: translate(-50%, -50%);
-  font-size: var(--text-lg);
+  font-size: clamp(1.125rem, 5vw, 1.375rem);
   font-weight: var(--weight-heavy);
   line-height: 1;
   letter-spacing: -0.03em;
@@ -710,12 +699,13 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
+  align-items: center;
+  text-align: center;
+  gap: 3px;
 }
 
 .home-mori-metric {
-  font-size: var(--text-sm);
+  font-size: clamp(0.6875rem, 3vw, 0.75rem);
   line-height: 1.3;
   font-weight: var(--weight-medium);
   font-variant-numeric: tabular-nums;
@@ -780,12 +770,8 @@
     height: 26px;
   }
 
-  .home-mori-main {
-    gap: 12px;
-  }
-
   .home-mori-arc-stage {
-    width: 84px;
+    width: 96px;
   }
 }
 

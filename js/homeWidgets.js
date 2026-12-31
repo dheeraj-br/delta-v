@@ -41,6 +41,8 @@ let homeTickerId = null;
 let renderedDayKey = null;
 let renderedMinuteKey = null;
 let resizeObserver = null;
+let lastObservedChartWidth = 0;
+let lastObservedChartHeight = 0;
 const restoringPagers = new WeakSet();
 
 /* ── Persistent Widget Slide Memory ──────────────────────────────────────── */
@@ -125,10 +127,7 @@ export function buildStatusPillsHTML(counts) {
     const meta = TASK_STATUS_META[statusKey];
     const count = Number(counts?.[statusKey] || 0);
     return `<span class="home-status-pill is-${esc(statusKey)}">
-      <span class="home-status-pill-top">
-        <span class="home-status-pill-dot" aria-hidden="true"></span>
-        <span class="home-status-pill-count">${esc(count.toLocaleString())}</span>
-      </span>
+      <span class="home-status-pill-count">${esc(count.toLocaleString())}</span>
       <span class="home-status-pill-label">${esc(meta.label === "to-do" ? "todo" : meta.label)}</span>
     </span>`;
   }).join("");
@@ -342,7 +341,6 @@ function buildHomeMementoSlideInnerHTML(scale, now, config, yearSnap) {
   return `<div class="home-mori-slide" data-memento-scale="${esc(scale.id)}">
     <div class="home-mori-top">
       <span class="home-mori-title">${esc(state.title)}</span>
-      <span class="home-mori-sep" aria-hidden="true">·</span>
       <span class="home-mori-period">${esc(state.periodText)}</span>
     </div>
     <div class="home-mori-main">
@@ -416,10 +414,16 @@ function restorePagerPosition(pager, savedMap) {
   if (stepW <= 0) return;
 
   const targetLeft = idx * stepW;
+  if (Math.abs((pager.scrollLeft || 0) - targetLeft) <= 1) return;
   restoringPagers.add(pager);
+  const prevSnap = pager.style?.scrollSnapType ?? "";
+  if (pager.style) pager.style.scrollSnapType = "none";
   pager.scrollLeft = targetLeft;
 
-  const release = () => restoringPagers.delete(pager);
+  const release = () => {
+    if (pager.style) pager.style.scrollSnapType = prevSnap;
+    restoringPagers.delete(pager);
+  };
   if (typeof requestAnimationFrame === "function") {
     requestAnimationFrame(() => {
       const measuredW = getSlideStepWidth(pager);
@@ -678,21 +682,40 @@ export function initHomeWidgets() {
 
   const statsSvg = $("homeStatsSvg");
   if (statsSvg && typeof ResizeObserver === "function") {
-    resizeObserver = new ResizeObserver(() => {
-      if (isHomeViewVisible()) renderHomeStatsChart(new Date());
+    resizeObserver = new ResizeObserver((entries) => {
+      if (!isHomeViewVisible()) return;
+      const rect = entries?.[0]?.contentRect || statsSvg.getBoundingClientRect?.();
+      const width = Math.round(rect?.width || 0);
+      const height = Math.round(rect?.height || 0);
+      if (width <= 40) return;
+      if (width === lastObservedChartWidth && height === lastObservedChartHeight) {
+        return;
+      }
+      lastObservedChartWidth = width;
+      lastObservedChartHeight = height;
+      renderHomeStatsChart(new Date());
     });
     resizeObserver.observe(statsSvg);
   }
 }
 
+/** Sync live Home widgets in place on resume/focus without rebuilding pagers or DOM tiles. */
+export function syncHomeWidgetsLive(now = new Date()) {
+  const todoEl = $("homeTodoWidget");
+  if (!renderedDayKey || !todoEl || !todoEl.firstElementChild) {
+    activateHomeWidgets(now);
+    return;
+  }
+  tickHomeWidgetsInPlace(now);
+  scheduleHomeWidgetTick();
+}
+
 /** Activate Home widgets when `#homeView` is shown: re-sync layout, scroll memory, and live ticker. */
-export function activateHomeWidgets() {
-  renderHomeWidgets(new Date());
-  restoreHomeWidgetScrollPositions();
+export function activateHomeWidgets(now = new Date()) {
+  renderHomeWidgets(now);
   if (typeof requestAnimationFrame === "function") {
     requestAnimationFrame(() => {
       if (isHomeViewVisible()) {
-        renderHomeStatsChart(new Date());
         restoreHomeWidgetScrollPositions();
       }
     });

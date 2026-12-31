@@ -215,7 +215,9 @@ export function startApp() {
     syncRealtimeListRefresh();
   });
   window.addEventListener("focus", syncRealtimeListRefresh);
-  window.addEventListener("pageshow", syncRealtimeListRefresh);
+  window.addEventListener("pageshow", (e) => {
+    if (e?.persisted) syncRealtimeListRefresh();
+  });
   syncRoute();
 }
 

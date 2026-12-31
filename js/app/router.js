@@ -18,8 +18,8 @@ import {
 } from "../habits.js";
 import {
   activateHomeWidgets,
-  renderHomeWidgets,
   stopHomeWidgetTick,
+  syncHomeWidgetsLive,
 } from "../homeWidgets.js";
 import {
   activateRoutineHistoryView,
@@ -138,7 +138,7 @@ function scheduleListCountdownTick() {
 /** Immediately sync visible list countdown labels / home widgets and restart foreground tickers if active. */
 export function syncRealtimeListRefresh() {
   if (getActiveRoute().type === "home" && (typeof document === "undefined" || !document.hidden)) {
-    activateHomeWidgets();
+    syncHomeWidgetsLive();
   } else {
     stopHomeWidgetTick();
   }
@@ -238,7 +238,6 @@ export function renderApp() {
   renderHomeTileOrder();
   syncAiKeyMenuBadge();
   syncDataUsageUI();
-  renderHomeWidgets();
   if (activeRoute.type === "home") {
     activateHomeWidgets();
   }

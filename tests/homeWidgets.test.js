@@ -77,6 +77,7 @@ test("home To-do list and Workspaces widgets count tasks + subtasks across statu
   assert.match(todoHtml, /class="home-status-pill is-doing"[\s\S]*?>1<\/span>[\s\S]*?>doing<\/span>/);
   assert.match(todoHtml, /class="home-status-pill is-done"[\s\S]*?>1<\/span>[\s\S]*?>done<\/span>/);
   assert.match(todoHtml, /class="home-status-pill is-wont-do"[\s\S]*?>1<\/span>[\s\S]*?>wont do<\/span>/);
+  assert.doesNotMatch(todoHtml, /home-status-pill-dot/);
 
   const ws1 = createWorkspace({ name: "Alpha <WS>" }).workspace;
   const ws2 = createWorkspace({ name: "Beta" }).workspace;
@@ -164,7 +165,7 @@ test("home Countdowns, Todo list stats, and Memento mori widgets render expected
 
   const moriHtml = buildHomeMementoWidgetHTML(now);
   assert.match(moriHtml, /data-widget-id="memento" data-has-many="true"/);
-  assert.match(moriHtml, /class="home-mori-sep"/);
+  assert.doesNotMatch(moriHtml, /home-mori-sep/);
   for (const scale of ["day", "week", "month", "year"]) {
     assert.match(moriHtml, new RegExp(`data-slide-key="${scale}"`));
   }
@@ -375,16 +376,15 @@ test("renderHomeTileOrder keeps full-width widgets and 3-column utility row alig
 
   try {
     renderHomeTileOrder();
-    assert.equal(appended.length, DEFAULT_MENU_ITEM_ORDER.length);
-    const exportTile = appended.find((t) => t.dataset.menuId === "export");
-    const importTile = appended.find((t) => t.dataset.menuId === "import");
-    const storageTile = appended.find((t) => t.dataset.menuId === "storage");
+    const exportTile = tiles.find((t) => t.dataset.menuId === "export");
+    const importTile = tiles.find((t) => t.dataset.menuId === "import");
+    const storageTile = tiles.find((t) => t.dataset.menuId === "storage");
     // Export, import, storage occupy 1 full 3-column row cleanly
     assert.equal(exportTile.classList.contains("home-tile-row-start"), false);
     assert.equal(importTile.classList.contains("home-tile-row-start"), false);
     assert.equal(storageTile.classList.contains("home-tile-row-start"), false);
 
-    // Splitting utility tiles around a full-width tile triggers .home-tile-row-start on a multi-tile run if needed
+    // Splitting utility tiles around a full-width tile triggers reorder DOM append cleanly
     reorderMenuItems([
       "export",
       "todo",
@@ -398,6 +398,7 @@ test("renderHomeTileOrder keeps full-width widgets and 3-column utility row alig
       "memento",
     ]);
     renderHomeTileOrder();
+    assert.equal(appended.length, DEFAULT_MENU_ITEM_ORDER.length);
     assert.equal(exportTile.classList.contains("home-tile-row-start"), false);
     assert.equal(importTile.classList.contains("home-tile-row-start"), false);
   } finally {

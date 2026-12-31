@@ -1580,38 +1580,8 @@
   gap: 8px;
 }
 
-.routine-queue-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--line-strong);
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  transition:
-    background 0.15s ease,
-    border-color 0.15s ease,
-    transform 0.1s ease;
-}
-
-.routine-queue-btn svg {
-  color: var(--blue);
-  flex-shrink: 0;
-}
-
-@media (hover: hover) {
-  .routine-queue-btn:hover {
-    color: var(--text);
-    background: rgba(255, 255, 255, 0.08);
-  }
-}
-
-.routine-queue-btn:active {
-  transform: scale(0.96);
+.routine-queue-icon-btn {
+  color: var(--white);
 }
 
 .routine-runner-actions {
@@ -1729,63 +1699,14 @@
 .routine-step-card-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 14px;
+  justify-content: flex-end;
+  margin-bottom: 6px;
 }
 
-.routine-step-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: var(--surface2);
-  border: 1px solid var(--line-strong);
-  color: var(--text-secondary);
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-semibold);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.routine-step-card-meta {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.routine-step-done-indicator {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-semibold);
-  color: var(--habit-done-soft);
-}
-
-.routine-step-edit-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: var(--surface-deep);
-  border: 1px solid var(--line-strong);
-  color: var(--text-secondary);
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-semibold);
-  transition:
-    color 0.15s ease,
-    border-color 0.15s ease;
-}
-
-@media (hover: hover) {
-  .routine-step-edit-btn:hover {
-    color: var(--text);
-    border-color: var(--border-focus);
-  }
+.routine-step-menu-btn {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
 }
 
 .routine-step-title {
@@ -2056,26 +1977,6 @@
   line-height: 1.35;
   color: var(--text);
   white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.routine-history-steps {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.routine-history-step-section {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.routine-history-step-title {
-  margin: 0;
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-  color: var(--text);
   overflow-wrap: anywhere;
 }
 
@@ -2946,8 +2847,9 @@
 }
 
 .ai-usage-stats-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
   padding: 2px 0;
 }
 
@@ -2955,13 +2857,11 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding-right: 14px;
 }
 
-.ai-usage-stat:last-child {
-  padding-right: 0;
-  padding-left: 14px;
-  border-left: 1px solid var(--line);
+.ai-usage-stat + .ai-usage-stat {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
 }
 
 .ai-usage-stat-head {

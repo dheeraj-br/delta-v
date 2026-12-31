@@ -12,7 +12,6 @@ import {
   activateRoutineHistoryView,
   activateRoutineRunnerView,
   activateRoutinesOverviewView,
-  buildRoutineAllStepsHistoryHTML,
   buildRoutineQueueHTML,
   buildRoutinesOverviewHTML,
   deactivateRoutinesView,
@@ -208,32 +207,40 @@ test("routines & steps CRUD, daily session reset, step-ID stability, backup roun
   assert.equal(getRoutines().length, 1);
 });
 
-test("renderRoutineHistoryTrackerHTML stays read-only and marks a day done only when all existing steps are done", () => {
+test("renderRoutineHistoryTrackerHTML stays read-only and marks all-done green, some-done yellow, and none-done red", () => {
   resetStore();
   const dec25Ms = new Date(2026, 11, 25, 10, 0, 0, 0).getTime();
   const dec26Ms = new Date(2026, 11, 26, 10, 0, 0, 0).getTime();
+  const dec27Ms = new Date(2026, 11, 27, 10, 0, 0, 0).getTime();
   const routine = createRoutine({ title: "Morning" }, dec25Ms).routine;
   const s1 = addRoutineStep(routine.id, { title: "Step 1" }, dec25Ms).step;
   toggleRoutineStepDone(routine.id, s1.id, true, dec25Ms);
 
-  // On Dec 26, step 2 is added; only s1 is done on Dec 26 so Dec 26 is NOT fully done,
-  // while Dec 25 (when only s1 existed) remains Done!
+  // On Dec 26, step 2 is added; only s1 is done on Dec 26 -> yellow (partial),
+  // while Dec 25 (when only s1 existed) remains green (Done) and Dec 27 (0 done) is red (Missed).
   addRoutineStep(routine.id, { title: "Step 2" }, dec26Ms);
   toggleRoutineStepDone(routine.id, s1.id, true, dec26Ms);
 
   const html = renderRoutineHistoryTrackerHTML(
     getRoutineById(routine.id),
-    new Date(2026, 11, 26, 12, 0, 0, 0),
+    new Date(2026, 11, 27, 12, 0, 0, 0),
   );
   assert.doesNotMatch(html, /<button\b/i);
   assert.doesNotMatch(html, /data-habit-toggle=/);
   assert.match(html, /2026-12-24: Before creation/);
   assert.match(html, /2026-12-25: Done/);
-  assert.match(html, /2026-12-26: Unset/);
-  assert.match(html, /2026-12-27: Future date/);
+  assert.match(html, /habit-chain-node is-readonly is-month is-done/);
+  assert.match(html, /2026-12-26: Partial/);
+  assert.match(html, /habit-chain-node is-readonly is-month is-skipped/);
+  assert.match(html, /2026-12-27: Missed/);
+  assert.match(html, /habit-chain-node is-readonly is-month is-wont/);
+  assert.match(html, /2026-12-28: Future date/);
   assert.match(html, /1 done/);
-  assert.doesNotMatch(html, /skipped/);
-  assert.doesNotMatch(html, /won't do/);
+  assert.match(html, /1 partial/);
+  assert.match(html, /1 missed/);
+  assert.doesNotMatch(html, />[^<]*skipped/i);
+  assert.doesNotMatch(html, />[^<]*won't do/i);
+  assert.ok(dec27Ms > dec26Ms);
 });
 
 test("renderRoutineStepHistoryTrackerHTML renders read-only Monthly & Weekly calendars per individual step", () => {
@@ -242,7 +249,7 @@ test("renderRoutineStepHistoryTrackerHTML renders read-only Monthly & Weekly cal
   const dec26Ms = new Date(2026, 11, 26, 10, 0, 0, 0).getTime();
   const routine = createRoutine({ title: "Morning" }, dec25Ms).routine;
   const s1 = addRoutineStep(routine.id, { title: "Hydrate" }, dec25Ms).step;
-  const s2 = addRoutineStep(routine.id, { title: "Meditate" }, dec25Ms).step;
+  addRoutineStep(routine.id, { title: "Meditate" }, dec25Ms);
   toggleRoutineStepDone(routine.id, s1.id, true, dec25Ms);
   toggleRoutineStepDone(routine.id, s1.id, false, dec26Ms);
 
@@ -256,15 +263,6 @@ test("renderRoutineStepHistoryTrackerHTML renders read-only Monthly & Weekly cal
   assert.match(s1Html, /2026-12-25: Done/);
   assert.match(s1Html, /2026-12-26: Unset/);
   assert.match(s1Html, /1 done/);
-
-  const allHtml = buildRoutineAllStepsHistoryHTML(
-    saved,
-    new Date(2026, 11, 26, 12, 0, 0, 0),
-  );
-  assert.match(allHtml, /1\. Hydrate/);
-  assert.match(allHtml, /2\. Meditate/);
-  assert.doesNotMatch(allHtml, /<button\b/i);
-  assert.equal(s2.title, "Meditate");
 });
 
 test("buildRoutinesOverviewHTML and buildRoutineQueueHTML handle empty, active, and completed routines safely", () => {
@@ -370,9 +368,13 @@ test("index.html wires Routines home tile with updated icon and all Runner/Queue
     "routineQueueList",
     "routineActionsSheet",
     "routineActionRenameBtn",
-    "routineActionResetBtn",
     "routineActionHistoryBtn",
     "routineActionDeleteBtn",
+    "routineStepActionsSheet",
+    "routineStepActionsTitle",
+    "closeRoutineStepActionsSheet",
+    "routineStepActionHistoryBtn",
+    "routineStepActionEditBtn",
     "routineStepFormSheet",
     "routineStepFormTitleBtn",
     "routineStepFormDescBtn",
@@ -382,6 +384,12 @@ test("index.html wires Routines home tile with updated icon and all Runner/Queue
     assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
   }
 
+  assert.equal(html.includes('id="routineActionResetBtn"'), false);
+  assert.doesNotMatch(html, /Reset today's progress/);
+  assert.match(
+    html,
+    /<div class="routine-runner-actions">\s*<button[^>]*class="icon-btn routine-queue-icon-btn"[^>]*id="routineQueueBtn"[^>]*>[\s\S]*?<button[^>]*id="routineAddStepBtn"/,
+  );
   assert.match(
     html,
     /id="menuRoutinesBtn"[\s\S]*?<svg\b[\s\S]*?M3 11v-1a4 4 0 0 1 4-4h14[\s\S]*?<span class="home-tile-label">Routines<\/span>/,
@@ -393,10 +401,13 @@ test("index.html wires Routines home tile with updated icon and all Runner/Queue
   assert.doesNotMatch(bottomBar, /skip/i);
 
   const viewsCss = fs.readFileSync(path.join(rootDir, "css/views.css"), "utf8");
+  const homeCss = fs.readFileSync(path.join(rootDir, "css/home.css"), "utf8");
   const sheetsCss = fs.readFileSync(path.join(rootDir, "css/sheets.css"), "utf8");
   assert.match(sheetsCss, /\.sheet-body\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\)/);
   assert.match(viewsCss, /\.routine-queue-item-title\s*\{[\s\S]*?white-space:\s*normal[\s\S]*?overflow-wrap:\s*anywhere/);
   assert.doesNotMatch(viewsCss, /\.routine-complete-card/);
+  assert.match(viewsCss, /\.ai-usage-stats-grid\s*\{[\s\S]*?flex-direction:\s*column/);
+  assert.match(homeCss, /\.home-routine-track\s*\{[\s\S]*?flex:\s*none[\s\S]*?height:\s*5px/);
 });
 
 test("routinesView lifecycle handles overview, 0-step empty state, focus runner without completion screen, keyboard guards, step edit/history, and routine actions", async () => {
@@ -474,9 +485,13 @@ test("routinesView lifecycle handles overview, 0-step empty state, focus runner 
     ["routineActionsSheet", makeEl()],
     ["closeRoutineActionsSheet", makeEl()],
     ["routineActionRenameBtn", makeEl()],
-    ["routineActionResetBtn", makeEl()],
     ["routineActionHistoryBtn", makeEl()],
     ["routineActionDeleteBtn", makeEl()],
+    ["routineStepActionsSheet", makeEl()],
+    ["routineStepActionsTitle", makeEl()],
+    ["closeRoutineStepActionsSheet", makeEl()],
+    ["routineStepActionHistoryBtn", makeEl()],
+    ["routineStepActionEditBtn", makeEl()],
     ["routineStepFormSheet", makeEl()],
     ["closeRoutineStepFormSheet", makeEl()],
     ["routineStepFormSheetTitle", makeEl()],
@@ -504,6 +519,7 @@ test("routinesView lifecycle handles overview, 0-step empty state, focus runner 
   for (const id of [
     "routineQueueSheet",
     "routineActionsSheet",
+    "routineStepActionsSheet",
     "routineStepFormSheet",
     "confirmSheet",
     "textPopoutSheet",
@@ -571,7 +587,7 @@ test("routinesView lifecycle handles overview, 0-step empty state, focus runner 
     assert.equal(elements.get("routineBottomBar").classList.contains("hidden"), true);
     assert.match(elements.get("routineRunnerStage").innerHTML, /Add Step/);
 
-    // Opening Study Chain renders Step 1 of 2 with History/Edit buttons and Show more toggle
+    // Opening Study Chain renders Step 1 of 2 with 3-dots step menu (no step count/done badge on card)
     assert.equal(activateRoutineRunnerView(rStudy.id), true);
     assert.equal(elements.get("routineBottomBar").classList.contains("hidden"), false);
     assert.equal(elements.get("routineProgressLabel").textContent, "Step 1 of 2");
@@ -580,8 +596,9 @@ test("routinesView lifecycle handles overview, 0-step empty state, focus runner 
     assert.equal(elements.get("routineNextBtn").disabled, false);
     assert.equal(elements.get("routineNextLabel").textContent, "Next");
     assert.match(elements.get("routineRunnerStage").innerHTML, /Show more/);
-    assert.match(elements.get("routineRunnerStage").innerHTML, /data-routine-step-history="/);
-    assert.match(elements.get("routineRunnerStage").innerHTML, /data-routine-edit-step="/);
+    assert.match(elements.get("routineRunnerStage").innerHTML, /data-routine-step-menu="/);
+    assert.doesNotMatch(elements.get("routineRunnerStage").innerHTML, /routine-step-badge/);
+    assert.doesNotMatch(elements.get("routineRunnerStage").innerHTML, /routine-step-done-indicator/);
 
     // Keyboard Enter inside a button does NOT toggle Done; Enter outside buttons toggles Done
     const onKeyDown = docListeners.get("keydown");
@@ -600,6 +617,7 @@ test("routinesView lifecycle handles overview, 0-step empty state, focus runner 
       preventDefault: () => {},
     });
     assert.equal(isRoutineStepDoneOnDate(getRoutineById(rStudy.id).steps[0]), true);
+    assert.doesNotMatch(elements.get("routineRunnerStage").innerHTML, /routine-step-done-indicator/);
     assert.equal(elements.get("routineDoneLabel").textContent, "Undo");
     assert.equal(elements.get("routineDoneCounterBtn").textContent, "1/2 Done");
     assert.ok(changedCalls >= 1);
@@ -624,20 +642,27 @@ test("routinesView lifecycle handles overview, 0-step empty state, focus runner 
     assert.equal(elements.get("routineBottomBar").classList.contains("hidden"), false);
     assert.doesNotMatch(elements.get("routineRunnerStage").innerHTML, /Session Complete!/);
 
-    // Clicking History on Step 2 navigates to per-step history view
+    // Opening Step 2 ⋮ menu and tapping History navigates to per-step history view
     elements.get("routineRunnerStage").dispatch("click", {
       target: {
         closest: (sel) =>
-          sel === "[data-routine-step-history]"
-            ? { dataset: { routineStepHistory: s2.id } }
+          sel === "[data-routine-step-menu]"
+            ? {
+                dataset: { routineStepMenu: s2.id },
+                setAttribute: () => {},
+              }
             : null,
       },
     });
+    assert.equal(elements.get("routineStepActionsSheet").classList.contains("hidden"), false);
+    assert.equal(elements.get("routineStepActionsTitle").textContent, "Step Two");
+    elements.get("routineStepActionHistoryBtn").dispatch("click");
+    assert.equal(elements.get("routineStepActionsSheet").classList.contains("hidden"), true);
     assert.equal(navigated.at(-1), `#routine-step-history=${rStudy.id}/${s2.id}`);
     assert.equal(activateRoutineHistoryView(rStudy.id, s2.id), true);
     assert.equal(elements.get("routineHistoryHeading").textContent, "Step Two");
     assert.match(elements.get("routineHistoryContainer").innerHTML, />Week</);
-    assert.doesNotMatch(elements.get("routineHistoryContainer").innerHTML, /1\. Step One/);
+    assert.doesNotMatch(elements.get("routineHistoryContainer").innerHTML, /partial/);
     assert.doesNotMatch(elements.get("routineHistoryContainer").innerHTML, /<button\b/i);
 
     elements.get("routineHistoryBackBtn").dispatch("click");
@@ -651,8 +676,20 @@ test("routinesView lifecycle handles overview, 0-step empty state, focus runner 
     assert.match(elements.get("routineQueueList").innerHTML, /Step Two/);
     elements.get("closeRoutineQueueSheet").dispatch("click");
 
-    // Edit step sheet opens prefilled with delete button visible
-    assert.equal(openEditRoutineStepSheet(rStudy.id, s2.id), true);
+    // Step ⋮ menu Edit action opens edit step sheet prefilled with delete button visible
+    elements.get("routineRunnerStage").dispatch("click", {
+      target: {
+        closest: (sel) =>
+          sel === "[data-routine-step-menu]"
+            ? {
+                dataset: { routineStepMenu: s2.id },
+                setAttribute: () => {},
+              }
+            : null,
+      },
+    });
+    elements.get("routineStepActionEditBtn").dispatch("click");
+    assert.equal(elements.get("routineStepActionsSheet").classList.contains("hidden"), true);
     assert.equal(elements.get("routineStepFormSheet").classList.contains("hidden"), false);
     assert.equal(elements.get("deleteRoutineStepFormBtn").classList.contains("hidden"), false);
     assert.equal(elements.get("routineStepFormTitlePreview").textContent, "Step Two");
@@ -670,22 +707,18 @@ test("routinesView lifecycle handles overview, 0-step empty state, focus runner 
     elements.get("textPopoutDoneBtn").dispatch("click");
     assert.equal(getRoutines().length, 3);
 
-    // ⋮ -> History view renders read-only Monthly & Weekly calendars for all steps
+    // ⋮ -> History view renders consolidated green/yellow/red calendar (Step 1 done, Step 2 unset -> yellow/partial)
     elements.get("routineActionHistoryBtn").dispatch("click");
     assert.equal(navigated.at(-1), `#routine-history=${rStudy.id}`);
     assert.equal(activateRoutineHistoryView(rStudy.id), true);
     assert.equal(elements.get("routineHistoryHeading").textContent, "Focused Study");
-    assert.match(elements.get("routineHistoryContainer").innerHTML, /1\. Step One/);
-    assert.match(elements.get("routineHistoryContainer").innerHTML, /2\. Step Two/);
-    assert.match(elements.get("routineHistoryContainer").innerHTML, /1 done/);
+    assert.match(elements.get("routineHistoryContainer").innerHTML, /habit-chain-node is-readonly is-month is-skipped/);
+    assert.match(elements.get("routineHistoryContainer").innerHTML, /1 partial/);
+    assert.doesNotMatch(elements.get("routineHistoryContainer").innerHTML, /1\. Step One/);
     assert.doesNotMatch(elements.get("routineHistoryContainer").innerHTML, /<button\b/i);
 
-    // Reset today's progress & delete routine via menu
+    // Delete routine via menu
     assert.equal(activateRoutineRunnerView(rStudy.id), true);
-    elements.get("routineActionResetBtn").dispatch("click");
-    assert.equal(elements.get("routineDoneCounterBtn").textContent, "0/2 Done");
-    assert.equal(elements.get("routineProgressLabel").textContent, "Step 1 of 2");
-
     elements.get("routineMenuBtn").dispatch("click");
     assert.equal(elements.get("routineActionsSheet").classList.contains("hidden"), false);
     elements.get("routineActionDeleteBtn").dispatch("click");

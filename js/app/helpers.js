@@ -302,9 +302,16 @@ export function renderHomeTileOrder() {
     col = 0;
   }
 
-  gridEl.append(...ordered);
+  const orderChanged =
+    ordered.length !== tiles.length ||
+    ordered.some((tile, idx) => tile !== tiles[idx]);
+  if (orderChanged) {
+    gridEl.append(...ordered);
+  }
   syncHomeReorderUI();
-  restoreHomeWidgetScrollPositions();
+  if (orderChanged) {
+    restoreHomeWidgetScrollPositions();
+  }
 }
 
 /** Update AI key status indicators in headers (`#reviewAiKeyBtn` / `#homeAiBtn`). */

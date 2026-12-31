@@ -188,14 +188,16 @@ function renderDayNodeHTML({
   grid,
   sizeClass,
   interactive = true,
+  statusLabels = null,
 }) {
+  const statusLabel = status
+    ? statusLabels?.[status] || STATUS_META[status]?.label || "Done"
+    : "Unset";
   const label = isFuture
     ? "Future date"
     : isPreCreate
       ? "Before creation"
-      : status
-        ? STATUS_META[status]?.label || "Done"
-        : "Unset";
+      : statusLabel;
   const isToday = date === today;
   const statusClass = isFuture
     ? "is-future"
@@ -234,7 +236,12 @@ function resolveCalendarDayState(done, date, today, { minDate = "", twoStateOnly
 
 /** Render the Monday-first monthly calendar grid with intra-row chain connectors. */
 function renderMonthGridHTML(item, done, today, anchor, options = {}) {
-  const { interactive = true, minDate = "", twoStateOnly = false } = options;
+  const {
+    interactive = true,
+    minDate = "",
+    twoStateOnly = false,
+    statusLabels = null,
+  } = options;
   const headers = MONTH_WEEKDAY_HEADERS.map(
     (name) => `<div class="habit-month-col-head">${name}</div>`,
   ).join("");
@@ -275,6 +282,7 @@ function renderMonthGridHTML(item, done, today, anchor, options = {}) {
           grid: "month",
           sizeClass: "is-month",
           interactive,
+          statusLabels,
         })}
       </div>`;
     })
@@ -285,7 +293,12 @@ function renderMonthGridHTML(item, done, today, anchor, options = {}) {
 
 /** Render the current Monday–Sunday week strip with horizontal chain connectors. */
 export function renderWeekGridHTML(item, done, today, anchor, options = {}) {
-  const { interactive = true, minDate = "", twoStateOnly = false } = options;
+  const {
+    interactive = true,
+    minDate = "",
+    twoStateOnly = false,
+    statusLabels = null,
+  } = options;
   const dates = weekDates(anchor);
 
   return `<div class="habit-week-grid">${dates
@@ -322,6 +335,7 @@ export function renderWeekGridHTML(item, done, today, anchor, options = {}) {
             grid: "week",
             sizeClass: "is-week",
             interactive,
+            statusLabels,
           })}
         </div>
       </div>`;
@@ -329,13 +343,15 @@ export function renderWeekGridHTML(item, done, today, anchor, options = {}) {
     .join("")}</div>`;
 }
 
-/** Shared builder for Habit and read-only Card History Monthly/Weekly tracker cards. */
+/** Shared builder for Habit and read-only Routine History Monthly/Weekly tracker cards. */
 function buildTrackerCardHTML(item, anchor = new Date(), options = {}) {
   const {
     interactive = true,
     minDate = "",
     twoStateOnly = false,
     showAllStatusPills = true,
+    statusLabels = null,
+    pillLabels = null,
   } = options;
   const habitColor = item.color || HABIT_DEFAULT_COLOR;
   const done = item.done || {};
@@ -347,19 +363,22 @@ function buildTrackerCardHTML(item, anchor = new Date(), options = {}) {
   const counts = getMonthStatusCounts(done, anchor);
   const streak = currentStreak(done, anchor);
   const streakLabel = streak === 1 ? "day streak" : "days streak";
+  const donePillText = pillLabels?.done || "done";
+  const skippedPillText = pillLabels?.skipped || "skipped";
+  const wontPillText = pillLabels?.wont || "won't do";
 
   const pillsHTML = showAllStatusPills
     ? `<span class="habit-pill is-done">
-            <span class="habit-pill-dot" aria-hidden="true"></span>${counts.done} done
+            <span class="habit-pill-dot" aria-hidden="true"></span>${counts.done} ${donePillText}
           </span>
           <span class="habit-pill is-skipped">
-            <span class="habit-pill-dot" aria-hidden="true"></span>${counts.skipped} skipped
+            <span class="habit-pill-dot" aria-hidden="true"></span>${counts.skipped} ${skippedPillText}
           </span>
           <span class="habit-pill is-wont">
-            <span class="habit-pill-dot" aria-hidden="true"></span>${counts.wont} won't do
+            <span class="habit-pill-dot" aria-hidden="true"></span>${counts.wont} ${wontPillText}
           </span>`
     : `<span class="habit-pill is-done">
-            <span class="habit-pill-dot" aria-hidden="true"></span>${counts.done} done
+            <span class="habit-pill-dot" aria-hidden="true"></span>${counts.done} ${donePillText}
           </span>`;
 
   return `<section class="habit-tracker-card" style="--habit-accent:${esc(habitColor)}">
@@ -369,7 +388,7 @@ function buildTrackerCardHTML(item, anchor = new Date(), options = {}) {
           <div class="habit-panel-head">
             <h3 class="habit-panel-title">${esc(monthLabel)}</h3>
           </div>
-          ${renderMonthGridHTML(item, done, today, anchor, { interactive, minDate, twoStateOnly })}
+          ${renderMonthGridHTML(item, done, today, anchor, { interactive, minDate, twoStateOnly, statusLabels })}
         </div>
         <div class="habit-pills">
           ${pillsHTML}
@@ -381,7 +400,7 @@ function buildTrackerCardHTML(item, anchor = new Date(), options = {}) {
           <div class="habit-panel-head">
             <h3 class="habit-panel-title">Week</h3>
           </div>
-          ${renderWeekGridHTML(item, done, today, anchor, { interactive, minDate, twoStateOnly })}
+          ${renderWeekGridHTML(item, done, today, anchor, { interactive, minDate, twoStateOnly, statusLabels })}
         </div>
         <div class="habit-streak-row">
           <span class="habit-streak-pill">
@@ -431,11 +450,21 @@ export function renderRoutineStepHistoryTrackerHTML(step, anchor = new Date()) {
   );
 }
 
-/** Build non-editable Monthly/Weekly tracker HTML for a routine's history view. */
+/**
+ * Build non-editable consolidated Monthly/Weekly tracker HTML for a routine's History menu:
+ * - green ("done"): all active steps completed
+ * - yellow ("skipped"): some (1..n-1) active steps completed
+ * - red ("wont"): none (0) active steps completed
+ */
 export function renderRoutineHistoryTrackerHTML(routine, anchor = new Date()) {
   const todayKey = isoDate(anchor);
   const steps = Array.isArray(routine?.steps) ? routine.steps : [];
-  const derivedDone = {};
+  const derivedStatus = {};
+  const stepDates = steps
+    .map((s) => s?.createdDate)
+    .filter((d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d))
+    .sort();
+  const minDate = stepDates[0] || routine?.createdDate || "";
 
   if (steps.length > 0) {
     const candidateDates = new Set([
@@ -458,11 +487,17 @@ export function renderRoutineHistoryTrackerHTML(routine, anchor = new Date()) {
           (!step.createdDate || step.createdDate <= dayKey) ||
           step.done?.[dayKey] === true,
       );
-      if (
-        activeStepsOnDay.length > 0 &&
-        activeStepsOnDay.every((step) => step.done?.[dayKey] === true)
-      ) {
-        derivedDone[dayKey] = true;
+      if (activeStepsOnDay.length === 0) continue;
+
+      const doneCount = activeStepsOnDay.filter(
+        (step) => step.done?.[dayKey] === true,
+      ).length;
+      if (doneCount === activeStepsOnDay.length) {
+        derivedStatus[dayKey] = "done";
+      } else if (doneCount > 0) {
+        derivedStatus[dayKey] = "skipped";
+      } else {
+        derivedStatus[dayKey] = "wont";
       }
     }
   }
@@ -471,14 +506,24 @@ export function renderRoutineHistoryTrackerHTML(routine, anchor = new Date()) {
     {
       id: routine?.id || "",
       color: HABIT_DEFAULT_COLOR,
-      done: derivedDone,
+      done: derivedStatus,
     },
     anchor,
     {
       interactive: false,
-      minDate: routine?.createdDate || "",
-      twoStateOnly: true,
-      showAllStatusPills: false,
+      minDate,
+      twoStateOnly: false,
+      showAllStatusPills: true,
+      statusLabels: {
+        done: "Done",
+        skipped: "Partial",
+        wont: "Missed",
+      },
+      pillLabels: {
+        done: "done",
+        skipped: "partial",
+        wont: "missed",
+      },
     },
   );
 }
