@@ -2299,8 +2299,32 @@
 
 .review-ask-reply > p,
 .review-ask-reply > ul,
-.review-ask-reply > ol {
+.review-ask-reply > ol,
+.review-ask-reply > pre {
   margin: 0;
+}
+
+.review-code-block {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-deep);
+  border: 1px solid var(--line);
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.review-code-block code {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: inherit;
+}
+
+.review-suggest-review {
+  margin-bottom: 4px;
 }
 
 .review-ask-reply > ul,

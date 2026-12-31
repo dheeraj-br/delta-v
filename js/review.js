@@ -21,6 +21,7 @@ import { toast } from "./sheets/modalSheets.js";
 import {
   createSubtaskInScope,
   createTaskInScope,
+  exportState,
   getWeeklyReviewSnapshot,
 } from "./store.js";
 import { $, esc } from "./utils.js";
@@ -106,6 +107,8 @@ export function formatDescriptiveAnswerHTML(rawText) {
   let listType = null;
   let listItems = [];
   let paraLines = [];
+  let inCodeBlock = false;
+  let codeLines = [];
 
   const flushPara = () => {
     if (paraLines.length === 0) return;
@@ -127,15 +130,38 @@ export function formatDescriptiveAnswerHTML(rawText) {
     listItems = [];
   };
 
+  const flushCode = () => {
+    blocks.push(`<pre class="review-code-block"><code>${esc(codeLines.join("\n"))}</code></pre>`);
+    codeLines = [];
+    inCodeBlock = false;
+  };
+
   for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (!line) {
+    const trimmed = rawLine.trim();
+    if (trimmed.startsWith("```")) {
+      flushPara();
+      flushList();
+      if (inCodeBlock) {
+        flushCode();
+      } else {
+        inCodeBlock = true;
+        codeLines = [];
+      }
+      continue;
+    }
+
+    if (inCodeBlock) {
+      codeLines.push(rawLine);
+      continue;
+    }
+
+    if (!trimmed) {
       flushPara();
       flushList();
       continue;
     }
 
-    const headingMatch = /^#{1,4}\s+(.+)$/.exec(line);
+    const headingMatch = /^#{1,4}\s+(.+)$/.exec(trimmed);
     if (headingMatch) {
       flushPara();
       flushList();
@@ -145,7 +171,7 @@ export function formatDescriptiveAnswerHTML(rawText) {
       continue;
     }
 
-    const bulletMatch = /^[-*•]\s+(.+)$/.exec(line);
+    const bulletMatch = /^[-*•]\s+(.+)$/.exec(trimmed);
     if (bulletMatch) {
       flushPara();
       if (listType !== "ul") {
@@ -156,7 +182,7 @@ export function formatDescriptiveAnswerHTML(rawText) {
       continue;
     }
 
-    const numMatch = /^\d+[.)]\s+(.+)$/.exec(line);
+    const numMatch = /^\d+[.)]\s+(.+)$/.exec(trimmed);
     if (numMatch) {
       flushPara();
       if (listType !== "ol") {
@@ -171,6 +197,7 @@ export function formatDescriptiveAnswerHTML(rawText) {
     paraLines.push(rawLine.trimEnd());
   }
 
+  if (inCodeBlock) flushCode();
   flushPara();
   flushList();
   return blocks.join("");
@@ -339,6 +366,9 @@ export function buildTaskSuggestionsHTML(
   const suggestions = Array.isArray(suggestResult.suggestions)
     ? suggestResult.suggestions
     : [];
+  const reviewHtml = suggestResult.review
+    ? `<div class="review-ask-reply review-suggest-review">${formatDescriptiveAnswerHTML(suggestResult.review)}</div>`
+    : "";
   const metaParts = [];
   if (suggestResult.model) metaParts.push(suggestResult.model);
   if (suggestResult.askedAt) metaParts.push(formatGeneratedTime(suggestResult.askedAt));
@@ -350,8 +380,11 @@ export function buildTaskSuggestionsHTML(
   if (suggestions.length === 0) {
     const emptyMsg =
       String(suggestResult.emptyMessage ?? "").trim() ||
-      "No tasks or subtasks are relevant to your question.";
-    return `<p class="review-ask-status">${esc(emptyMsg)}</p>${metaFooter}`;
+      (reviewHtml ? "" : "No tasks or subtasks are relevant to your question.");
+    const emptyHtml = emptyMsg
+      ? `<p class="review-ask-status">${esc(emptyMsg)}</p>`
+      : "";
+    return `${reviewHtml}${emptyHtml}${metaFooter}`;
   }
 
   const cardsHtml = suggestions
@@ -397,7 +430,7 @@ export function buildTaskSuggestionsHTML(
     })
     .join("");
 
-  return `<div class="review-idea-list">${cardsHtml}</div>${metaFooter}`;
+  return `${reviewHtml}<div class="review-idea-list">${cardsHtml}</div>${metaFooter}`;
 }
 
 /** Sync search bar placeholder, clear, and submit button states. */
@@ -553,7 +586,7 @@ function submitAskForm() {
   }
 }
 
-/** Execute a free-form Ask query against Gemini with full 7-day task context. */
+/** Execute an unrestricted AI Ask query passing complete app JSON context. */
 async function runTaskQuery(question) {
   cancelQueryRequest();
   const reqSeq = ++queryRequestSeq;
@@ -564,9 +597,11 @@ async function runTaskQuery(question) {
   renderReview();
 
   try {
+    const jsonData = exportState();
     const snapshot = getWeeklyReviewSnapshot();
     const queryResult = await queryWeeklyTasksWithGemini({
       question,
+      jsonData,
       snapshot,
       signal: controller.signal,
     });
@@ -585,7 +620,7 @@ async function runTaskQuery(question) {
   }
 }
 
-/** Execute a task/subtask suggestion request for the asked question. */
+/** Execute a review + task/subtask suggestion request passing complete app JSON context. */
 async function runTaskSuggestions(question) {
   cancelSuggestRequest();
   const reqSeq = ++suggestRequestSeq;
@@ -596,9 +631,11 @@ async function runTaskSuggestions(question) {
   renderReview();
 
   try {
+    const jsonData = exportState();
     const snapshot = getWeeklyReviewSnapshot();
     const result = await suggestTasksWithGemini({
       question,
+      jsonData,
       snapshot,
       signal: controller.signal,
     });

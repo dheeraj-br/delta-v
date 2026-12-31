@@ -7,7 +7,6 @@
 
 import {
   addGeminiApiKey,
-  buildCompactWeeklyPayload,
   deleteGeminiApiKey,
   getActiveGeminiApiKeyEntry,
   getActiveGeminiApiKeyId,
@@ -26,7 +25,7 @@ import {
 import { DEFAULT_GEMINI_MODEL, GEMINI_MODEL_OPTIONS } from "./constants.js";
 import { askConfirm, toast } from "./sheets/modalSheets.js";
 import { bindTrayClose, openTray } from "./sheets/trayManager.js";
-import { getWeeklyReviewSnapshot } from "./store.js";
+import { exportState } from "./store.js";
 import { $, esc } from "./utils.js";
 
 const CUSTOM_MODEL_SENTINEL = "__custom__";
@@ -418,13 +417,12 @@ function syncFormState() {
   renderUsageSection();
 }
 
-/** Build formatted and compact JSON representations of the 7-day AI payload. */
-export function getFormattedAiDataPreview(nowMs = Date.now()) {
-  const snapshot = getWeeklyReviewSnapshot(nowMs);
-  const payload = buildCompactWeeklyPayload(snapshot);
+/** Build formatted and compact JSON representations of the complete app JSON context. */
+export function getFormattedAiDataPreview() {
+  const payload = exportState();
   const compact = JSON.stringify(payload);
   const pretty = JSON.stringify(payload, null, 2);
-  return { snapshot, payload, compact, pretty };
+  return { payload, compact, pretty };
 }
 
 /** Open full-screen edge-to-edge `#aiDataPreviewSheet` showing the structured JSON payload. */

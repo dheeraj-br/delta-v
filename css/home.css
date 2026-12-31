@@ -544,9 +544,20 @@
   margin-top: 2px;
   height: 5px;
   background: var(--surface3);
-  border: 0;
   border-radius: 999px;
   overflow: hidden;
+}
+
+.home-routine-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--blue);
+  transition: width 0.3s ease;
+}
+
+.home-routine-fill.is-complete {
+  background: var(--habit-done-soft);
 }
 
 /* 5. Todo list stats monthly SVG widget */
@@ -632,10 +643,12 @@
 }
 
 .home-mori-top {
+  width: min(100%, 172px);
+  margin: 0 auto;
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: 12px;
 }
 
 .home-mori-title {

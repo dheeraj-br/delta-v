@@ -263,8 +263,8 @@ export function buildHomeRoutinesWidgetHTML(
           <h3 class="home-routine-title" title="${esc(routine.title)}">${esc(routine.title)}</h3>
           <span class="home-routine-count">${done}/${total}</span>
         </div>
-        <div class="routine-home-track home-routine-track" aria-hidden="true">
-          <div class="routine-home-fill${isFinished ? " is-complete" : ""}" style="width:${pct}%"></div>
+        <div class="home-routine-track" aria-hidden="true">
+          <div class="home-routine-fill${isFinished ? " is-complete" : ""}" style="width:${pct}%"></div>
         </div>
       </div>`,
     };

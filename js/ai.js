@@ -43,10 +43,15 @@ const TASK_DRAFT_SCHEMA = {
 const TASK_SUGGESTIONS_SCHEMA = {
   type: "object",
   properties: {
+    review: {
+      type: "string",
+      description:
+        "Unrestricted review, analysis, and suggestions/advice referencing the user's jsonData (plain text or Markdown).",
+    },
     suggestions: {
       type: "array",
       description:
-        "Relevant task or subtask suggestions tailored to the user's question. Return [] if no tasks or subtasks are relevant.",
+        "Relevant task or subtask suggestions tailored to the user's question and jsonData. Return [] only if no task/subtask cards apply.",
       items: {
         type: "object",
         properties: {
@@ -93,65 +98,10 @@ const TASK_SUGGESTIONS_SCHEMA = {
     emptyMessage: {
       type: "string",
       description:
-        "When suggestions is empty: brief 1-sentence message stating no tasks or subtasks are relevant to the question asked. Empty string when suggestions is non-empty.",
+        "When suggestions is empty: brief 1-sentence message stating no tasks or subtasks apply. Empty string when suggestions is non-empty.",
     },
   },
-  required: ["suggestions", "emptyMessage"],
-};
-
-const ASK_RESULT_SCHEMA = {
-  type: "object",
-  properties: {
-    summary: {
-      type: "string",
-      description:
-        "Direct 1-3 sentence takeaway answering the user's question clearly up front.",
-    },
-    sections: {
-      type: "array",
-      description:
-        "1-5 logical sections organizing the full answer. Use 1 focused section for simple questions, or 2-5 for broader questions.",
-      items: {
-        type: "object",
-        properties: {
-          heading: {
-            type: "string",
-            description:
-              "Short descriptive section heading (e.g., 'Completed wins', 'Blocked items', 'Next steps').",
-          },
-          style: {
-            type: "string",
-            enum: ["bullets", "numbered"],
-            description:
-              "Use 'numbered' for ordered steps or prioritized actions; otherwise 'bullets'.",
-          },
-          points: {
-            type: "array",
-            description: "Concrete, detailed points for this section.",
-            items: {
-              type: "object",
-              properties: {
-                text: {
-                  type: "string",
-                  description:
-                    "Clear point referencing specific tasks, scopes, dates, statuses, comments, routines, or habits when relevant. Use **bold** for key task/topic lead-ins and `code` for statuses or short tags.",
-                },
-                subpoints: {
-                  type: "array",
-                  description:
-                    "Optional nested detail bullets for subtasks, comment notes, dates, or breakdown steps. Empty array if unnecessary.",
-                  items: { type: "string" },
-                },
-              },
-              required: ["text", "subpoints"],
-            },
-          },
-        },
-        required: ["heading", "style", "points"],
-      },
-    },
-  },
-  required: ["summary", "sections"],
+  required: ["review", "suggestions", "emptyMessage"],
 };
 
 /* ── Multiple API Keys & Model Selection ─────────────────────────────────── */
@@ -870,10 +820,77 @@ export async function draftTaskWithGemini({
   return { title, description };
 }
 
-/** Suggest relevant tasks or subtasks for a user question without generating any text answer or review. */
+/** Extract active scope descriptors and parent-task targets from full app JSON or compact snapshot fallback. */
+function extractSuggestContext(contextJson, snapshot) {
+  if (contextJson && Array.isArray(contextJson.tasks)) {
+    const activeScopes = [{ id: "main", name: "Main list" }];
+    const activeTasks = [];
+
+    const mainArchivedCats = new Set(
+      (contextJson.categories || [])
+        .filter((c) => Boolean(c?.archived))
+        .map((c) => c.id),
+    );
+    for (const task of contextJson.tasks) {
+      if (!task?.id) continue;
+      const catKey = task.categoryId || task.category;
+      if (mainArchivedCats.has(catKey)) continue;
+      activeTasks.push({
+        id: task.id,
+        title: String(task.title ?? ""),
+        scopeId: "main",
+      });
+    }
+
+    for (const ws of contextJson.workspaces || []) {
+      if (!ws?.id || ws.archived) continue;
+      activeScopes.push({ id: ws.id, name: String(ws.name ?? "") });
+      const wsArchivedCats = new Set(
+        (ws.categories || [])
+          .filter((c) => Boolean(c?.archived))
+          .map((c) => c.id),
+      );
+      for (const task of ws.tasks || []) {
+        if (!task?.id) continue;
+        const catKey = task.categoryId || task.category;
+        if (wsArchivedCats.has(catKey)) continue;
+        activeTasks.push({
+          id: task.id,
+          title: String(task.title ?? ""),
+          scopeId: ws.id,
+        });
+      }
+    }
+
+    return { activeScopes, activeTasks };
+  }
+
+  const activeScopes = Array.isArray(snapshot?.activeScopes)
+    ? snapshot.activeScopes
+    : [{ id: "main", name: "Main list" }];
+  const activeScopeIds = new Set(activeScopes.map((scope) => scope.id));
+  const activeTasks = (snapshot?.items || [])
+    .filter(
+      (item) =>
+        item &&
+        !item.archived &&
+        activeScopeIds.has(item.scopeId) &&
+        item.id,
+    )
+    .map((item) => ({
+      id: item.id,
+      title: String(item.title ?? ""),
+      scopeId: item.scopeId,
+    }));
+
+  return { activeScopes, activeTasks };
+}
+
+/** Provide a review, general suggestions, and concrete Task/Subtask suggestions referencing the full app JSON. */
 export async function suggestTasksWithGemini({
   question,
-  snapshot,
+  jsonData = null,
+  snapshot = null,
   signal,
   fetchImpl,
 }) {
@@ -882,38 +899,43 @@ export async function suggestTasksWithGemini({
     throw new Error("Enter a question first");
   }
 
+  const contextJson = jsonData ?? buildCompactWeeklyPayload(snapshot);
+  const { activeScopes, activeTasks } = extractSuggestContext(
+    contextJson,
+    snapshot,
+  );
+
   const payload = {
     question: cleanQuestion,
-    last7DaysTasks: buildCompactWeeklyPayload(snapshot),
+    currentDate: new Date().toISOString().slice(0, 10),
+    activeScopes,
+    activeTasks,
+    jsonData: contextJson,
   };
 
   const activeModel = getSelectedGeminiModel();
   const parsed = await callGeminiStructured({
     model: activeModel,
     systemInstruction:
-      "You suggest actionable tasks or subtasks for a personal todo app strictly relevant to the user's question, using their 7-day context (Tasks, Subtasks, Routines, Habit Chains). " +
-      "Do NOT write a review, summary, or descriptive text answer. Return ONLY task/subtask suggestions relevant to what was asked. " +
-      "If no tasks or subtasks are relevant to the question asked (e.g. a purely informational/unrelated question or nothing actionable applies), return suggestions: [] and a short 1-sentence emptyMessage stating no tasks are relevant to the question. " +
-      "When suggestions apply, return 1-6 concrete items: set kind='subtask' with parentTaskId matching an existing non-archived task id from 'items' (and matching targetScope) when the suggestion is a step under that task; otherwise kind='task' with targetScope from activeScopes (fallback 'main') and parentTaskId=''. Keep title <= 150 chars, description <= 1000 chars, and reason to 1 short sentence.",
+      "You are an unrestricted AI assistant and productivity reviewer for the Delta-V app. " +
+      "The JSON object in 'jsonData' is the user's complete app data context (tasks, subtasks, categories, workspaces, routines, habit chains, countdowns, statuses, priorities, dates, comments, and history). " +
+      "Keep 'jsonData' as your reference so you know all of the user's tasks and context, and return JSON with: " +
+      "1) 'review': an unrestricted, helpful review, insights, and practical suggestions/advice based on 'jsonData' and the user's prompt (plain text or clean Markdown). " +
+      "2) 'suggestions': concrete task or subtask additions referencing 'jsonData' (set kind='subtask' with parentTaskId matching an existing task id from 'activeTasks'/'jsonData' and matching targetScope when adding a step under an existing task; otherwise kind='task' with targetScope from 'activeScopes' fallback 'main' and parentTaskId=''; keep title <= 150 chars, description <= 1000 chars, and reason to 1 short sentence). Return [] only if no new tasks or subtasks apply. " +
+      "3) 'emptyMessage': brief message if suggestions is empty, otherwise empty string.",
     input: JSON.stringify(payload),
     schema: TASK_SUGGESTIONS_SCHEMA,
     signal,
     fetchImpl,
   });
 
-  const activeScopeIds = new Set(
-    (snapshot?.activeScopes || []).map((scope) => scope.id),
-  );
-  const activeTasks = (snapshot?.items || []).filter(
-    (item) =>
-      item &&
-      !item.archived &&
-      activeScopeIds.has(item.scopeId) &&
-      item.id,
-  );
+  const activeScopeIds = new Set(activeScopes.map((scope) => scope.id));
   const activeTasksById = new Map(activeTasks.map((item) => [item.id, item]));
   const activeTasksByTitle = new Map(
-    activeTasks.map((item) => [String(item.title ?? "").trim().toLowerCase(), item]),
+    activeTasks.map((item) => [
+      String(item.title ?? "").trim().toLowerCase(),
+      item,
+    ]),
   );
 
   const rawSuggestions = Array.isArray(parsed?.suggestions)
@@ -962,10 +984,11 @@ export async function suggestTasksWithGemini({
     })
     .filter(Boolean);
 
+  const review = normalizeMultiline(parsed?.review, Infinity);
   const emptyMessage =
     suggestions.length === 0
       ? normalizeSingleLine(parsed?.emptyMessage, Infinity) ||
-        "No tasks or subtasks are relevant to your question."
+        (review ? "" : "No tasks or subtasks are relevant to your question.")
       : "";
 
   return {
@@ -973,49 +996,20 @@ export async function suggestTasksWithGemini({
     askedAt: Date.now(),
     question: cleanQuestion,
     model: activeModel,
+    ...(review ? { review } : {}),
     suggestions,
     emptyMessage,
   };
 }
 
-/** Normalize structured Gemini Ask sections without truncating returned content. */
-function normalizeAskSections(rawSections) {
-  if (!Array.isArray(rawSections)) return [];
-  const sections = [];
-  for (const sec of rawSections) {
-    const heading = normalizeSingleLine(sec?.heading, Infinity);
-    const rawPoints = Array.isArray(sec?.points) ? sec.points : [];
-    const points = [];
-    for (const pt of rawPoints) {
-      const text =
-        typeof pt === "string"
-          ? normalizeMultiline(pt, Infinity)
-          : normalizeMultiline(pt?.text, Infinity);
-      if (!text) continue;
-      const subpoints = Array.isArray(pt?.subpoints)
-        ? pt.subpoints
-            .map((sub) => normalizeMultiline(sub, Infinity))
-            .filter(Boolean)
-        : [];
-      points.push(subpoints.length > 0 ? { text, subpoints } : { text });
-    }
-    if (points.length === 0) continue;
-    sections.push({
-      heading: heading || "Details",
-      style: sec?.style === "numbered" ? "numbered" : "bullets",
-      points,
-    });
-  }
-  return sections;
-}
-
 /**
- * Ask a free-form natural-language question with full 7-day context
- * (Free-tier compatible — no paid grounding tools). Returns structured summary & sections.
+ * Send the full app JSON context and user prompt directly to Gemini and return
+ * an unrestricted response (plain text or Markdown).
  */
 export async function queryWeeklyTasksWithGemini({
   question,
-  snapshot,
+  jsonData = null,
+  snapshot = null,
   signal,
   fetchImpl,
 }) {
@@ -1024,36 +1018,28 @@ export async function queryWeeklyTasksWithGemini({
     throw new Error("Enter a question to ask Gemini");
   }
 
+  const contextJson = jsonData ?? buildCompactWeeklyPayload(snapshot);
   const payload = {
     question: cleanQuestion,
-    last7DaysTasks: buildCompactWeeklyPayload(snapshot),
+    currentDate: new Date().toISOString().slice(0, 10),
+    jsonData: contextJson,
   };
 
   const activeModel = getSelectedGeminiModel();
-  const parsed = await callGeminiStructured({
+  const result = await callGeminiInteraction({
     model: activeModel,
     systemInstruction:
-      "You are the user's knowledgeable assistant with full context of their last 7 days: " +
-      "Tasks and Subtasks (created or completed in the last 7 days, all items currently in progress 'doing', and scheduled or multi-week items overlapping the last 7 days — across main list, workspaces, and archived scopes/categories — sent with full parent, subtask, comment/reply, and YYYY-MM-DDTHH:mm timestamp context; 'inWindow' distinguishes matched items from context-only parent/sibling items), " +
-      "Routines (all new & existing routines and steps, past 7 days from creation), and Habit Chains (all new & existing habits, past 7 days). " +
-      "Never write a wall of text. Return JSON with: " +
-      "1) 'summary': a direct 1-3 sentence takeaway answering the question clearly up front. " +
-      "2) 'sections': 1-5 logical sections (use 1 focused section for simple questions; 2-5 for broader questions). " +
-      "Each section has a short 'heading', 'style' ('numbered' for ordered or prioritized steps, 'bullets' otherwise), and 'points' array. " +
-      "Each point has 'text' (specific, thorough detail referencing exact task titles, workspaces/scopes, statuses, dates/times, comments, routines, or habits where relevant; use **bold** lead-ins and `code` tags cleanly) and 'subpoints' (nested details for subtasks, comments, or steps, or [] if unnecessary).",
+      "You are an unrestricted AI assistant integrated into the user's Delta-V app. " +
+      "The JSON object in 'jsonData' is the user's complete app data context (tasks, subtasks, categories, workspaces, routines, habit chains, countdowns, statuses, priorities, dates, comments, and history). " +
+      "Always keep 'jsonData' as your reference context when anything relates to the user's tasks, projects, routines, habits, countdowns, or schedule. " +
+      "You can answer any possible question or request completely unrestricted in topic, length, or style, using clean plain text or Markdown.",
     input: JSON.stringify(payload),
-    schema: ASK_RESULT_SCHEMA,
     signal,
     fetchImpl,
   });
 
-  const summary = normalizeMultiline(parsed?.summary, Infinity);
-  const sections = normalizeAskSections(parsed?.sections);
-  const legacyAnswer =
-    !summary && sections.length === 0
-      ? normalizeMultiline(parsed?.answer, Infinity)
-      : "";
-  if (!summary && sections.length === 0 && !legacyAnswer) {
+  const answer = normalizeMultiline(result.rawText, Infinity);
+  if (!answer) {
     throw new Error("Gemini returned an empty answer");
   }
 
@@ -1062,9 +1048,7 @@ export async function queryWeeklyTasksWithGemini({
     askedAt: Date.now(),
     question: cleanQuestion,
     model: activeModel,
-    ...(summary ? { summary } : {}),
-    ...(sections.length > 0 ? { sections } : {}),
-    ...(legacyAnswer ? { answer: legacyAnswer } : {}),
+    answer,
   };
 }
 

@@ -329,10 +329,8 @@ test("mementoView uses 2-column radial arc cards and removes obsolete slider rul
   assert.ok(mementoHtml.includes('class="mori-skull"'));
   assert.match(mementoHtml, /class="mori-skull"[\s\S]*?width="18"[\s\S]*?height="18"/);
   assert.equal(mementoHtml.includes("mori-hourglass"), false);
-  assert.match(
-    mementoHtml,
-    /<span class="mori-brand-text"\s*>\s*You'll never know when the timer ends\s*<\/span\s*>/,
-  );
+  assert.equal(mementoHtml.includes("mori-brand-text"), false);
+  assert.equal(mementoHtml.includes("You'll never know when the timer ends"), false);
 
   const brandBlock = css.match(/\.mori-brand\s*\{[\s\S]*?\}/)?.[0] || "";
   assert.match(brandBlock, /color:\s*var\(--text\)/);

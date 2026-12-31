@@ -362,7 +362,6 @@ test("index.html wires Routines home tile with updated icon and all Runner/Queue
     "routineNextLabel",
     "routineHistoryView",
     "routineHistoryBackBtn",
-    "routineHistoryHeading",
     "routineHistoryContainer",
     "routineQueueSheet",
     "routineQueueList",
@@ -385,6 +384,8 @@ test("index.html wires Routines home tile with updated icon and all Runner/Queue
   }
 
   assert.equal(html.includes('id="routineActionResetBtn"'), false);
+  assert.equal(html.includes('id="routineHistoryHeading"'), false);
+  assert.doesNotMatch(html, /class="view-top-title"/);
   assert.doesNotMatch(html, /Reset today's progress/);
   assert.match(
     html,
@@ -408,6 +409,8 @@ test("index.html wires Routines home tile with updated icon and all Runner/Queue
   assert.doesNotMatch(viewsCss, /\.routine-complete-card/);
   assert.match(viewsCss, /\.ai-usage-stats-grid\s*\{[\s\S]*?flex-direction:\s*column/);
   assert.match(homeCss, /\.home-routine-track\s*\{[\s\S]*?flex:\s*none[\s\S]*?height:\s*5px/);
+  assert.match(homeCss, /\.home-routine-fill\s*\{[\s\S]*?height:\s*100%[\s\S]*?background:\s*var\(--blue\)/);
+  assert.match(homeCss, /\.home-mori-top\s*\{[\s\S]*?width:\s*min\(100%,\s*172px\)/);
 });
 
 test("routinesView lifecycle handles overview, 0-step empty state, focus runner without completion screen, keyboard guards, step edit/history, and routine actions", async () => {
@@ -476,7 +479,6 @@ test("routinesView lifecycle handles overview, 0-step empty state, focus runner 
     ["routineNextBtn", makeEl()],
     ["routineNextLabel", makeEl()],
     ["routineHistoryBackBtn", makeEl()],
-    ["routineHistoryHeading", makeEl()],
     ["routineHistoryContainer", makeEl()],
     ["routineQueueSheet", makeEl()],
     ["closeRoutineQueueSheet", makeEl()],
@@ -660,7 +662,6 @@ test("routinesView lifecycle handles overview, 0-step empty state, focus runner 
     assert.equal(elements.get("routineStepActionsSheet").classList.contains("hidden"), true);
     assert.equal(navigated.at(-1), `#routine-step-history=${rStudy.id}/${s2.id}`);
     assert.equal(activateRoutineHistoryView(rStudy.id, s2.id), true);
-    assert.equal(elements.get("routineHistoryHeading").textContent, "Step Two");
     assert.match(elements.get("routineHistoryContainer").innerHTML, />Week</);
     assert.doesNotMatch(elements.get("routineHistoryContainer").innerHTML, /partial/);
     assert.doesNotMatch(elements.get("routineHistoryContainer").innerHTML, /<button\b/i);
@@ -711,7 +712,6 @@ test("routinesView lifecycle handles overview, 0-step empty state, focus runner 
     elements.get("routineActionHistoryBtn").dispatch("click");
     assert.equal(navigated.at(-1), `#routine-history=${rStudy.id}`);
     assert.equal(activateRoutineHistoryView(rStudy.id), true);
-    assert.equal(elements.get("routineHistoryHeading").textContent, "Focused Study");
     assert.match(elements.get("routineHistoryContainer").innerHTML, /habit-chain-node is-readonly is-month is-skipped/);
     assert.match(elements.get("routineHistoryContainer").innerHTML, /1 partial/);
     assert.doesNotMatch(elements.get("routineHistoryContainer").innerHTML, /1\. Step One/);

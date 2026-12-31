@@ -321,7 +321,6 @@ function renderRoutineHistory(anchor = new Date()) {
     callbacks.onNavigate("#routines");
     return;
   }
-  const headingEl = $("routineHistoryHeading");
   const container = $("routineHistoryContainer");
 
   if (activeStepHistoryId) {
@@ -330,14 +329,12 @@ function renderRoutineHistory(anchor = new Date()) {
       callbacks.onNavigate(`#routine=${encodeURIComponent(routine.id)}`);
       return;
     }
-    if (headingEl) headingEl.textContent = step.title;
     if (container) {
       container.innerHTML = renderRoutineStepHistoryTrackerHTML(step, anchor);
     }
     return;
   }
 
-  if (headingEl) headingEl.textContent = routine.title;
   if (container) {
     container.innerHTML = renderRoutineHistoryTrackerHTML(routine, anchor);
   }

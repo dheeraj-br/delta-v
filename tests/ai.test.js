@@ -545,7 +545,7 @@ test("AI payloads preserve full 150-char names, 1000-char descriptions, start/en
   assert.equal(sentDraftInput.parentTask.title.length, NAME_MAX);
   assert.equal(sentDraftInput.parentTask.description.length, DESC_MAX);
 
-  // Task suggestions & Ask do not truncate long descriptions, reasons, sections, headings, points, or subpoints
+  // Task suggestions & Ask return unrestricted review/answers preserving full length
   const longText = "X".repeat(2200);
   const longReason = "R".repeat(400);
   const suggestRes = await suggestTasksWithGemini({
@@ -563,6 +563,7 @@ test("AI payloads preserve full 150-char names, 1000-char descriptions, start/en
               {
                 type: "text",
                 text: JSON.stringify({
+                  review: longText,
                   suggestions: Array.from({ length: 7 }, (_, idx) => ({
                     kind: "task",
                     title: `Idea ${idx}`,
@@ -580,12 +581,11 @@ test("AI payloads preserve full 150-char names, 1000-char descriptions, start/en
       }),
     }),
   });
+  assert.equal(suggestRes.review.length, 2200);
   assert.equal(suggestRes.suggestions.length, 7);
   assert.equal(suggestRes.suggestions[0].reason.length, 400);
   assert.equal(suggestRes.suggestions[0].description.length, DESC_MAX);
 
-  const longHeading = "H".repeat(200);
-  const longSub = "S".repeat(800);
   const askRes = await queryWeeklyTasksWithGemini({
     question: "Give me all details",
     snapshot,
@@ -600,17 +600,7 @@ test("AI payloads preserve full 150-char names, 1000-char descriptions, start/en
             content: [
               {
                 type: "text",
-                text: JSON.stringify({
-                  summary: longText,
-                  sections: Array.from({ length: 10 }, () => ({
-                    heading: longHeading,
-                    style: "bullets",
-                    points: Array.from({ length: 22 }, () => ({
-                      text: longText,
-                      subpoints: Array.from({ length: 14 }, () => longSub),
-                    })),
-                  })),
-                }),
+                text: longText,
               },
             ],
           },
@@ -618,13 +608,7 @@ test("AI payloads preserve full 150-char names, 1000-char descriptions, start/en
       }),
     }),
   });
-  assert.equal(askRes.summary.length, 2200);
-  assert.equal(askRes.sections.length, 10);
-  assert.equal(askRes.sections[0].heading.length, 200);
-  assert.equal(askRes.sections[0].points.length, 22);
-  assert.equal(askRes.sections[0].points[0].text.length, 2200);
-  assert.equal(askRes.sections[0].points[0].subpoints.length, 14);
-  assert.equal(askRes.sections[0].points[0].subpoints[0].length, 800);
+  assert.equal(askRes.answer.length, 2200);
 });
 
 test("single model selection shows clean names, Pacific-day usage tracking, and Suggest/Ask calls work accurately", async () => {
@@ -698,7 +682,7 @@ test("single model selection shows clean names, Pacific-day usage tracking, and 
     const parsedBody = JSON.parse(opts.body);
     requests.push({ url, opts, body: parsedBody });
 
-    if (parsedBody.response_format?.schema?.properties?.sections) {
+    if (!parsedBody.response_format) {
       return {
         ok: true,
         status: 200,
@@ -717,21 +701,7 @@ test("single model selection shows clean names, Pacific-day usage tracking, and 
               content: [
                 {
                   type: "text",
-                  text: JSON.stringify({
-                    summary: "Focus on **Auth refactor** first before starting new tasks.",
-                    sections: [
-                      {
-                        heading: "Next steps",
-                        style: "numbered",
-                        points: [
-                          {
-                            text: "**Auth refactor** (`doing`): Finish PKCE flow.",
-                            subpoints: ["Enable PKCE", "Rotate tokens"],
-                          },
-                        ],
-                      },
-                    ],
-                  }),
+                  text: "Focus on **Auth refactor** first before starting new tasks.\n\n1. Enable PKCE\n2. Rotate tokens",
                 },
               ],
             },
@@ -780,6 +750,7 @@ test("single model selection shows clean names, Pacific-day usage tracking, and 
               {
                 type: "text",
                 text: JSON.stringify({
+                  review: "Your auth refactor is progressing well; add cleanup tasks below.",
                   suggestions: [
                     {
                       kind: "task",
@@ -857,6 +828,7 @@ test("single model selection shows clean names, Pacific-day usage tracking, and 
     fetchImpl: fakeFetch,
   });
   assert.equal(requests[1].body.model, "gemini-4-neon");
+  assert.match(suggested.review, /auth refactor/);
   assert.equal(suggested.suggestions.length, 3);
   assert.equal(suggested.suggestions[0].kind, "task");
   assert.equal(suggested.suggestions[0].targetScope, "ws-1");
@@ -873,16 +845,10 @@ test("single model selection shows clean names, Pacific-day usage tracking, and 
   });
   assert.equal(requests[2].body.model, "gemini-4-neon");
   assert.equal(requests[2].body.tools, undefined);
-  assert.equal(requests[2].body.response_format.mime_type, "application/json");
-  assert.ok(requests[2].body.response_format.schema.properties.sections);
-  assert.match(queryRes.summary, /Auth refactor/);
-  assert.equal(queryRes.sections.length, 1);
-  assert.equal(queryRes.sections[0].heading, "Next steps");
-  assert.equal(queryRes.sections[0].style, "numbered");
-  assert.deepEqual(queryRes.sections[0].points[0].subpoints, [
-    "Enable PKCE",
-    "Rotate tokens",
-  ]);
+  assert.equal(requests[2].body.response_format, undefined);
+  assert.match(requests[2].system_instruction || requests[2].body.system_instruction, /jsonData/);
+  assert.match(queryRes.answer, /Auth refactor/);
+  assert.match(queryRes.answer, /Enable PKCE/);
 
   saveCachedReviewQuery(queryRes);
   assert.equal(loadCachedReviewQuery().question, "How should I approach my auth refactor?");
@@ -1559,13 +1525,15 @@ test("taskSheet shows subtle Describe button in add modes, and aiSettingsView su
     assert.equal(elements.get("itemFormSheetTitle").classList.contains("hidden"), true);
     assert.match(elements.get("itemFormDescribeBtn").innerHTML, /Describe subtask/);
 
-    // 5. View AI data opens full-screen JSON without meta filler
+    // 5. View AI data opens full-screen complete app JSON without meta filler
     elements.get("aiDataPreviewSheet").classList.add("hidden");
     activateAiSettingsView();
     elements.get("viewAiDataBtn").click();
     assert.equal(elements.get("aiDataPreviewSheet").classList.contains("hidden"), false);
     const previewJson = JSON.parse(elements.get("aiDataPreviewPre").textContent);
-    assert.ok(Array.isArray(previewJson.items));
+    assert.ok(Array.isArray(previewJson.tasks));
+    assert.ok(Array.isArray(previewJson.categories));
+    assert.ok(Array.isArray(previewJson.workspaces));
     assert.ok(Array.isArray(previewJson.routines));
     assert.ok(Array.isArray(previewJson.habits));
     elements.get("closeAiDataPreviewSheet").click();
@@ -1693,9 +1661,11 @@ test("reviewView runs Ask by default, toggling Suggest task ON auto-runs task/su
     addEventListener: () => {},
     activeElement: null,
   };
+  const sentReviewPayloads = [];
   globalThis.fetch = async (_url, opts) => {
     const body = JSON.parse(opts.body);
-    if (body.response_format?.schema?.properties?.sections) {
+    sentReviewPayloads.push(body);
+    if (!body.response_format) {
       queryCounter += 1;
       return {
         ok: true,
@@ -1710,21 +1680,7 @@ test("reviewView runs Ask by default, toggling Suggest task ON auto-runs task/su
               content: [
                 {
                   type: "text",
-                  text: JSON.stringify({
-                    summary: "Prioritize **Main weekly task** first.",
-                    sections: [
-                      {
-                        heading: "Action plan",
-                        style: "numbered",
-                        points: [
-                          {
-                            text: "**Main weekly task** (`todo`): Start today.",
-                            subpoints: ["Break into small steps"],
-                          },
-                        ],
-                      },
-                    ],
-                  }),
+                  text: "Prioritize **Main weekly task** first.\n\n1. Start today\n\n```js\nconst ok = true;\n```",
                 },
               ],
             },
@@ -1750,10 +1706,12 @@ test("reviewView runs Ask by default, toggling Suggest task ON auto-runs task/su
                 text: JSON.stringify(
                   returnEmptyNextSuggest
                     ? {
+                        review: "I reviewed your tasks, though this question does not need new tasks.",
                         suggestions: [],
                         emptyMessage: "No tasks or subtasks are relevant to your question.",
                       }
                     : {
+                        review: "Based on **Main weekly task**, finish the workspace cleanup and subtask below.",
                         suggestions: [
                           {
                             kind: "task",
@@ -1826,7 +1784,7 @@ test("reviewView runs Ask by default, toggling Suggest task ON auto-runs task/su
     reviewInfoBtn.dispatchClick();
     assert.equal(reviewSnapshotCard.classList.contains("hidden"), true);
 
-    // Ask query submits and displays structured sections
+    // Ask query passes complete app JSON context and displays unrestricted AI answer
     reviewAskInput.value = "What should I tackle first?";
     reviewAskInput.dispatchEvent("input");
     assert.equal(reviewAskClearBtn.classList.contains("hidden"), false);
@@ -1834,13 +1792,17 @@ test("reviewView runs Ask by default, toggling Suggest task ON auto-runs task/su
     await new Promise((resolve) => setTimeout(resolve, 15));
 
     assert.equal(queryCounter, 1);
+    const sentAskInput = JSON.parse(sentReviewPayloads[0].input);
+    assert.ok(Array.isArray(sentAskInput.jsonData.tasks));
+    assert.ok(sentAskInput.jsonData.tasks.some((t) => t.title === "Main weekly task"));
     assert.equal(reviewAskResult.classList.contains("hidden"), false);
     assert.match(
       reviewAskResult.innerHTML,
-      /<p class="review-ask-summary">Prioritize <strong>Main weekly task<\/strong> first\.<\/p>/,
+      /<p>Prioritize <strong>Main weekly task<\/strong> first\.<\/p>/,
     );
+    assert.match(reviewAskResult.innerHTML, /<pre class="review-code-block">/);
 
-    // Toggling Suggest task ON automatically runs task/subtask suggestions for the asked question right away
+    // Toggling Suggest task ON automatically runs review + task/subtask suggestions referencing jsonData
     reviewSuggestToggleBtn.dispatchClick();
     await new Promise((resolve) => setTimeout(resolve, 15));
 
@@ -1848,6 +1810,8 @@ test("reviewView runs Ask by default, toggling Suggest task ON auto-runs task/su
     assert.equal(reviewSuggestToggleBtn.getAttribute("aria-pressed"), "true");
     assert.equal(reviewSuggestToggleBtn.classList.contains("is-active"), true);
     assert.equal(reviewAskResult.classList.contains("hidden"), true);
+    assert.match(reviewPlanSection.innerHTML, /review-suggest-review/);
+    assert.match(reviewPlanSection.innerHTML, /<strong>Main weekly task<\/strong>/);
     assert.equal(reviewPlanSection.classList.contains("hidden"), false);
     assert.match(reviewPlanSection.innerHTML, /Direct add task #1/);
     assert.match(reviewPlanSection.innerHTML, /Subtask · Main weekly task/);
